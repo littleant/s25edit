@@ -217,10 +217,10 @@ std::string getResolutionLabel(const Extent& res)
     return label + helpers::format(" (%d:%d)", ratio.first, ratio.second);
 }
 
-std::string getGuiScaleLabel(unsigned percent, const Extent& windowSize)
+std::string getGuiScaleLabel(unsigned percent, const CGame::GuiScaleRange& range)
 {
     if(percent == 0)
-        return helpers::format("Auto (%u%%)", global::s2->getGuiScaleRange(windowSize).recommendedPercent);
+        return helpers::format("Auto (%u%%)", range.recommendedPercent);
     return helpers::format("%u%%", percent);
 }
 
@@ -233,7 +233,7 @@ struct Resolution
 /// Query supported display resolutions from SDL like s25client, sorted and including the given window size
 std::vector<Resolution> getResolutions(const Extent& current)
 {
-    const float dpiScale = global::s2->getDpiScale();
+    const float dpiScale = global::s2->getWindowDpiScale();
     const auto scaled = [](const Extent& size, float factor) {
         return Extent(helpers::iround<unsigned>(size.x * factor), helpers::iround<unsigned>(size.y * factor));
     };
@@ -256,7 +256,7 @@ std::vector<Resolution> getResolutions(const Extent& current)
         }
     }
     // The current window size and the size of the window's display in window coordinates
-    for(const Extent& window : {current, global::s2->getFullscreenSize()})
+    for(const Extent& window : {current, global::s2->getDesktopSize()})
         resolutions.push_back({window, scaled(window, dpiScale)});
     // Sort by window size and keep the first entry of each size, so modes keep their exact pixel size as label
     std::stable_sort(resolutions.begin(), resolutions.end(), [](const Resolution& lhs, const Resolution& rhs) {
@@ -269,10 +269,31 @@ std::vector<Resolution> getResolutions(const Extent& current)
     return resolutions;
 }
 
-/// Selectable GUI scales in percent for the given window size: Auto (0) and steps of 10% like in s25client
-std::vector<unsigned> getGuiScales(const Extent& windowSize)
+/// Display modes of the window's display like the fullscreen resolutions in s25client, sorted
+std::vector<Extent> getFullscreenResolutions()
 {
-    const auto range = global::s2->getGuiScaleRange(windowSize);
+    int display = SDL_GetWindowDisplayIndex(global::s2->window_.get());
+    if(display < 0)
+        display = 0;
+    std::vector<Extent> resolutions;
+    const int numModes = SDL_GetNumDisplayModes(display);
+    for(int m = 0; m < numModes; ++m)
+    {
+        SDL_DisplayMode mode;
+        // Skip resolutions smaller than 800x600 (like s25client's MinWindowSize)
+        if(SDL_GetDisplayMode(display, m, &mode) == 0 && mode.w >= 800 && mode.h >= 600)
+            resolutions.emplace_back(mode.w, mode.h);
+    }
+    // Modes with the same size differ in refresh rate or format
+    std::sort(resolutions.begin(), resolutions.end(),
+              [](const Extent& lhs, const Extent& rhs) { return std::tie(lhs.x, lhs.y) < std::tie(rhs.x, rhs.y); });
+    resolutions.erase(std::unique(resolutions.begin(), resolutions.end()), resolutions.end());
+    return resolutions;
+}
+
+/// Selectable GUI scales in percent: Auto (0) and steps of 10% like in s25client
+std::vector<unsigned> getGuiScales(const CGame::GuiScaleRange& range)
+{
     std::vector<unsigned> percents{0};
     for(unsigned percent = range.minPercent; percent <= range.maxPercent; percent += 10)
         percents.push_back(percent);
@@ -285,18 +306,20 @@ void callback::submenuOptions(int Param)
     static CMenu* SubMenu = nullptr;
     // Changes are only applied when saved
     static Extent pendingResolution;
+    static Extent pendingFullscreenResolution;
     static bool pendingFullscreen = false;
     static unsigned pendingGuiScale = 0;
     static bool pendingDragScrolling = false;
-    // Applied state the menu was built for: window and fullscreen size, auto scale and view size
+    // Applied state the menu was built for: window size, display (desktop size), auto scale and view size
     const auto getBuildState = []() {
-        return std::make_tuple(global::s2->WindowResolution, global::s2->getFullscreenSize(),
-                               global::s2->getGuiScaleRange(global::s2->WindowResolution).recommendedPercent,
+        return std::make_tuple(global::s2->WindowResolution, global::s2->getDesktopSize(),
+                               global::s2->getGuiScaleRange(false, global::s2->WindowResolution).recommendedPercent,
                                global::s2->GameResolution);
     };
-    // The GUI scales depend on the size the window will have
-    const auto getPendingSize = []() {
-        return pendingFullscreen ? global::s2->getFullscreenSize() : pendingResolution;
+    // The GUI scales depend on the mode and the size the window will have
+    const auto getPendingGuiScaleRange = []() {
+        return global::s2->getGuiScaleRange(pendingFullscreen,
+                                            pendingFullscreen ? pendingFullscreenResolution : pendingResolution);
     };
     static decltype(getBuildState()) builtState;
 
@@ -317,6 +340,7 @@ void callback::submenuOptions(int Param)
                 // Rebuilds keep the registration and the unsaved choices
                 global::s2->RegisterCallback(submenuOptions);
                 pendingFullscreen = global::s2->fullscreen;
+                pendingFullscreenResolution = global::s2->FullscreenResolution;
                 pendingGuiScale = global::s2->guiScalePercent;
                 pendingDragScrolling = global::s2->dragScrolling;
             }
@@ -330,48 +354,71 @@ void callback::submenuOptions(int Param)
             const Position modePos(centerX - 340, 110), resolutionPos(centerX - 180, 110),
               guiScalePos(centerX + 40, 110), scrollingPos(centerX + 200, 110);
             SubMenu->addText("Mode", modePos - Position(0, 20), FontSize::Medium);
-            SubMenu->addText("Window size", resolutionPos - Position(0, 20), FontSize::Medium);
+            // Like s25client: The window size in window mode, the resolution in fullscreen
+            auto* resolutionText = SubMenu->addText("", resolutionPos - Position(0, 20), FontSize::Medium);
             SubMenu->addText("GUI scale", guiScalePos - Position(0, 20), FontSize::Medium);
             SubMenu->addText("Scrolling", scrollingPos - Position(0, 20), FontSize::Medium);
 
-            const auto onGuiScaleSelected = [getPendingSize](unsigned index) {
-                pendingGuiScale = getGuiScales(getPendingSize())[index];
+            const auto onGuiScaleSelected = [getPendingGuiScaleRange](unsigned index) {
+                pendingGuiScale = getGuiScales(getPendingGuiScaleRange())[index];
             };
             auto* guiScaleDropDown = SubMenu->addDropDown(guiScalePos, Extent(140, 20), onGuiScaleSelected);
             // The items (auto scale and maximum) depend on the mode and window size
-            const auto updateGuiScales = [guiScaleDropDown, getPendingSize]() {
-                const Extent size = getPendingSize();
-                const auto guiScales = getGuiScales(size);
+            const auto updateGuiScales = [guiScaleDropDown, getPendingGuiScaleRange]() {
+                const auto range = getPendingGuiScaleRange();
+                const auto guiScales = getGuiScales(range);
                 // Like s25client: Lower the GUI scale if it exceeds the maximum
                 pendingGuiScale = std::min(pendingGuiScale, guiScales.back());
                 std::vector<std::string> labels;
                 for(unsigned percent : guiScales)
-                    labels.push_back(getGuiScaleLabel(percent, size));
+                    labels.push_back(getGuiScaleLabel(percent, range));
                 // Like s25client: No selection if the value is not in the list (-1 -> out of range)
                 guiScaleDropDown->setItems(std::move(labels),
                                            static_cast<unsigned>(helpers::indexOf(guiScales, pendingGuiScale)));
             };
             updateGuiScales();
 
-            const auto onModeSelected = [updateGuiScales](unsigned index) {
+            const auto windowSizes = getResolutions(pendingResolution);
+            const auto fullscreenResolutions = getFullscreenResolutions();
+            const auto onResolutionSelected = [windowSizes, fullscreenResolutions, updateGuiScales](unsigned index) {
+                if(pendingFullscreen)
+                    pendingFullscreenResolution = fullscreenResolutions[index];
+                else
+                    pendingResolution = windowSizes[index].window;
+                updateGuiScales();
+            };
+            auto* resolutionDropDown = SubMenu->addDropDown(resolutionPos, Extent(200, 20), onResolutionSelected);
+            // The items depend on the mode
+            const auto updateResolutions = [resolutionText, resolutionDropDown, windowSizes, fullscreenResolutions]() {
+                std::vector<std::string> labels;
+                if(pendingFullscreen)
+                {
+                    resolutionText->setText("Fullscreen resolution");
+                    for(const auto& res : fullscreenResolutions)
+                        labels.push_back(getResolutionLabel(res));
+                    // Like s25client: No selection if the resolution is not a display mode (-1 -> out of range)
+                    resolutionDropDown->setItems(
+                      std::move(labels),
+                      static_cast<unsigned>(helpers::indexOf(fullscreenResolutions, pendingFullscreenResolution)));
+                } else
+                {
+                    resolutionText->setText("Window size");
+                    for(const auto& res : windowSizes)
+                        labels.push_back(getResolutionLabel(res.pixels));
+                    const auto selection = helpers::indexOfIf(
+                      windowSizes, [](const Resolution& res) { return res.window == pendingResolution; });
+                    resolutionDropDown->setItems(std::move(labels), static_cast<unsigned>(selection));
+                }
+            };
+            updateResolutions();
+
+            const auto onModeSelected = [updateResolutions, updateGuiScales](unsigned index) {
                 pendingFullscreen = index == 1;
+                updateResolutions();
                 updateGuiScales();
             };
             SubMenu->addDropDown(modePos, Extent(140, 20), onModeSelected)
               ->setItems({"Window", "Fullscreen"}, pendingFullscreen ? 1u : 0u);
-
-            const auto resolutions = getResolutions(pendingResolution);
-            std::vector<std::string> resolutionLabels;
-            for(const auto& res : resolutions)
-                resolutionLabels.push_back(getResolutionLabel(res.pixels));
-            const auto onResolutionSelected = [resolutions, updateGuiScales](unsigned index) {
-                pendingResolution = resolutions[index].window;
-                updateGuiScales();
-            };
-            SubMenu->addDropDown(resolutionPos, Extent(200, 20), onResolutionSelected)
-              ->setItems(std::move(resolutionLabels),
-                         static_cast<unsigned>(helpers::indexOfIf(
-                           resolutions, [](const Resolution& res) { return res.window == pendingResolution; })));
 
             // See CGame::dragScrolling
             SubMenu->addDropDown(scrollingPos, Extent(140, 20),
@@ -406,6 +453,7 @@ void callback::submenuOptions(int Param)
         case SAVE:
             assert(SubMenu);
             global::s2->WindowResolution = pendingResolution;
+            global::s2->FullscreenResolution = pendingFullscreenResolution;
             global::s2->fullscreen = pendingFullscreen;
             global::s2->guiScalePercent = pendingGuiScale;
             global::s2->dragScrolling = pendingDragScrolling;

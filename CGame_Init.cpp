@@ -46,6 +46,8 @@ bool CGame::CreateWindowAndGLContext()
     glClearColor(0, 0, 0, 1);
 
     SDL_ShowWindow(window_.get());
+    // Before fullscreen might use another display mode
+    updateDpiScale();
 
     ApplyWindowChanges();
 
@@ -61,8 +63,34 @@ void CGame::ApplyWindowChanges()
 
     if(fullscreen)
     {
-        // Desktop fullscreen on the current display: Native resolution without changing the display mode
-        if(SDL_SetWindowFullscreen(window_.get(), SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)
+        // With the desktop resolution use desktop fullscreen, which doesn't change the display mode and so switches
+        // faster and keeps the display scaling. Other resolutions change the display mode like in s25client.
+        const bool desktopResolution = FullscreenResolution == getDesktopSize();
+        const bool displayModeUsed =
+          (SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN;
+        // Like s25client: Don't touch the display mode if the resolution didn't change (e.g. only the GUI scale)
+        if(!desktopResolution && !(displayModeUsed && FullscreenResolution == getWindowSize()))
+        {
+            // SDL uses the closest mode of the display (format and refresh rate 0: the ones of the desktop)
+            SDL_DisplayMode mode{};
+            mode.w = static_cast<int>(FullscreenResolution.x);
+            mode.h = static_cast<int>(FullscreenResolution.y);
+            if(SDL_SetWindowDisplayMode(window_.get(), &mode) != 0)
+            {
+                std::cerr << "SDL_SetWindowDisplayMode failed: " << SDL_GetError() << std::endl;
+                return;
+            }
+            // When changing the resolution in fullscreen SDL only changes the display mode. Resizing the window
+            // updates it for the new mode, else SDL keeps (Wayland) or reports (s25client) the old size.
+            if(displayModeUsed)
+                SDL_SetWindowSize(window_.get(), mode.w, mode.h);
+        }
+        // SDL 2 on Wayland keeps the size of the display mode when switching directly to desktop fullscreen
+        if(desktopResolution && displayModeUsed)
+            SDL_SetWindowFullscreen(window_.get(), 0);
+        if(SDL_SetWindowFullscreen(window_.get(),
+                                   desktopResolution ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_FULLSCREEN)
+           != 0)
         {
             std::cerr << "SDL_SetWindowFullscreen failed: " << SDL_GetError() << std::endl;
             return;
@@ -79,6 +107,14 @@ void CGame::ApplyWindowChanges()
         {
             std::cerr << "SDL_SetWindowFullscreen failed: " << SDL_GetError() << std::endl;
             return;
+        }
+        // Windows may use another display scaling for the display mode of the fullscreen resolution, which scaled
+        // the window mode size in UpdateDisplaySize. Scale it back to the scaling of the desktop.
+        const float displayScale = getDisplayScale(displayIndex);
+        if(appliedFullscreen_ && displayScale != displayScale_)
+        {
+            WindowResolution = Extent(WindowResolution * (displayScale / displayScale_));
+            displayScale_ = displayScale;
         }
         // Keep a maximized window of this size (Windows maximizes it again when leaving fullscreen)
         const bool maximized = (SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_MAXIMIZED) != 0;
@@ -136,6 +172,21 @@ Extent CGame::getWindowSize() const
     return Extent(w, h);
 }
 
+void CGame::updateDpiScale()
+{
+    if(!window_)
+        return;
+    // The GL drawable is larger than the window on high DPI displays on macOS and Wayland
+    int windowWidth = 0, windowHeight = 0, pixelWidth = 0, pixelHeight = 0;
+    SDL_GetWindowSize(window_.get(), &windowWidth, &windowHeight);
+    SDL_GL_GetDrawableSize(window_.get(), &pixelWidth, &pixelHeight);
+    if(windowWidth > 0 && pixelWidth > 0)
+        dpiScale_ = static_cast<float>(pixelWidth) / windowWidth;
+    // Keep the scale of window mode for the options while another display mode is used
+    if((SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_FULLSCREEN_DESKTOP) != SDL_WINDOW_FULLSCREEN)
+        windowDpiScale_ = dpiScale_;
+}
+
 std::optional<SDL_Rect> CGame::limitToUsableArea(Extent& size, int displayIndex) const
 {
     SDL_Rect area;
@@ -150,27 +201,36 @@ std::optional<SDL_Rect> CGame::limitToUsableArea(Extent& size, int displayIndex)
     return area;
 }
 
-CGame::GuiScaleRange CGame::getGuiScaleRange(const Extent& windowSize) const
+CGame::GuiScaleRange CGame::getGuiScaleRange(bool fullscreen, const Extent& size) const
+{
+    // Display modes other than the desktop one have one pixel per window coordinate in fullscreen (Wayland emulates
+    // them without the display scaling)
+    const bool displayMode = fullscreen && size != getDesktopSize();
+    return getGuiScaleRange(size, displayMode ? 1.f : windowDpiScale_);
+}
+
+CGame::GuiScaleRange CGame::getGuiScaleRange(const Extent& windowSize, float dpiScale) const
 {
     // Same as in s25client, but use the display scaling as the recommended scale: The pixel density on macOS and
     // Wayland, the display scaling of Windows (window coordinates are pixels there) and 100% elsewhere.
     // Don't combine both as SDL_GetDisplayDPI already includes the pixel density with sdl2-compat.
-    const float dpiScale = dpiScale_ > 1.f ? dpiScale_ : displayScale_;
+    const float recommendedScale = dpiScale > 1.f ? dpiScale : displayScale_;
     constexpr auto min = 100u;
-    const auto recommended = std::max(min, helpers::iround<unsigned>(dpiScale * 100.f));
+    const auto recommended = std::max(min, helpers::iround<unsigned>(recommendedScale * 100.f));
     // Keep at least 800x600 visible
-    const auto maxScale = std::min(windowSize.x * dpiScale_ / 800.f, windowSize.y * dpiScale_ / 600.f);
+    const auto maxScale = std::min(windowSize.x * dpiScale / 800.f, windowSize.y * dpiScale / 600.f);
     const auto max = std::max(helpers::iround<unsigned>(maxScale * 100.f), min);
     return GuiScaleRange{min, max, std::min(recommended, max)};
 }
 
-Extent CGame::getFullscreenSize() const
+Extent CGame::getDesktopSize() const
 {
-    // The current size when in fullscreen, else the bounds of the window's display
-    SDL_Rect bounds;
-    if(fullscreen || SDL_GetDisplayBounds(SDL_GetWindowDisplayIndex(window_.get()), &bounds) != 0)
+    // The desktop mode stays the same while another display mode is used in fullscreen
+    const int displayIndex = window_ ? SDL_GetWindowDisplayIndex(window_.get()) : 0;
+    SDL_DisplayMode mode;
+    if(SDL_GetDesktopDisplayMode(std::max(displayIndex, 0), &mode) != 0)
         return appliedResolution_;
-    return Extent(bounds.w, bounds.h);
+    return Extent(mode.w, mode.h);
 }
 
 void CGame::setScissor(const Rect& rect) const
@@ -194,17 +254,9 @@ void CGame::UpdateDisplaySize(const Extent& newSize)
         WindowResolution = Extent(WindowResolution * (displayScale / displayScale_));
     displayScale_ = displayScale;
 
-    // The GL drawable is larger than the window on high DPI displays on macOS and Wayland
-    int windowWidth = 0, windowHeight = 0, pixelWidth = 0, pixelHeight = 0;
-    if(window_)
-    {
-        SDL_GetWindowSize(window_.get(), &windowWidth, &windowHeight);
-        SDL_GL_GetDrawableSize(window_.get(), &pixelWidth, &pixelHeight);
-    }
-    if(windowWidth > 0 && pixelWidth > 0)
-        dpiScale_ = static_cast<float>(pixelWidth) / windowWidth;
+    updateDpiScale();
 
-    const auto range = getGuiScaleRange(appliedResolution_);
+    const auto range = getGuiScaleRange(appliedResolution_, dpiScale_);
     const auto percent = guiScalePercent == 0 ? range.recommendedPercent :
                                                 helpers::clamp(guiScalePercent, range.minPercent, range.maxPercent);
     guiScale_ = percent / 100.f;

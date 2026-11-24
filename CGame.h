@@ -28,6 +28,9 @@ public:
     /// Size of the window in window mode in window coordinates (pixels, or points on macOS and Wayland) for the current
     /// display, kept while in fullscreen
     Extent WindowResolution;
+    /// Resolution in fullscreen as size of a display mode. Fullscreen without changing the display mode if it is the
+    /// resolution of the desktop (in window coordinates on macOS and Wayland, else in pixels).
+    Extent FullscreenResolution;
     bool fullscreen;
     /// Scroll the map by dragging it with the cursor instead of keeping the cursor in place
     bool dragScrolling = false;
@@ -54,6 +57,7 @@ private:
     Extent appliedResolution_ = Extent{0, 0}; ///< Current window size (also in fullscreen) in window coordinates
     float guiScale_ = 1.f;                    ///< Currently used GUI scale factor (pixels per view unit)
     float dpiScale_ = 1.f;                    ///< Pixels per window coordinate (> 1 on high DPI macOS/Wayland)
+    float windowDpiScale_ = 1.f;              ///< dpiScale_ in window mode or with the desktop resolution
     float displayScale_ = 1.f;                ///< Display scaling of the window's display (Windows only, else 1)
     bool appliedFullscreen_ = false;          ///< Last fullscreen state we applied
 
@@ -98,6 +102,8 @@ private:
     static float getDisplayScale(int displayIndex);
     /// Current window size reported by SDL in window coordinates
     Extent getWindowSize() const;
+    /// Measure dpiScale_ (and windowDpiScale_ unless another display mode is used in fullscreen)
+    void updateDpiScale();
     /// Limit the window size to the usable area of the display minus the window frame (none without a window).
     /// Returns that area for the client area or nothing on failure.
     std::optional<SDL_Rect> limitToUsableArea(Extent& size, int displayIndex) const;
@@ -145,17 +151,24 @@ public:
     void enterEditor(const boost::filesystem::path& filepath);
     auto getRes() const { return GameResolution; }
 
-    /// Range of selectable GUI scales in percent for the given window size
+    /// Range of selectable GUI scales in percent
     struct GuiScaleRange
     {
         unsigned minPercent, maxPercent, recommendedPercent;
     };
-    GuiScaleRange getGuiScaleRange(const Extent& windowSize) const;
-    /// Size of the window in fullscreen on its current display in window coordinates
-    Extent getFullscreenSize() const;
-    /// Pixels per window coordinate (> 1 on high DPI macOS/Wayland). Rounded to 1/120 (unit of Wayland's fractional
-    /// scales) as the measured ratio is inexact for small windows.
-    float getDpiScale() const { return std::round(dpiScale_ * 120.f) / 120.f; }
+
+private:
+    GuiScaleRange getGuiScaleRange(const Extent& windowSize, float dpiScale) const;
+
+public:
+    /// Range of selectable GUI scales in percent in window mode with the given window size or in fullscreen with the
+    /// given resolution
+    GuiScaleRange getGuiScaleRange(bool fullscreen, const Extent& size) const;
+    /// Resolution of the desktop on the window's current display, which is also its size in window coordinates
+    Extent getDesktopSize() const;
+    /// Pixels per window coordinate in window mode (> 1 on high DPI macOS/Wayland). Rounded to 1/120 (unit of Wayland's
+    /// fractional scales) as the measured ratio is inexact for small windows.
+    float getWindowDpiScale() const { return std::round(windowDpiScale_ * 120.f) / 120.f; }
     /// Convert a position in window coordinates to view coordinates (like GuiScale::screenToView in s25client)
     Position screenToView(const Position& pos) const
     {

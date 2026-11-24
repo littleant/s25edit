@@ -42,6 +42,8 @@ CGame::CGame(Extent GameResolution_, bool fullscreen_)
     global::bmpArray.resize(MAXBOBBMP);
     global::shadowArray.resize(MAXBOBSHADOW);
     global::s2 = this;
+    // Like s25client: The desktop resolution of the primary display until another one is stored in the settings
+    FullscreenResolution = getDesktopSize();
 }
 
 CGame::~CGame()
@@ -200,6 +202,8 @@ void CGame::LoadSettings()
     // Same sections and names as in the settings of s25client
     if(const auto* iniVideo = findSection("video"))
     {
+        FullscreenResolution.x = iniVideo->getValue("fullscreen_width", static_cast<int>(FullscreenResolution.x));
+        FullscreenResolution.y = iniVideo->getValue("fullscreen_height", static_cast<int>(FullscreenResolution.y));
         WindowResolution.x = iniVideo->getValue("windowed_width", static_cast<int>(WindowResolution.x));
         WindowResolution.y = iniVideo->getValue("windowed_height", static_cast<int>(WindowResolution.y));
         const int displayMode = iniVideo->getValue("displayMode", -1);
@@ -230,6 +234,9 @@ void CGame::SaveSettings() const
     libsiedler2::Archiv settings;
     settings.push(std::make_unique<libsiedler2::ArchivItem_Ini>("video"));
     auto& iniVideo = dynamic_cast<libsiedler2::ArchivItem_Ini&>(*settings.find("video"));
+    // The fullscreen resolution is a display mode, which doesn't depend on the display scaling
+    iniVideo.setValue("fullscreen_width", static_cast<int>(FullscreenResolution.x));
+    iniVideo.setValue("fullscreen_height", static_cast<int>(FullscreenResolution.y));
     // Store the window mode size (also in fullscreen) in pixels at 100% scaling like other DPI aware applications
     iniVideo.setValue("windowed_width", helpers::iround<int>(WindowResolution.x / displayScale_));
     iniVideo.setValue("windowed_height", helpers::iround<int>(WindowResolution.y / displayScale_));
