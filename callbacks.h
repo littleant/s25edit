@@ -16,6 +16,13 @@ namespace callback {
 // PleaseWait creates a small window (not moveable, not resizeable, not minimizable, not closeable) with the String
 // "Please wait..."
 void PleaseWait(int Param);
+enum StatusParam
+{
+    STATUS_WINDOWQUIT,
+    STATUS_SAVE_SUCCESS,
+    STATUS_SAVE_FAILURE,
+    STATUS_INVALID_FILENAME
+};
 void ShowStatus(int Param);
 void mainmenu(int Param);
 void submenuOptions(int Param);

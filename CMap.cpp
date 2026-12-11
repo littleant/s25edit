@@ -598,6 +598,7 @@ void CMap::onLeftMouseDown(const Point32& pos)
         callback::EditorResourceMenu(MAP_QUIT);
         callback::EditorAnimalMenu(MAP_QUIT);
         callback::EditorPlayerMenu(MAP_QUIT);
+        callback::EditorSaveMenu(MAP_QUIT);
 
         destructMap();
         constructMap(global::userMapsPath / "quicksave.swd");
@@ -608,10 +609,7 @@ void CMap::onLeftMouseDown(const Point32& pos)
         // the bugkill picture was clicked for quicksave
         callback::PleaseWait(INITIALIZING_CALL);
         if(!CFile::save_file(global::userMapsPath / "quicksave.swd", SWD, getMap()))
-        {
-            callback::ShowStatus(INITIALIZING_CALL);
-            callback::ShowStatus(2);
-        }
+            callback::ShowStatus(callback::STATUS_SAVE_FAILURE);
         callback::PleaseWait(WINDOW_QUIT_MESSAGE);
     } else if(pos.x >= (displaySize.x - 37) && pos.x <= (displaySize.x) && pos.y >= (displaySize.y / 2 - 239)
               && pos.y <= (displaySize.y / 2 - 202))
