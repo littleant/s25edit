@@ -38,7 +38,8 @@ private:
     Uint32 msWait = 0;
     Uint32 framesPassedSinceLastFps = 0;
     Uint32 lastFpsTick = 0;
-    CFont lastFps;
+    /// Frame rate display, created once the fonts are loaded
+    std::unique_ptr<CFont> lastFps;
 
     Uint32 lastFrameTime = 0;
     Extent appliedResolution_ = Extent{0, 0}; ///< Last resolution we applied to the window/display
