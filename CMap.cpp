@@ -12,21 +12,29 @@
 #include "globals.h"
 #include "gameData/LandscapeDesc.h"
 #include "gameData/TerrainDesc.h"
+#include "s25util/utf8.h"
 #include <cassert>
 #include <iostream>
 #include <string>
 
+namespace {
+/// Truncate map name/author to 20 Unicode code points (the map file field limit)
+std::string limitMapText(const std::string& text)
+{
+    std::u32string chars = s25util::utf8to32(s25util::ansiToUTF8(text));
+    if(chars.size() > 20)
+        chars.resize(20);
+    return s25util::utf32to8(chars);
+}
+} // namespace
+
 void bobMAP::setName(const std::string& newName)
 {
-    name = newName;
-    if(name.size() > 20)
-        name.resize(20u);
+    name = limitMapText(newName);
 }
 void bobMAP::setAuthor(const std::string& newAuthor)
 {
-    author = newAuthor;
-    if(author.size() > 20)
-        author.resize(20);
+    author = limitMapText(newAuthor);
 }
 
 void bobMAP::initVertexCoords()

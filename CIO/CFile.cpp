@@ -8,9 +8,12 @@
 #include "../globals.h"
 #include "libendian/libendian.h"
 #include "s25util/file_handle.h"
+#include "s25util/utf8.h"
+#include <libsiedler2/oem.h>
 #include <boost/endian/conversion.hpp>
 #include <boost/nowide/cstdio.hpp>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <stdexcept>
 
@@ -29,6 +32,67 @@ bool CFile::loadPAL = false;
 #define CHECK_READ(readCmd) \
     if(!(readCmd))          \
     throw std::runtime_error("Read failed at line " LINE_STRING)
+
+namespace {
+/// Unicode characters of the CP437 bytes 0x80 to 0xFF, with '?' for bytes that have no known character
+const std::array<char32_t, 0x80>& getMapCharsAsUnicode()
+{
+    static const auto mapCharsAsUnicode = [] {
+        std::array<char32_t, 0x80> result;
+        for(unsigned c = 0x80; c <= 0xFF; c++)
+        {
+            // OemToAnsi yields NUL for bytes without a Windows-1252 equivalent
+            const char ansiChar = libsiedler2::OemToAnsi(std::string(1, static_cast<char>(c)))[0];
+            result[c - 0x80] =
+              (ansiChar == '\0') ? U'?' : s25util::utf8to32(s25util::ansiToUTF8(std::string(1, ansiChar))).at(0);
+        }
+        // OemToAnsi leaves 0x80 unconverted, but in CP437 it is Ç
+        result[0] = U'\u00C7';
+        return result;
+    }();
+    return mapCharsAsUnicode;
+}
+
+/// Convert CP437 map text to UTF-8 with one character per byte
+std::string mapTextToUtf8(const std::string& text)
+{
+    std::u32string result;
+    for(const char c : text)
+    {
+        const auto mapChar = static_cast<unsigned char>(c);
+        result += (mapChar < 0x80) ? static_cast<char32_t>(mapChar) : getMapCharsAsUnicode()[mapChar - 0x80];
+    }
+    return s25util::utf32to8(result);
+}
+
+/// Convert UTF-8 to CP437 map text (inverse of mapTextToUtf8); unrepresentable chars become '?'
+std::string utf8ToMapText(const std::string& text)
+{
+    static const auto unicodeToMapChar = [] {
+        std::map<char32_t, char> result;
+        for(unsigned c = 0x80; c <= 0xFF; c++)
+        {
+            const char32_t unicodeChar = getMapCharsAsUnicode()[c - 0x80];
+            if(unicodeChar != U'?')
+                result.emplace(unicodeChar, static_cast<char>(c));
+        }
+        return result;
+    }();
+
+    std::string result;
+    for(const char32_t c : s25util::utf8to32(s25util::ansiToUTF8(text)))
+    {
+        if(c < 0x80)
+            result += static_cast<char>(c);
+        else
+        {
+            const auto it = unicodeToMapChar.find(c);
+            result += (it != unicodeToMapChar.end()) ? it->second : '?';
+        }
+    }
+    return result;
+}
+} // namespace
 
 void CFile::init()
 {
@@ -508,12 +572,13 @@ bool CFile::read_gou(FILE* fp)
 bobMAP* CFile::read_wld(FILE* fp)
 {
     auto myMap = std::make_unique<bobMAP>();
-    std::array<char, 20> tmpNameAuthor;
+    // Name and author are 20-byte fixed fields without guaranteed NUL termination
+    std::array<char, 21> tmpNameAuthor;
 
     fseek(fp, 10, SEEK_SET);
     tmpNameAuthor.fill('\0');
-    CHECK_READ(libendian::read(tmpNameAuthor, fp));
-    myMap->setName(tmpNameAuthor.data());
+    CHECK_READ(libendian::read(tmpNameAuthor.data(), 20, fp));
+    myMap->setName(mapTextToUtf8(tmpNameAuthor.data()));
     CHECK_READ(libendian::le_read_us(&myMap->width_old, fp));
     CHECK_READ(libendian::le_read_us(&myMap->height_old, fp));
     uint8_t mapType;
@@ -521,8 +586,8 @@ bobMAP* CFile::read_wld(FILE* fp)
     myMap->type = MapType(mapType);
     CHECK_READ(libendian::read(&myMap->player, 1, fp));
     tmpNameAuthor.fill('\0');
-    CHECK_READ(libendian::read(tmpNameAuthor, fp));
-    myMap->setAuthor(tmpNameAuthor.data());
+    CHECK_READ(libendian::read(tmpNameAuthor.data(), 20, fp));
+    myMap->setAuthor(mapTextToUtf8(tmpNameAuthor.data()));
     for(unsigned short& i : myMap->HQx)
         CHECK_READ(libendian::le_read_us(&i, fp));
     for(unsigned short& i : myMap->HQy)
@@ -757,7 +822,8 @@ bool CFile::save_wld(FILE* fp, void* data)
     // first of all the map header
     // WORLD_V1.0
     libendian::write(map_version, 10, fp);
-    auto makeNameArray = [](const std::string& name) {
+    auto makeNameArray = [](const std::string& utf8Name) {
+        const std::string name = utf8ToMapText(utf8Name);
         std::array<char, 20> ar;
         auto size = std::min(name.size(), ar.size());
         ar.fill(0);
