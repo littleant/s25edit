@@ -19,6 +19,7 @@ HelpWindow::HelpWindow(CGame& game)
         list_.addOption(text + keys);
     };
     list_.addOption("User map path: " + global::userMapsPath.string());
+    list_.addOption("A changed map is also saved as autosave.swd every 5 minutes");
     list_.addOption("");
     addLine("Help-Menu", "F1");
     addLine("Window/Fullscreen", "Alt+Enter");

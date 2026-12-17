@@ -18,7 +18,7 @@ enum class WindowId
     EditorMenu,
     Load,
     Save,
-    Quit,
+    Confirm,
     Message,
     CreateWorld,
     Cursor,

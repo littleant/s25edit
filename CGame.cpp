@@ -10,6 +10,7 @@
 #include "MapCheck.h"
 #include "MapFile.h"
 #include "RttrConfig.h"
+#include "dialogs/ConfirmWindow.h"
 #include "dialogs/MainMenu.h"
 #include "dialogs/MessageWindow.h"
 #include "globals.h"
@@ -49,6 +50,7 @@ int CGame::Execute()
             } while(SDL_PollEvent(&event));
         }
 
+        autosave();
         Render();
         limitFrameRate();
     }
@@ -102,6 +104,18 @@ void CGame::openMapFile(const bfs::path& filepath)
         showMessage("Loading failed!", FontColor::BrightRed);
 }
 
+void CGame::discardMap(std::function<void()> onDiscard)
+{
+    if(!map_ || !map_->hasUnsavedChanges())
+        onDiscard();
+    else
+    {
+        if(CWindow* oldQuestion = findWindow(WindowId::Confirm))
+            oldQuestion->close();
+        addWindow(std::make_unique<ConfirmWindow>(*this, "Discard all changes?", std::move(onDiscard)));
+    }
+}
+
 void CGame::closeMap()
 {
     closeWindows();
@@ -111,18 +125,25 @@ void CGame::closeMap()
 
 void CGame::saveMap(const bfs::path& filepath)
 {
-    map_->setFilepath(filepath);
     const MapSaveResult result = saveMapFile(filepath, map_->getMap());
     if(!result.success)
+    {
         showMessage("Saving failed!", FontColor::BrightRed);
-    else
-        showMessage("Map saved!", FontColor::Green, result.problems);
+        return;
+    }
+    map_->setFilepath(filepath);
+    map_->setSaved();
+    showMessage("Map saved!", FontColor::Green, result.problems);
 }
 
 void CGame::quickSave()
 {
-    if(!saveMapFile(global::userMapsPath / "quicksave.swd", map_->getMap()).success)
+    const bfs::path filepath = global::userMapsPath / "quicksave.swd";
+    if(!saveMapFile(filepath, map_->getMap()).success)
         showMessage("Saving failed!", FontColor::BrightRed);
+    // The file of the map still contains the old state, unless it is the quicksave
+    else if(map_->getFilepath() == filepath)
+        map_->setSaved();
 }
 
 void CGame::onLandscapeChanged()
@@ -131,6 +152,20 @@ void CGame::onLandscapeChanged()
     {
         if(!window->isClosed())
             window->onLandscapeChanged();
+    }
+}
+
+void CGame::autosave()
+{
+    constexpr Uint32 interval = 5 * 60 * 1000;
+    const Uint32 time = SDL_GetTicks();
+    if(!map_ || !map_->wasChangedSinceAutosave())
+        lastAutosaveTime_ = time;
+    else if(time - lastAutosaveTime_ >= interval && !map_->isModifying())
+    {
+        // If it fails, there is no message as it would interrupt the user each time
+        saveMapFile(global::userMapsPath / "autosave.swd", map_->getMap());
+        map_->setAutosaved();
     }
 }
 

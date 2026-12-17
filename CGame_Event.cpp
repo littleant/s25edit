@@ -41,7 +41,7 @@ void CGame::EventHandling(const SDL_Event& event)
         case SDL_MOUSEBUTTONUP: onMouseButtonUp(event.button); break;
         case SDL_MOUSEWHEEL: onMouseWheel(event.wheel); break;
         case SDL_WINDOWEVENT: onWindowEvent(event.window); break;
-        case SDL_QUIT: quit(); break;
+        case SDL_QUIT: discardMap([this] { quit(); }); break;
         default: break;
     }
 }

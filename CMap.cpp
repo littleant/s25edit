@@ -25,6 +25,7 @@ CMap::CMap(CGame& game, MapData newMap, const boost::filesystem::path& filepath)
     loadLandscapePictures();
     updateShading(map_);
     updateBrushPoints();
+    setSaved();
 }
 
 CMap::~CMap()
@@ -53,13 +54,27 @@ void CMap::setAuthor(const std::string& author)
     map_.header.setAuthor(s25util::utf8ToAnsi(author).substr(0, MAX_MAP_TEXT_LENGTH));
 }
 
+bool CMap::hasUnsavedChanges() const
+{
+    return map_.vertex != savedMap_.vertex || map_.type != savedMap_.type
+           || map_.header.getName() != savedMap_.header.getName()
+           || map_.header.getAuthor() != savedMap_.header.getAuthor();
+}
+
+void CMap::setSaved()
+{
+    savedMap_ = map_;
+    setAutosaved();
+}
+
 template<class T_Change>
 void CMap::changeMap(const T_Change& change)
 {
     stopModifying();
     history_.startChange(map_);
     change(map_);
-    history_.finishChange(map_);
+    if(history_.finishChange(map_))
+        wasChangedSinceAutosave_ = true;
 }
 
 void CMap::turn()
@@ -83,13 +98,15 @@ void CMap::setLandscape(MapType type)
     onLandscapeChanged();
 }
 
-void CMap::undoOrRedo(void (MapHistory::*action)(MapData&))
+void CMap::undoOrRedo(bool (MapHistory::*action)(MapData&))
 {
     // A change is only complete after the mouse button was released
     if(isModifying())
         return;
     const MapType oldType = map_.type;
-    (history_.*action)(map_);
+    if(!(history_.*action)(map_))
+        return;
+    wasChangedSinceAutosave_ = true;
     if(map_.type != oldType)
         onLandscapeChanged();
 }
@@ -373,7 +390,8 @@ void CMap::stopModifying()
     // A short click can end before the map is drawn
     if(!wasToolUsed_)
         useTool();
-    history_.finishChange(map_);
+    if(history_.finishChange(map_))
+        wasChangedSinceAutosave_ = true;
 }
 
 void CMap::useTool()

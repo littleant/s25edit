@@ -14,8 +14,3 @@ public:
 };
 
 /// Asks whether the user really wants to leave the editor
-class QuitWindow final : public CWindow
-{
-public:
-    explicit QuitWindow(CGame& game);
-};

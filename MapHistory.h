@@ -13,13 +13,13 @@ class MapHistory
 public:
     /// Must be called before the map is changed
     void startChange(const MapData& map);
-    /// Everything changed since startChange is undone together. Does nothing if no change was started
-    void finishChange(const MapData& map);
+    /// Everything changed since startChange is undone together. Returns whether something changed
+    bool finishChange(const MapData& map);
     bool isChanging() const { return !oldNodes_.empty(); }
 
-    void undo(MapData& map) { restore(map, undoable_, redoable_); }
-    void redo(MapData& map) { restore(map, redoable_, undoable_); }
-    void clear();
+    /// Return whether there was something to undo
+    bool undo(MapData& map) { return restore(map, undoable_, redoable_); }
+    bool redo(MapData& map) { return restore(map, redoable_, undoable_); }
 
 private:
     struct ChangedNode
@@ -34,7 +34,7 @@ private:
         std::vector<ChangedNode> nodes;
     };
 
-    static void restore(MapData& map, std::vector<Change>& from, std::vector<Change>& to);
+    static bool restore(MapData& map, std::vector<Change>& from, std::vector<Change>& to);
 
     MapType oldType_ = MAP_GREENLAND;
     std::vector<MapNode> oldNodes_;

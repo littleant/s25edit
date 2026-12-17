@@ -11,10 +11,10 @@ void MapHistory::startChange(const MapData& map)
     oldNodes_ = map.vertex;
 }
 
-void MapHistory::finishChange(const MapData& map)
+bool MapHistory::finishChange(const MapData& map)
 {
     if(!isChanging())
-        return;
+        return false;
     Change change{oldType_, {}};
     for(unsigned i = 0; i < oldNodes_.size(); i++)
     {
@@ -23,22 +23,16 @@ void MapHistory::finishChange(const MapData& map)
     }
     oldNodes_.clear();
     if(change.nodes.empty() && change.type == map.type)
-        return;
+        return false;
     undoable_.push_back(std::move(change));
     redoable_.clear();
+    return true;
 }
 
-void MapHistory::clear()
-{
-    oldNodes_.clear();
-    undoable_.clear();
-    redoable_.clear();
-}
-
-void MapHistory::restore(MapData& map, std::vector<Change>& from, std::vector<Change>& to)
+bool MapHistory::restore(MapData& map, std::vector<Change>& from, std::vector<Change>& to)
 {
     if(from.empty())
-        return;
+        return false;
     Change change = std::move(from.back());
     from.pop_back();
     for(ChangedNode& changed : change.nodes)
@@ -47,4 +41,5 @@ void MapHistory::restore(MapData& map, std::vector<Change>& from, std::vector<Ch
     if(type != map.type)
         map.setLandscape(type);
     to.push_back(std::move(change));
+    return true;
 }
