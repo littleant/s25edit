@@ -4,6 +4,7 @@
 
 #include "CMap.h"
 #include "MapFile.h"
+#include "gameData/TerrainDesc.h"
 #include "helpers.h"
 #include "s25util/tmpFile.h"
 #include <libsiedler2/Archiv.h>
@@ -21,7 +22,7 @@ using libsiedler2::MapLayer;
 
 namespace {
 /// Everything the editor changes, calculates and shows
-using Content = std::vector<std::array<int, 11>>;
+using Content = std::vector<std::array<int, 10>>;
 
 Content getContent(const bobMAP& map)
 {
@@ -29,7 +30,7 @@ Content getContent(const bobMAP& map)
     for(const MapNode& node : map.vertex)
     {
         result.push_back({node.h, node.z, node.rsuTexture, node.usdTexture, node.objectType, node.objectInfo,
-                          node.animal, node.resource, node.shading, node.build, node.i});
+                          node.animal, node.resource, node.shading, node.build});
     }
     return result;
 }
@@ -343,6 +344,19 @@ BOOST_AUTO_TEST_CASE(SameResultAtTheMapEdge)
             }
         }
     }
+}
+
+BOOST_AUTO_TEST_CASE(ChangeLandscape)
+{
+    // A mountain meadow in Greenland, but snow in the winter world
+    CMap map(CMap::generateMap(32, 32, MAP_GREENLAND, TRIANGLE_TEXTURE_MINING_MEADOW, 0), "");
+    const Content oldContent = getContent(*map.getMap());
+    const auto getKind = [&] { return map.getMap()->getTerrain(TRIANGLE_TEXTURE_MINING_MEADOW)->kind; };
+    BOOST_TEST((getKind() == TerrainKind::Mountain));
+    map.setLandscape(MAP_WINTERLAND);
+    BOOST_TEST((getKind() == TerrainKind::Snow));
+    map.setLandscape(MAP_GREENLAND);
+    BOOST_TEST((getContent(*map.getMap()) == oldContent));
 }
 
 BOOST_AUTO_TEST_CASE(OpenMapWithSeveralHeadquarters)

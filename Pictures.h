@@ -46,7 +46,3 @@ bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, uns
 
 /// Load the (first) palette of a file of the original game into global::palArray
 bool loadPalette(const boost::filesystem::path& file, unsigned index);
-
-/// Load the picture with all terrains of a landscape. It is added with 8 bits per pixel as number 0 and with 32 bits
-/// per pixel as number 1. Black is transparent
-bool loadTerrainPicture(PictureFile file, const boost::filesystem::path& filepath);

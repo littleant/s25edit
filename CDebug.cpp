@@ -38,8 +38,6 @@ CDebug::CDebug(void dbgCallback(int), int quitParam)
     MapPlayerText = nullptr;
     VertexText = nullptr;
     VertexDataText = nullptr;
-    VertexVectorText = nullptr;
-    FlatVectorText = nullptr;
     rsuTextureText = nullptr;
     usdTextureText = nullptr;
     roadText = nullptr;
@@ -212,16 +210,8 @@ void CDebug::actualizeData()
         VertexText->setText(helpers::format("Vertex: %d, %d", MapObj->Vertex_.x, MapObj->Vertex_.y));
         if(!VertexDataText)
             VertexDataText = dbgWnd->addText("", Position(260, 70), fontsize);
-        VertexDataText->setText(helpers::format("Vertex Data: x=%d, y=%d, z=%d i=%.2f h=%#04x", vertex.x, vertex.y,
-                                                vertex.z, ((float)vertex.i) / pow(2, 16), vertex.h));
-        if(!VertexVectorText)
-            VertexVectorText = dbgWnd->addText("", Position(260, 80), fontsize);
-        VertexVectorText->setText(helpers::format("Vertex Vector: (%.2f, %.2f, %.2f)", vertex.normVector.x,
-                                                  vertex.normVector.y, vertex.normVector.z));
-        if(!FlatVectorText)
-            FlatVectorText = dbgWnd->addText("", Position(260, 90), fontsize);
-        FlatVectorText->setText(helpers::format("Flat Vector: (%.2f, %.2f, %.2f)", vertex.flatVector.x,
-                                                vertex.flatVector.y, vertex.flatVector.z));
+        VertexDataText->setText(
+          helpers::format("Vertex Data: x=%d, y=%d, z=%d h=%#04x", vertex.x, vertex.y, vertex.z, vertex.h));
         if(!rsuTextureText)
             rsuTextureText = dbgWnd->addText("", Position(260, 100), fontsize);
         rsuTextureText->setText(helpers::format("RSU-Texture: %#04x", vertex.rsuTexture));
@@ -297,16 +287,6 @@ void CDebug::actualizeData()
         {
             dbgWnd->delText(VertexDataText);
             VertexDataText = nullptr;
-        }
-        if(VertexVectorText)
-        {
-            dbgWnd->delText(VertexVectorText);
-            VertexVectorText = nullptr;
-        }
-        if(FlatVectorText)
-        {
-            dbgWnd->delText(FlatVectorText);
-            FlatVectorText = nullptr;
         }
         if(rsuTextureText)
         {

@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Pictures.h"
-#include "CSurface.h"
 #include "defines.h"
 #include "globals.h"
 #include <libsiedler2/Archiv.h>
@@ -144,23 +143,5 @@ bool loadPalette(const boost::filesystem::path& file, unsigned index)
     if(!palette)
         return false;
     global::palArray[index] = convertPalette(*palette);
-    return true;
-}
-
-bool loadTerrainPicture(PictureFile file, const boost::filesystem::path& filepath)
-{
-    if(!loadPictures(file, filepath, PAL_RESOURCE))
-        return false;
-    pictures[file].resize(2);
-    const Picture& picture = pictures[file][0];
-    Picture& rgbPicture = pictures[file][1];
-    rgbPicture.w = picture.w;
-    rgbPicture.h = picture.h;
-    rgbPicture.surface = makeRGBSurface(picture.w, picture.h);
-    if(!rgbPicture.surface)
-        return false;
-    for(SDL_Surface* surface : {picture.surface.get(), rgbPicture.surface.get()})
-        SDL_SetColorKey(surface, SDL_TRUE, SDL_MapRGB(surface->format, 0, 0, 0));
-    CSurface::Draw(rgbPicture.surface.get(), picture.surface.get(), 0, 0);
     return true;
 }

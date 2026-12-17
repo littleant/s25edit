@@ -15,7 +15,6 @@
 #include "CIO/CTextfield.h"
 #include "CIO/CWindow.h"
 #include "CMap.h"
-#include "CSurface.h"
 #include "CollisionDetection.h"
 #include "MapFile.h"
 #include "Pictures.h"
@@ -420,7 +419,6 @@ void callback::EditorHelpMenu(int Param)
             addLine("Mirror left half of map onto right half", "Y");
             SelectBoxHelp->addOption("(overwrites the other half, can't be undone)");
             addLine("Convert map \"on-the-fly\"  (Greenland/Winterworld/Wasteland)", "G/W/O");
-            addLine("New/Original shadows (experimental)", "P");
             addLine("Lock/Unlock horizontal movement", "F9");
             addLine("Lock/Unlock vertical movement", "F10");
             addLine("Turn borders on/off", "F11");

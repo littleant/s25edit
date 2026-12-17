@@ -11,7 +11,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 ------
 This is a re-engineered version of the Bluebytes (C) Siedler 2 Gold (C) Mapeditor.
 
-Used librarys: SDL and a modified version of SGE.
+Used libraries: SDL and OpenGL.
 
 ## Installation
 -------------

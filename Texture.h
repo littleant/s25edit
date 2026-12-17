@@ -26,6 +26,9 @@ public:
     /// For 8-bit surfaces, optional colorkey is respected (keyed pixels become transparent).
     bool load(SDL_Surface* surface, bool filterLinear = false);
 
+    /// Load from pixels in the format BGRA.
+    void load(const void* bgraPixels, Extent size, bool filterLinear = false);
+
     /// Create an empty texture of the given size (for use as a render-target).
     void createEmpty(Extent size, bool filterLinear = false);
 
@@ -59,9 +62,6 @@ public:
 private:
     unsigned int texture_ = 0;
     Extent size_;
-
-    /// Internal: create or recreate texture from raw BGRA pixel data.
-    void load(const void* bgraPixels, Extent size, bool filterLinear);
 };
 
 /// Draw a filled rectangle with a 32-bit ARGB colour.
@@ -70,7 +70,3 @@ void drawRect(const Rect& rect, unsigned color);
 /// Draw a 3D-style button box: tiled background, 2px black frame (sunken if pressed, raised otherwise),
 /// and tiled foreground inset by 2px.
 void drawButtonBox(const Rect& area, bool pressed, unsigned baseTex, unsigned faceTex);
-
-/// Get or create the cached OpenGL texture for a bitmap index.
-/// The texture is loaded from the SDL surface on first access.
-/// @param filterLinear Whether to use linear filtering (for scaled backgrounds).

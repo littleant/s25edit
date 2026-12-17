@@ -7,7 +7,6 @@
 #include "CIO/CMenu.h"
 #include "CIO/CWindow.h"
 #include "CMap.h"
-#include "CSurface.h"
 #include "CollisionDetection.h"
 #include "callbacks.h"
 #include "globals.h"
@@ -33,7 +32,6 @@ void setZoom(CMap& mapObj, Position cursorPos, int width, int height, int increa
     triangleIncrease = increase;
     bobMAP* myMap = mapObj.getMap();
     myMap->updateVertexCoords();
-    CSurface::get_nodeVectors(*myMap);
     callback::PleaseWait(WINDOW_QUIT_MESSAGE);
 
     // The vertex under the cursor moves with the zoomed terrain height,

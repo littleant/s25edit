@@ -9,7 +9,7 @@ project(s25edit)
 
 find_package(Boost 1.71 REQUIRED)
 
-add_subdirectory(SGE)
+find_package(SDL2 REQUIRED)
 
 option(RTTR_EDITOR_ADMINMODE "In admin mode there are some key combos to open debugger, resource viewer and so on" OFF)
 if(RTTR_EDITOR_ADMINMODE)
@@ -40,7 +40,7 @@ ENDIF()
 
 # Everything but main() so that the tests can use it too
 add_library(s25editLib STATIC ${MAIN_SOURCES} ${CIO_SOURCES})
-target_link_libraries(s25editLib PUBLIC SGE rttrConfig s25Common gamedata siedler2 endian::static glad Boost::nowide Boost::disable_autolinking)
+target_link_libraries(s25editLib PUBLIC rttrConfig s25Common gamedata siedler2 endian::static glad SDL2::SDL2 Boost::nowide Boost::disable_autolinking)
 target_include_directories(s25editLib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} include)
 target_compile_features(s25editLib PUBLIC cxx_std_17)
 
