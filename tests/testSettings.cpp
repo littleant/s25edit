@@ -49,17 +49,19 @@ BOOST_AUTO_TEST_CASE(LoadsWhatWasSaved)
     BOOST_TEST(loaded.dragScrolling);
 }
 
-BOOST_AUTO_TEST_CASE(ReadsOldSettings)
+BOOST_AUTO_TEST_CASE(MissingValuesGetTheirDefault)
 {
     const Settings settings = loadText("[editor]\nwidth=1280\nheight=720\nfullscreen=1\ndrag_scrolling=1\n");
     BOOST_TEST((settings.video.windowSize == Extent(1280, 720)));
     BOOST_TEST(settings.video.isFullscreen);
+    BOOST_TEST((settings.video.fullscreenResolution == Extent(0, 0)));
+    BOOST_TEST(settings.video.guiScalePercent == 0u);
     BOOST_TEST(settings.dragScrolling);
 }
 
 BOOST_AUTO_TEST_CASE(IgnoresInvalidSizes)
 {
-    const Settings settings = loadText("[video]\nwindowed_width=-5\nwindowed_height=600\ngui_scale=-100\n");
+    const Settings settings = loadText("[editor]\nwidth=-5\nheight=600\ngui_scale=-100\n");
     BOOST_TEST((settings.video.windowSize == Extent(1024, 768)));
     BOOST_TEST(settings.video.guiScalePercent == 0u);
 }

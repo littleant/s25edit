@@ -22,22 +22,20 @@ Don't create a subfolder. DATA and GFX have to be in the same directory as the a
 ## Settings
 --------
 The editor stores its settings (also changeable under "Options" in the main menu) in `s25edit.ini` in the RTTR user
-data directory, with the same sections and names as the game in `CONFIG.INI`:
+data directory:
 
-- `[video]`
+- `[editor]`
+  - `width`, `height`: Size of the window when it isn't fullscreen, in pixels at 100% display scaling
+  - `fullscreen`: `1` for fullscreen
   - `fullscreen_width`, `fullscreen_height`: Resolution in fullscreen (a display mode). The display mode is only
     changed if it differs from the resolution of the desktop.
-  - `windowed_width`, `windowed_height`: Size of the window when it isn't fullscreen, in pixels at 100% display scaling
-  - `displayMode`: `0` for a window, `1` for fullscreen
   - `gui_scale`: Size of everything in percent, `0` for automatic (the display scaling). It is limited so that at least
     800x600 remain visible.
-- `[interface]`
-  - `map_scroll_mode`: How the map scrolls with the right mouse button: `1` keeps the cursor in place, which moves the
+  - `drag_scrolling`: How the map scrolls with the right mouse button: `0` keeps the cursor in place, which moves the
     cursor back to its position after every movement. This doesn't work with graphics tablets or VMs with mouse
-    integration, which report the position of the device. `2` drags the map with the cursor instead.
+    integration, which report the position of the device. `1` drags the map with the cursor instead.
 
-The settings in the section `[editor]` of older versions are still read. `s25edit --help` shows how to change the size
-of the window when starting the editor.
+`s25edit --help` shows how to change the size of the window when starting the editor.
 
 
 ## License
