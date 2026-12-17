@@ -143,7 +143,8 @@ public:
         modify = true;
         saveCurrentVertices = true;
     }
-    void stopModifying() { modify = false; }
+    void stopModifying();
+    bool isModifying() const { return modify; }
     /// Use the current tool. Everything changed between startModifying and stopModifying is undone together
     void modifyVertex();
     void undo() { restoreVertices(undoBuffer, redoBuffer); }

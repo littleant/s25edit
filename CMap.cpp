@@ -924,12 +924,8 @@ void CMap::draw()
     view_.setWindowSize(global::s2->GameResolution);
 
     // touch vertex data if user modifies it
-    static Uint32 timeOfLastModification = SDL_GetTicks();
-    if(modify && SDL_GetTicks() - timeOfLastModification >= 5)
-    {
-        timeOfLastModification = SDL_GetTicks();
+    if(modify)
         modifyVertex();
-    }
 
     const DisplayRectangle shownArea = view_.getShownArea();
     const PointF start = view_.toWindowPos(shownArea.getOrigin());
@@ -1050,6 +1046,14 @@ void CMap::drawMinimap(std::vector<uint32_t>& pixels, int w, int h, int& scale)
             pixels[static_cast<size_t>(py) * w + px] = color;
         }
     }
+}
+
+void CMap::stopModifying()
+{
+    // A short click can end before the map is drawn
+    if(modify && saveCurrentVertices)
+        modifyVertex();
+    modify = false;
 }
 
 void CMap::modifyVertex()

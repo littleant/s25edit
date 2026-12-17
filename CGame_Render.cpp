@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CGame.h"
-#include "CIO/CFont.h"
 #include "CIO/CMenu.h"
 #include "CIO/CWindow.h"
 #include "CMap.h"
@@ -39,6 +38,9 @@ void CGame::SetAppIcon()
 
 void CGame::Render()
 {
+    if(SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_MINIMIZED)
+        return;
+
     glClear(GL_COLOR_BUFFER_BIT);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -84,33 +86,8 @@ void CGame::Render()
     FrameCounter++;
 #endif
 
-    ++framesPassedSinceLastFps;
-    const auto curTicks = SDL_GetTicks();
-    const auto diffTicks = curTicks - lastFpsTick;
-    if(diffTicks > 1000)
-    {
-        lastFps.setText(std::to_string((framesPassedSinceLastFps * 1000) / diffTicks) + " FPS");
-        framesPassedSinceLastFps = 0;
-        lastFpsTick = curTicks;
-    }
-    lastFps.draw(Position(0, 0));
-
     RenderPresent();
-
-#ifdef _ADMINMODE
-    FrameCounter++;
-#endif
 
     if(msWait)
         SDL_Delay(msWait);
-
-    const auto timeSinceLastFrame = curTicks - lastFrameTime;
-    const auto targetFPS = 60;
-    const auto targetMsPerFrame = 1000 / targetFPS;
-    if(timeSinceLastFrame < targetMsPerFrame)
-    {
-        const auto timeToSleep = targetMsPerFrame - timeSinceLastFrame;
-        SDL_Delay(timeToSleep);
-    }
-    lastFrameTime = curTicks;
 }

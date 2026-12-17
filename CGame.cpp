@@ -21,8 +21,7 @@
 namespace bfs = boost::filesystem;
 
 CGame::CGame(Extent GameResolution_, bool fullscreen_)
-    : GameResolution(GameResolution_), fullscreen(fullscreen_), Running(true), showLoadScreen(true),
-      lastFps("", Position{0, 0}, FontSize::Medium)
+    : GameResolution(GameResolution_), fullscreen(fullscreen_), Running(true), showLoadScreen(true)
 {
     global::s2 = this;
 }
@@ -42,22 +41,45 @@ int CGame::Execute()
     if(!Init())
         return -1;
 
-    SDL_Event Event;
-    lastFps.setText("");
-    lastFpsTick = SDL_GetTicks();
-    lastFrameTime = SDL_GetTicks();
-    framesPassedSinceLastFps = 0;
-
     while(Running)
     {
-        while(SDL_PollEvent(&Event))
-            EventHandling(&Event);
+        // Every input can change the picture, so draw it at once
+        SDL_Event event;
+        if(SDL_WaitEventTimeout(&event, getTimeUntilNextFrame()))
+        {
+            do
+            {
+                EventHandling(&event);
+            } while(SDL_PollEvent(&event));
+        }
 
         GameLoop();
         Render();
+        limitFrameRate();
     }
 
     return 0;
+}
+
+int CGame::getTimeUntilNextFrame() const
+{
+    const bool isMapShown = MapObj && MapObj->isActive();
+    // The map changes continuously while a mouse button is pressed
+    if(isMapShown && MapObj->isModifying())
+        return 0;
+    // Often enough for the trees, which are the fastest animations. Without a map, only the cursor in text fields
+    // blinks
+    return isMapShown ? 50 : 250;
+}
+
+void CGame::limitFrameRate()
+{
+    // Some systems ignore VSync or don't support it
+    constexpr Uint32 minFrameDuration = 1000 / 60;
+    const Uint32 duration = SDL_GetTicks() - lastFrameTime;
+    if(duration < minFrameDuration)
+        SDL_Delay(minFrameDuration - duration);
+    lastFrameTime = SDL_GetTicks();
 }
 
 void CGame::RenderPresent()
