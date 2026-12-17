@@ -5,6 +5,7 @@
 #include "CMap.h"
 #include "MapEditing.h"
 #include "MapFile.h"
+#include "dialogs/ToolMenus.h"
 #include "helpers.h"
 #include "gameData/TerrainDesc.h"
 #include "s25util/tmpFile.h"
@@ -436,6 +437,32 @@ BOOST_AUTO_TEST_CASE(ShiftAndAltKeysChangeTheHeightTool)
     setKey(map, SDLK_LSHIFT, false);
     use();
     BOOST_TEST(getHeight() == height - 1);
+}
+
+BOOST_AUTO_TEST_CASE(ToolsInWindows)
+{
+    for(const MapType landscape : {MAP_GREENLAND, MAP_WASTELAND, MAP_WINTERLAND})
+    {
+        const MapData map = createMap(Extent(32, 32), landscape, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1);
+        std::vector<Tool> allTools;
+        for(const WindowId id : {WindowId::Terrain, WindowId::Trees, WindowId::Resources, WindowId::Landscape,
+                                 WindowId::SpecialObjects, WindowId::Animals})
+        {
+            for(const ToolMenu::Entry& entry : getToolMenu(id, landscape).entries)
+            {
+                // A window recognizes its tool by the values
+                BOOST_TEST((std::find(allTools.begin(), allTools.end(), entry.tool) == allTools.end()));
+                allTools.push_back(entry.tool);
+                BOOST_TEST_REQUIRE(!entry.tool.values.empty());
+                for(const ToolValue& value : entry.tool.values)
+                {
+                    if(entry.tool.kind == ToolKind::Terrain)
+                        BOOST_TEST(map.getTerrain(value.value));
+                    BOOST_TEST((value.objectInfo != 0x00) == (entry.tool.kind == ToolKind::Object));
+                }
+            }
+        }
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

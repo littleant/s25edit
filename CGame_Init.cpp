@@ -191,6 +191,8 @@ bool CGame::Init()
             return false;
     }
 
+    createEditorPictures();
+
     showMenu(std::make_unique<MainMenu>(*this));
 
     return true;

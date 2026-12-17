@@ -46,7 +46,7 @@ void useTool(MapData& map, const Tool& tool, const ToolOptions& options, const B
         case ToolKind::Object:
         {
             const ToolValue object = selectValue(tool);
-            if(canAddObject(map, point.pos))
+            if(canAddObject(map, point.pos, object.value, object.objectInfo))
                 addObject(map, point.pos, object.value, object.objectInfo);
             break;
         }

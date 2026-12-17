@@ -174,8 +174,20 @@ BOOST_AUTO_TEST_CASE(CastleRuinCoversSeveralPoints)
     {
         const Position point = getPointAround(map, center, i);
         BOOST_TEST(isCoveredByCastleRuin(map, point) == (i <= 3));
-        BOOST_TEST(canAddObject(map, point) == (i > 3));
+        BOOST_TEST(canAddObject(map, point, 0x30, 0xC4) == (i > 3));
         BOOST_TEST((getBuildingPlace(map, point) == BuildingPlace::Nothing) == (i <= 3));
+    }
+    removeObject(map, center);
+
+    // It can't be placed if one of these points already has an object
+    BOOST_TEST(canAddObject(map, center, 0x2F, 0xC8));
+    for(unsigned i = 1; i < 19; i++)
+    {
+        const Position point = getPointAround(map, center, i);
+        addObject(map, point, 0x00, 0xC8);
+        BOOST_TEST(canAddObject(map, center, 0x2F, 0xC8) == (i > 3));
+        BOOST_TEST(canAddObject(map, center, 0x2E, 0xC8));
+        removeObject(map, point);
     }
 }
 

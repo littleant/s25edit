@@ -24,6 +24,8 @@ struct MenuBarButton
     {
         int picture;
         Position pos;
+        /// Reduced to this size if given
+        Extent size = {0, 0};
     };
 
     /// Distance from the middle of the bar
@@ -61,7 +63,8 @@ const std::vector<MenuBarButton> rightBar = {
     {CURSOR_SYMBOL_ARROW_DOWN, {3, 19}},
     {CURSOR_SYMBOL_ARROW_UP, {16, 19}}},
    [](CGame& game) { game.showWindow<CursorWindow>(WindowId::Cursor); }},
-  {-202, {}},
+  // The game has no picture for this button
+  {-202, {{MIS2BOBS_TENT, {0, 9}, {32, 18}}}, showToolWindow<WindowId::SpecialObjects>},
   {-165, {}},
   {-128, {}},
   {-22, {}},
@@ -89,8 +92,14 @@ Rect getRightButtonRect(const MenuBarButton& button, const Position& screenSize)
 void drawButton(const MenuBarButton& button, const Rect& area)
 {
     getTexture(BUTTON_GREEN1_DARK).drawTiled(area);
-    for(const auto& [picture, pos] : button.pictures)
-        getTexture(picture).draw(area.getOrigin() + pos);
+    for(const MenuBarButton::PlacedPicture& picture : button.pictures)
+    {
+        const Position pos = area.getOrigin() + picture.pos;
+        if(picture.size.x == 0)
+            getTexture(picture.picture).draw(pos);
+        else
+            getTexture(picture.picture).drawSmooth(Rect(pos, picture.size));
+    }
     CFont::draw(button.text, area.getOrigin() + Position(1, 30));
 }
 } // namespace

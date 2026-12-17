@@ -68,18 +68,10 @@ BuildingPlace limitByHeight(const MapData& map, const std::array<Position, 19>& 
     return place;
 }
 
-bool isLandscapeObject(const MapNode& node)
+bool isLandscapeObject(Uint8 objectInfo)
 {
     // The game accepts both, because its random map generator used the wrong one for some time
-    return node.objectInfo == 0xC8 || node.objectInfo == 0xC9;
-}
-
-/// Returns whether a landscape object of this type prevents building on its point
-bool isBlockingLandscapeObject(Uint8 objectType)
-{
-    return objectType == 0x0B                             // big rock
-           || (objectType >= 0x15 && objectType <= 0x21)  // ship, gates, stalagmites, big dead trees and rib cage
-           || (objectType >= 0x2C && objectType <= 0x35); // tent, ruins, doll, viking, scrolls, whales, cave
+    return objectInfo == 0xC8 || objectInfo == 0xC9;
 }
 
 enum class Blocking
@@ -103,9 +95,7 @@ Blocking getBlocking(const MapData& map, Position pos)
         case 0xC6: return Blocking::Tree;
         case 0xCC:
         case 0xCD: return Blocking::Granite;
-        case 0xC8:
-        case 0xC9: return isBlockingLandscapeObject(node.objectType) ? Blocking::Single : Blocking::None;
-        default: return Blocking::None;
+        default: return isBlockingLandscapeObject(node.objectType, node.objectInfo) ? Blocking::Single : Blocking::None;
     }
 }
 
@@ -164,6 +154,19 @@ BuildingPlace getBuildingPlace(const MapData& map, Position pos)
     return limitByHeadquarters(map, points, result);
 }
 
+bool isCastleRuin(Uint8 objectType, Uint8 objectInfo)
+{
+    return isLandscapeObject(objectInfo) && objectType == 0x2F;
+}
+
+bool isBlockingLandscapeObject(Uint8 objectType, Uint8 objectInfo)
+{
+    return isLandscapeObject(objectInfo)
+           && (objectType == 0x0B                              // big rock
+               || (objectType >= 0x15 && objectType <= 0x21)   // ship, gates, stalagmites, big dead trees and rib cage
+               || (objectType >= 0x2C && objectType <= 0x35)); // tent, ruins, doll, viking, scrolls, whales, cave
+}
+
 bool isCoveredByCastleRuin(const MapData& map, Position pos)
 {
     // The castle ruin also covers the points to its left, upper left and upper right, so look for it in the opposite
@@ -171,7 +174,7 @@ bool isCoveredByCastleRuin(const MapData& map, Position pos)
     for(const unsigned i : {4, 5, 6})
     {
         const MapNode& neighbor = map.getVertex(getPointAround(map, pos, i));
-        if(isLandscapeObject(neighbor) && neighbor.objectType == 0x2F)
+        if(isCastleRuin(neighbor.objectType, neighbor.objectInfo))
             return true;
     }
     return false;

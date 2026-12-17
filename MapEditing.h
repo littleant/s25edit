@@ -21,8 +21,9 @@ void setTerrain(MapData& map, Position pos, Uint8 terrain, bool below, bool righ
 /// Allow a harbor at this point if the terrain is suitable
 void addHarbor(MapData& map, Position pos);
 
-/// Return whether there is neither another object nor a castle ruin that covers this point
-bool canAddObject(const MapData& map, Position pos);
+/// Return whether there is neither another object nor a castle ruin that covers this point. A castle ruin needs the
+/// points that it covers itself too
+bool canAddObject(const MapData& map, Position pos, Uint8 objectType, Uint8 objectInfo);
 void addObject(MapData& map, Position pos, Uint8 objectType, Uint8 objectInfo);
 /// Remove everything except a headquarters
 void removeObject(MapData& map, Position pos);

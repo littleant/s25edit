@@ -175,9 +175,16 @@ void addHarbor(MapData& map, Position pos)
         texture |= 0x40;
 }
 
-bool canAddObject(const MapData& map, Position pos)
+bool canAddObject(const MapData& map, Position pos, Uint8 objectType, Uint8 objectInfo)
 {
-    return map.getVertex(pos).objectInfo == 0x00 && !isCoveredByCastleRuin(map, pos);
+    if(map.getVertex(pos).objectInfo != 0x00 || isCoveredByCastleRuin(map, pos))
+        return false;
+    if(!isCastleRuin(objectType, objectInfo))
+        return true;
+    // It covers the points to its left, upper left and upper right
+    const std::array<unsigned, 3> coveredPoints = {1, 2, 3};
+    return std::all_of(coveredPoints.begin(), coveredPoints.end(),
+                       [&](unsigned i) { return map.getVertex(getPointAround(map, pos, i)).objectInfo == 0x00; });
 }
 
 void addObject(MapData& map, Position pos, Uint8 objectType, Uint8 objectInfo)

@@ -26,6 +26,7 @@ enum class WindowId
     Trees,
     Resources,
     Landscape,
+    SpecialObjects,
     Animals,
     Players,
     Overview

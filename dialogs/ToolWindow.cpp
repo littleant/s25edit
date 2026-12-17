@@ -6,6 +6,8 @@
 #include "CGame.h"
 #include "CIO/CPicture.h"
 #include "CMap.h"
+#include "MapRules.h"
+#include "Pictures.h"
 #include "Texture.h"
 #include <utility>
 
@@ -13,6 +15,12 @@ namespace {
 const MapData& getMapOf(const CGame& game)
 {
     return game.getMap()->getMap();
+}
+
+bool preventsBuilding(const Tool& tool)
+{
+    return tool.kind == ToolKind::Object
+           && isBlockingLandscapeObject(tool.values.front().value, tool.values.front().objectInfo);
 }
 } // namespace
 
@@ -42,6 +50,12 @@ void ToolWindow::showTools(ToolMenu menu)
                                        cell.getSize() - Extent(2, 2));
         // The whole cell reacts to the mouse, so there are no gaps between small pictures
         picture.setOnClick([this, i] { selectTool(i); }, cell);
+        if(preventsBuilding(menu_.entries[i].tool))
+        {
+            const Position distance(getPicture(PICTURE_NO_BUILDING).w + 3, -1);
+            addPicture(cell.getOrigin() + Position(cell.getSize().x, 0) - distance - getBorderOffset(),
+                       PICTURE_NO_BUILDING);
+        }
     }
 }
 
