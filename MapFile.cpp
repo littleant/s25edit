@@ -80,7 +80,10 @@ std::unique_ptr<bobMAP> loadMapFile(const bfs::path& filepath)
         }
 
         const ArchivItem_Map_Header& header = fileMap.getHeader();
-        if(header.getGfxSet() > MAP_WINTERLAND || header.getWidth() == 0 || header.getHeight() == 0)
+        // Maps repeat in all directions. Every other row is shifted, so the last row only fits to the first one if the
+        // height is even. The game doesn't support other maps either.
+        if(header.getGfxSet() > MAP_WINTERLAND || header.getWidth() == 0 || header.getHeight() == 0
+           || header.getHeight() % 2 != 0)
         {
             std::cerr << "Invalid landscape or size in " << filepath << std::endl;
             return nullptr;

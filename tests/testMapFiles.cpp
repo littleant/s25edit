@@ -86,6 +86,12 @@ BOOST_AUTO_TEST_CASE(UnusualFiles)
         BOOST_TEST(!CMap::loadMap(file.filePath));
     }
     BOOST_TEST(!CMap::loadMap(file.filePath.parent_path() / "missing.swd"));
+
+    // The game can't use maps with an odd height. An odd width is possible
+    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, *CMap::generateMap(33, 32)).success);
+    BOOST_TEST(!!CMap::loadMap(file.filePath));
+    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, *CMap::generateMap(32, 33)).success);
+    BOOST_TEST(!CMap::loadMap(file.filePath));
 }
 
 BOOST_AUTO_TEST_CASE(NewMapHasNoOwner)
