@@ -171,7 +171,7 @@ void CDebug::actualizeData()
 
     if(!DisplayRectText)
         DisplayRectText = dbgWnd->addText("", Position(0, 90), fontsize);
-    auto const displayRect = MapObj->getDisplayRect();
+    const auto displayRect = MapObj->getView().getShownArea();
     DisplayRectText->setText(helpers::format("DisplayRect: (%d,%d)->(%d,%d)\n= size(%d, %d)", displayRect.left,
                                              displayRect.top, displayRect.right, displayRect.bottom,
                                              displayRect.getSize().x, displayRect.getSize().y));

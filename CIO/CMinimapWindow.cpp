@@ -55,9 +55,9 @@ void CMinimapWindow::draw(Position /*parentOrigin*/)
     // Draw the position arrow
     {
         const int arrowIdx = MAPPIC_ARROWCROSS_ORANGE;
-        const auto& dispRect = map->getDisplayRect();
-        const Position arrowCenter = dispRect.getOrigin() + dispRect.getSize() / 2u;
-        const Position arrowPos = contentPos + arrowCenter / Position(triangleWidth, triangleHeight) / scale
+        const Position center = map->getView().getCenter() / Position(TRIANGLE_WIDTH, TRIANGLE_HEIGHT);
+        const Position centerOnMap(center.x % map->getMap()->width, center.y % map->getMap()->height);
+        const Position arrowPos = contentPos + centerOnMap / scale
                                   - Position(getPicture(arrowIdx).nx, getPicture(arrowIdx).ny);
         getTexture(arrowIdx).draw(arrowPos);
     }
