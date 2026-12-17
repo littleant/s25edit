@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include "CIO/CFont.h"
 #include "SdlWindow.h"
 #include <boost/filesystem/path.hpp>
 #include <Point.h>
@@ -39,10 +38,6 @@ private:
 #endif
     // milliseconds for SDL_Delay()
     Uint32 msWait = 0;
-    Uint32 framesPassedSinceLastFps = 0;
-    Uint32 lastFpsTick = 0;
-    CFont lastFps;
-
     Uint32 lastFrameTime = 0;
     Extent appliedResolution_ = Extent{0, 0}; ///< Last resolution we applied to the window/display
     bool appliedFullscreen_ = false;          ///< Last fullscreen state we applied
@@ -95,6 +90,9 @@ public:
     void EventHandling(SDL_Event* Event);
 
     void GameLoop();
+    /// Maximum number of milliseconds to wait for an input before the picture is drawn again
+    int getTimeUntilNextFrame() const;
+    void limitFrameRate();
 
     void Render();
 

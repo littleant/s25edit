@@ -33,6 +33,9 @@ bool CGame::CreateWindowAndGLContext()
     if(!glContext_ || !gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress))
         return false;
 
+    // Draw at most as often as the screen can show it
+    SDL_GL_SetSwapInterval(1);
+
     glEnable(GL_TEXTURE_2D);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
