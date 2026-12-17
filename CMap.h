@@ -248,6 +248,9 @@ private:
     /// Returns whether the vertex is covered by a castle ruin that stands on another vertex
     bool isCoveredByCastleRuin(Position pos);
     void modifyBuild(Position pos);
+    /// Set water and fish where they belong and remove ore outside of mountains.
+    /// Returns true if ore can be placed at this position
+    bool adjustResourceToTerrain(Position pos);
     void modifyResource(Position pos);
     void modifyPlayer(Position pos);
     void rotateMap();

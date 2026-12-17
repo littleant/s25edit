@@ -126,16 +126,17 @@ void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
 
     CSurface::get_nodeVectors(*map);
 
-    // If the resource tool stayed active, it would change the resources of the whole map
-    mode = EDITOR_MODE_HEIGHT_RAISE;
-    // for safety recalculate build and shadow data and test if fishes and water is correct
+    // Don't change the resources of a loaded map. A new map has none yet
+    const bool isNewMap = filepath.empty();
+    // for safety recalculate build and shadow data
     for(int i = 0; i < map->height; i++)
     {
         for(int j = 0; j < map->width; j++)
         {
             modifyBuild(Position(j, i));
             modifyShading(Position(j, i));
-            modifyResource(Position(j, i));
+            if(isNewMap)
+                adjustResourceToTerrain(Position(j, i));
         }
     }
 
@@ -166,6 +167,7 @@ void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
     Vertices.resize(VertexCounter);
     calculateVertices();
     setupVerticesActivity();
+    mode = EDITOR_MODE_HEIGHT_RAISE;
     lastMode = EDITOR_MODE_HEIGHT_RAISE;
     modeContent = 0x00;
     modeContent2 = 0x00;
@@ -352,7 +354,7 @@ void CMap::rotateMap()
         {
             modifyBuild(Position(x, y));
             modifyShading(Position(x, y));
-            modifyResource(Position(x, y));
+            adjustResourceToTerrain(Position(x, y));
             CSurface::update_shading(*map, Position(x, y));
         }
     }
@@ -382,7 +384,7 @@ void CMap::MirrorMapOnXAxis()
         {
             modifyBuild(Position(x, y));
             modifyShading(Position(x, y));
-            modifyResource(Position(x, y));
+            adjustResourceToTerrain(Position(x, y));
             CSurface::update_shading(*map, Position(x, y));
         }
     }
@@ -411,7 +413,7 @@ void CMap::MirrorMapOnYAxis()
         {
             modifyBuild(Position(x, y));
             modifyShading(Position(x, y));
-            modifyResource(Position(x, y));
+            adjustResourceToTerrain(Position(x, y));
             CSurface::update_shading(*map, Position(x, y));
         }
     }
@@ -1804,7 +1806,7 @@ void CMap::modifyTexture(Position pos, bool rsu, bool usd)
     {
         if(i < 7)
             modifyBuild(tempVertices[i]);
-        modifyResource(tempVertices[i]);
+        adjustResourceToTerrain(tempVertices[i]);
     }
 }
 
@@ -2193,7 +2195,7 @@ void CMap::modifyBuild(Position pos)
     curVertex.build = building;
 }
 
-void CMap::modifyResource(Position pos)
+bool CMap::adjustResourceToTerrain(Position pos)
 {
     // at first save all vertices we need to check
     std::array<Point32, 19> tempVertices;
@@ -2246,35 +2248,45 @@ void CMap::modifyResource(Position pos)
             && getTerrainDesc(*map, mapVertices[2]->rsuTexture)->is(ETerrain::Mineable)
             && getTerrainDesc(*map, mapVertices[3]->usdTexture)->is(ETerrain::Mineable))
     {
-        // check which resource to set
-        if(mode == EDITOR_MODE_RESOURCE_RAISE)
-        {
-            // if there is no or another resource at the moment
-            if(curVertex.resource == 0x40 || curVertex.resource < modeContent || curVertex.resource > modeContent + 6)
-            {
-                curVertex.resource = modeContent;
-            } else if(curVertex.resource >= modeContent && curVertex.resource <= modeContent + 6)
-            {
-                // maximum not reached?
-                if(curVertex.resource != modeContent + 6)
-                    curVertex.resource++;
-            }
-        } else if(mode == EDITOR_MODE_RESOURCE_REDUCE)
-        {
-            // minimum not reached?
-            if(curVertex.resource != 0x40)
-            {
-                curVertex.resource--;
-                // minimum now reached? if so, set it to 0x40
-                if(curVertex.resource == 0x48 || curVertex.resource == 0x50 || curVertex.resource == 0x58
-                   // in case of coal we already have a 0x40, so don't check this
-                )
-                    curVertex.resource = 0x40;
-            }
-        } else if(curVertex.resource == 0x00)
+        if(curVertex.resource == 0x00)
             curVertex.resource = 0x40;
+        return true;
     } else
         curVertex.resource = 0x00;
+    return false;
+}
+
+void CMap::modifyResource(Position pos)
+{
+    if(!adjustResourceToTerrain(pos))
+        return;
+
+    MapNode& curVertex = map->getVertex(pos.x, pos.y);
+    if(mode == EDITOR_MODE_RESOURCE_RAISE)
+    {
+        // if there is no or another resource at the moment
+        if(curVertex.resource == 0x40 || curVertex.resource < modeContent || curVertex.resource > modeContent + 6)
+        {
+            curVertex.resource = modeContent;
+        } else if(curVertex.resource >= modeContent && curVertex.resource <= modeContent + 6)
+        {
+            // maximum not reached?
+            if(curVertex.resource != modeContent + 6)
+                curVertex.resource++;
+        }
+    } else if(mode == EDITOR_MODE_RESOURCE_REDUCE)
+    {
+        // minimum not reached?
+        if(curVertex.resource != 0x40)
+        {
+            curVertex.resource--;
+            // minimum now reached? if so, set it to 0x40
+            if(curVertex.resource == 0x48 || curVertex.resource == 0x50 || curVertex.resource == 0x58
+               // in case of coal we already have a 0x40, so don't check this
+            )
+                curVertex.resource = 0x40;
+        }
+    }
 }
 
 void CMap::modifyPlayer(Position pos)
