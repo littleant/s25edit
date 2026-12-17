@@ -121,7 +121,7 @@ void CMap::startScrolling(Position pos)
     dragScrolling_ = game_.getSettings().dragScrolling;
     // The cursor stays in place while the mouse motion moves the map
     if(!dragScrolling_)
-        SDL_SetRelativeMouseMode(SDL_TRUE);
+        game_.getWindow().startRelativeMouseMode();
 }
 
 void CMap::stopScrolling()

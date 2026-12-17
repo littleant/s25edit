@@ -335,6 +335,16 @@ void MainWindow::moveCursor(Position pos) const
     SDL_WarpMouseInWindow(window_.get(), windowPos.x, windowPos.y);
 }
 
+void MainWindow::startRelativeMouseMode() const
+{
+    SDL_SetRelativeMouseMode(SDL_TRUE);
+    // SDL moved the cursor to the center of the window, but ignores the first movement from there as long as it doesn't
+    // know the position. In this mode, setting the position only tells it to SDL and doesn't move the cursor.
+    Position windowSize;
+    SDL_GetWindowSize(window_.get(), &windowSize.x, &windowSize.y);
+    SDL_WarpMouseInWindow(window_.get(), windowSize.x / 2, windowSize.y / 2);
+}
+
 void MainWindow::repeatCursorPos() const
 {
     // In the relative mouse mode, SDL moves the cursor back to the center of the window after each movement. On

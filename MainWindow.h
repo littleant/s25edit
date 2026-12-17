@@ -41,6 +41,8 @@ public:
     void convertToView(SDL_MouseButtonEvent& button) const;
     /// Move the cursor to the position in the view
     void moveCursor(Position pos) const;
+    /// Keep the cursor in place from now on and only get its movement
+    void startRelativeMouseMode() const;
     /// Get a mouse event for the current position of the cursor, or the closest one in the window if it is outside.
     /// Required once per frame in the relative mouse mode
     void repeatCursorPos() const;
