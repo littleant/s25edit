@@ -15,6 +15,7 @@
 #include <boost/program_options.hpp>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <iostream>
 #include <limits>
@@ -30,7 +31,7 @@ namespace bfs = boost::filesystem;
 namespace {
 
 /// Used by the signal handlers
-CGame* game = nullptr;
+CGame* runningEditor = nullptr;
 
 #ifdef _WIN32
 BOOL WINAPI ConsoleSignalHandler(DWORD dwCtrlType)
@@ -41,8 +42,8 @@ BOOL WINAPI ConsoleSignalHandler(DWORD dwCtrlType)
         case CTRL_CLOSE_EVENT:
         case CTRL_C_EVENT:
         {
-            if(game)
-                game->quit();
+            if(runningEditor)
+                runningEditor->quit();
             return TRUE;
         }
         break;
@@ -65,8 +66,8 @@ void ConsoleSignalHandler(int /*sig*/)
             exit(1);
 
         killme = true;
-        if(game)
-            game->quit();
+        if(runningEditor)
+            runningEditor->quit();
     }
 }
 #endif
@@ -186,7 +187,7 @@ int main(int argc, char* argv[])
             return 1;
         }
     }
-    std::cout << "Expecting S2 game files in " << global::gameDataFilePath << std::endl;
+    std::cout << "Expecting S2 files in " << global::gameDataFilePath << std::endl;
     std::cout << "Maps folder set to " << global::userMapsPath << std::endl;
     boost::system::error_code ec;
     boost::filesystem::create_directories(global::userMapsPath, ec);
@@ -231,9 +232,9 @@ int main(int argc, char* argv[])
     try
     {
         CGame editor(settings);
-        game = &editor;
+        runningEditor = &editor;
         result = editor.Execute();
-        game = nullptr;
+        runningEditor = nullptr;
     } catch(...)
     {
         std::cerr << "Unhandled Exception\n";

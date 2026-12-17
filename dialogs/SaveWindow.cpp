@@ -42,7 +42,7 @@ void SaveWindow::save()
         }
         filename = *newFilename;
     }
-    // The fields don't show everything if the map contains longer texts than the original editor allows
+    // The fields don't show everything if the map contains longer texts than the S2 editor allows
     if(mapName_.isTextChanged())
         map.setMapname(mapName_.getText());
     if(author_.isTextChanged())

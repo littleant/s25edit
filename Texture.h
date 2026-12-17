@@ -26,7 +26,7 @@ public:
     /// Load from pixels in the format BGRA.
     void load(const void* bgraPixels, Extent size, bool filterLinear = false);
 
-    /// Create an empty texture of the given size (for use as a render-target).
+    /// Create a texture of the given size whose pixels are uploaded later
     void createEmpty(Extent size, bool filterLinear = false);
 
     /// Upload new pixel data to an existing texture (glTexSubImage2D).
@@ -35,7 +35,7 @@ public:
     /// Draw the texture stretched to fill the given rect.
     void draw(const Rect& destRect) const;
 
-    /// Same, but smoothly scaled even if the texture was created without filter
+    /// Draw the texture stretched to fill the given rect, smoothly if that makes it smaller
     void drawSmooth(const Rect& destRect) const;
 
     /// Draw the texture at native size at the given position.
@@ -65,22 +65,22 @@ private:
 };
 
 /// While it exists, only the part of the screen inside this area and those of all outer ones is drawn
-class DrawingArea
+class ScopedClipArea
 {
 public:
-    explicit DrawingArea(const Rect& area);
-    ~DrawingArea();
-    DrawingArea(const DrawingArea&) = delete;
-    DrawingArea& operator=(const DrawingArea&) = delete;
+    explicit ScopedClipArea(const Rect& area);
+    ~ScopedClipArea();
+    ScopedClipArea(const ScopedClipArea&) = delete;
+    ScopedClipArea& operator=(const ScopedClipArea&) = delete;
 
 private:
     /// Area of OpenGL that was used before, if there was one
     std::optional<Rect> outerArea_;
 };
 
-/// Draw a filled rectangle with a 32-bit ARGB colour.
+/// Draw a filled rectangle with a 32-bit ARGB color.
 void drawRect(const Rect& rect, unsigned color);
 
 /// Draw a 3D-style button box: tiled background, 2px black frame (sunken if pressed, raised otherwise),
 /// and tiled foreground inset by 2px.
-void drawButtonBox(const Rect& area, bool pressed, unsigned baseTex, unsigned faceTex);
+void drawButtonBox(const Rect& area, bool pressed, int basePicture, int facePicture);

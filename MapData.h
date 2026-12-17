@@ -25,7 +25,7 @@ constexpr int PIXELS_PER_HEIGHT = 5;
 
 // maximum players for a map
 constexpr auto MAXPLAYERS = 16;
-/// Limits for the width and the height of a map. The game rejects larger maps
+/// Limits for the width and the height of a map. RTTR rejects larger maps
 constexpr int MIN_MAP_SIZE = 32;
 constexpr int MAX_MAP_SIZE = 2048;
 
@@ -144,8 +144,8 @@ struct MapNode
     bool operator!=(const MapNode& other) const { return !(*this == other); }
 };
 
-/// The type of a headquarters is the number of its player. The game ignores headquarters with invalid numbers, which
-/// some maps contain.
+/// The object type of a headquarters is the number of its player, starting at 0. RTTR ignores headquarters with invalid
+/// numbers, which some maps contain.
 inline bool isHeadquarters(const MapNode& node)
 {
     return node.objectInfo == 0x80 && node.objectType < MAXPLAYERS;
@@ -178,7 +178,7 @@ struct MapData
     Extent getSizeInPixels() const { return size * Extent(TRIANGLE_WIDTH, TRIANGLE_HEIGHT); }
     /// Return where a point of the repeated map is drawn, which depends on its height
     Position getPixelPos(Position point) const;
-    /// Return the point of the map that is drawn next to this position
+    /// Return the point of the map that is drawn closest to this position
     Position findNearestPoint(Position pixelPos) const;
     /// Returns the position closest to `ref` that shows the same point of the repeated map as `pos`. Both are in pixels
     Position nearestCopy(Position pos, Position ref) const;
@@ -194,7 +194,7 @@ private:
 ///          14      5       6       15
 ///              16      17      18
 std::array<Position, 19> getPointsAround(const MapData& map, Position center);
-/// Return only one of these points
+/// Return the point with this number of getPointsAround
 Position getPointAround(const MapData& map, Position center, unsigned number);
 
 /// Positions of the headquarters of all players

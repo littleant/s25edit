@@ -41,7 +41,7 @@ void CGame::EventHandling(const SDL_Event& event)
         case SDL_MOUSEBUTTONUP: onMouseButtonUp(event.button); break;
         case SDL_MOUSEWHEEL: onMouseWheel(event.wheel); break;
         case SDL_WINDOWEVENT: onWindowEvent(event.window); break;
-        case SDL_QUIT: discardMap([this] { quit(); }); break;
+        case SDL_QUIT: confirmDiscardMap([this] { quit(); }); break;
         default: break;
     }
 }
@@ -64,9 +64,9 @@ void CGame::onKeyDown(const SDL_KeyboardEvent& key)
         switch(code)
         {
             case SDLK_F1: showWindow<HelpWindow>(WindowId::Help); return;
-            case SDLK_F5: map_->getView().zoom(1, cursor_.pos); return;
+            case SDLK_F5: map_->getView().zoomBy(1, cursor_.pos); return;
             case SDLK_F6: map_->getView().resetZoom(cursor_.pos); return;
-            case SDLK_F7: map_->getView().zoom(-1, cursor_.pos); return;
+            case SDLK_F7: map_->getView().zoomBy(-1, cursor_.pos); return;
             default: break;
         }
     }
@@ -81,7 +81,7 @@ void CGame::onMouseMotion(SDL_MouseMotionEvent motion)
 {
     window_.convertToView(motion);
     if(map_)
-        map_->onMouseMotion(motion);
+        map_->stopActionsOfReleasedButtons(motion.state);
     if(!isMapCursorFrozen())
         cursor_.pos = Position(motion.x, motion.y);
 
@@ -114,17 +114,17 @@ void CGame::onMouseButtonDown(SDL_MouseButtonEvent button)
     cursor_.isClicked = true;
     cursor_.isRightButton = button.button == SDL_BUTTON_RIGHT;
 
-    if(showLoadScreen)
+    if(showLoadScreen_)
     {
         // Don't click what is hidden behind the loading screen
-        showLoadScreen = false;
+        showLoadScreen_ = false;
         return;
     }
 
     const Position pos(button.x, button.y);
     if(CWindow* window = getWindowAt(pos))
     {
-        activateWindow(window);
+        activateWindow(*window);
         if(button.button == SDL_BUTTON_LEFT)
             pressedWindow_ = window;
         window->onMouseButton(button);
@@ -163,7 +163,7 @@ void CGame::onMouseWheel(const SDL_MouseWheelEvent& wheel)
     if(CWindow* window = getWindowAt(cursor_.pos))
         window->onMouseWheel(wheel, cursor_.pos);
     else if(map_)
-        map_->getView().zoom(wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -wheel.y : wheel.y, cursor_.pos);
+        map_->getView().zoomBy(wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -wheel.y : wheel.y, cursor_.pos);
     else if(menu_)
         menu_->onMouseWheel(wheel, cursor_.pos);
 }
@@ -179,7 +179,7 @@ void CGame::onWindowEvent(const SDL_WindowEvent& event)
             map_->stopScrolling();
             map_->stopModifying();
         }
-        // Also forget pressed controls, which a release would click when the editor gets the focus back
+        // Also forget pressed controls, so that releasing the button later doesn't click them
         if(pressedWindow_)
         {
             pressedWindow_->onMouseLeave();

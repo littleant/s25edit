@@ -5,6 +5,7 @@
 #pragma once
 
 #include "CIO/CWindow.h"
+#include <string>
 
 /// Lists the maps in the folder of the user
 class LoadWindow final : public CWindow

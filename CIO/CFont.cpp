@@ -33,7 +33,7 @@ namespace {
 libsiedler2::Archiv fonts;
 std::map<std::tuple<FontSize, FontColor, char32_t>, Texture> glyphs;
 
-const libsiedler2::ArchivItem_BitmapBase& getPicture(char32_t c, FontSize fontsize)
+const libsiedler2::ArchivItem_BitmapBase& getGlyphBitmap(char32_t c, FontSize fontsize)
 {
     const auto& font = static_cast<const libsiedler2::ArchivItem_Font&>(*fonts[static_cast<unsigned>(fontsize)]);
     // Characters missing in the font are shown as the official replacement character
@@ -66,7 +66,7 @@ const Texture& getGlyph(char32_t c, FontSize fontsize, FontColor color)
     Texture& glyph = glyphs[std::make_tuple(fontsize, color, c)];
     if(!glyph.isValid())
     {
-        const auto pixels = makePixels(getPicture(c, fontsize), getPalette(PAL_RESOURCE), getPaletteColor(color));
+        const auto pixels = makePixels(getGlyphBitmap(c, fontsize), getPalette(PAL_RESOURCE), getPaletteColor(color));
         glyph.load(pixels.getPixelPtr(), Extent(pixels.getWidth(), pixels.getHeight()));
     }
     return glyph;
@@ -75,7 +75,7 @@ const Texture& getGlyph(char32_t c, FontSize fontsize, FontColor color)
 
 unsigned getFontHeight(FontSize size)
 {
-    return getPicture(U'A', size).getHeight();
+    return getGlyphBitmap(U'A', size).getHeight();
 }
 
 unsigned getLineHeight(FontSize size)
@@ -137,6 +137,6 @@ unsigned CFont::getTextWidth(const std::string& string, FontSize fontsize)
 {
     unsigned width = 0;
     for(const char32_t c : s25util::utf8to32(string))
-        width += getPicture(c, fontsize).getWidth();
+        width += getGlyphBitmap(c, fontsize).getWidth();
     return width;
 }

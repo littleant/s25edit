@@ -14,7 +14,7 @@
 class CPicture
 {
 public:
-    /// @param maxSize If given, the picture is centered in this area and reduced if it is larger
+    /// @param maxSize If given, the picture is centered in this area and scaled down if it is larger
     CPicture(Position pos, int picture, Extent maxSize = {0, 0});
 
     void setPicture(int picture);

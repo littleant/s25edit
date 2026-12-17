@@ -42,7 +42,7 @@ public:
     void moveCursor(Position pos) const;
     /// Keep the cursor in place from now on and only get its movement
     void startRelativeMouseMode() const;
-    /// Get a mouse event for the current position of the cursor, or the closest one in the window if it is outside.
+    /// Move the cursor to its current position, or the closest one in the window, to trigger a mouse event.
     /// Required once per frame in the relative mouse mode
     void repeatCursorPos() const;
 

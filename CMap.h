@@ -35,7 +35,7 @@ public:
     const std::vector<unsigned>& getPlayersWithRemovedHQs() const { return playersWithRemovedHQs_; }
     const boost::filesystem::path& getFilepath() const { return filepath_; }
     void setFilepath(boost::filesystem::path filepath) { filepath_ = std::move(filepath); }
-    // Name and author are UTF-8 here, but use the Windows character set in the map
+    // Name and author are UTF-8 here, but Windows-1252 in the header of the map
     std::string getMapname() const;
     void setMapname(const std::string& name);
     std::string getAuthor() const;
@@ -81,8 +81,10 @@ public:
     void centerOn(Position point);
     void toggleBuildHelp() { showsBuildHelp_ = !showsBuildHelp_; }
 
-    /// Stop scrolling or modifying the map if the mouse button for it is no longer held
-    void stopActionsOfReleasedButtons(Uint32 heldButtons);
+    /// Stop scrolling or changing the map if its mouse button is no longer pressed. Called for every mouse motion, even
+    /// over windows
+    /// @param buttonState Pressed buttons as in SDL_MouseMotionEvent
+    void stopActionsOfReleasedButtons(Uint32 buttonState);
     void onMouseMotion(const SDL_MouseMotionEvent& motion);
     void onMouseButton(const SDL_MouseButtonEvent& button);
     void onKey(const SDL_KeyboardEvent& key);
@@ -98,8 +100,9 @@ private:
     void loadLandscapePictures();
     void startScrolling(Position pos);
     /// Move the view while the cursor stays in place
-    void scroll(Position offset);
-    void moveCursor(Position windowPos);
+    void scrollBy(Position offset);
+    /// Select the point next to this position in the window
+    void updateCursorPoint(Position windowPos);
     void setBrushSize(int size);
     void updateBrushPoints();
     void onKeyDown(const SDL_KeyboardEvent& key);

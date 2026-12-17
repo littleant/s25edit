@@ -69,7 +69,7 @@ void updateShadingAround(MapData& map, Position pos)
         map.getVertex(point).shading = calcShading(map, point);
 }
 
-/// Change the height until it differs by less than the given values from the wanted height
+/// Change the height until it differs by at most the given values from the wanted height
 void limitHeightDiff(MapData& map, Position pos, int height, int maxLower, int maxHigher)
 {
     for(int i = height - map.getVertex(pos).h; i > maxLower; i--)
@@ -208,30 +208,31 @@ void addAnimal(MapData& map, Position pos, Uint8 animal)
         node.animal = animal;
 }
 
-void addOre(MapData& map, Position pos, Uint8 firstUnit, Uint8 minAmount, Uint8 maxAmount)
+void addMineResource(MapData& map, Position pos, Uint8 firstUnit, Uint8 minAmount, Uint8 maxAmount)
 {
     adjustResource(map, pos);
-    if(getPossibleResource(map, pos) != ResourceKind::Ore)
+    if(getPossibleResource(map, pos) != ResourceKind::MineResource)
         return;
-    const int noUnit = firstUnit - 1;
+    const int valueWithoutUnits = firstUnit - 1;
     Uint8& resource = map.getVertex(pos).resource;
-    const bool hasOre = resource > noUnit && resource <= noUnit + MAX_ORE_AMOUNT;
-    const int oldAmount = hasOre ? resource - noUnit : 0;
+    const bool hasSameResource =
+      resource > valueWithoutUnits && resource <= valueWithoutUnits + MAX_MINE_RESOURCE_AMOUNT;
+    const int oldAmount = hasSameResource ? resource - valueWithoutUnits : 0;
     const int amount = std::min<int>(std::max<int>(oldAmount + 1, minAmount), maxAmount);
     if(amount > oldAmount)
-        resource = static_cast<Uint8>(noUnit + amount);
+        resource = static_cast<Uint8>(valueWithoutUnits + amount);
 }
 
-void removeOre(MapData& map, Position pos, Uint8 minAmount)
+void removeMineResource(MapData& map, Position pos, Uint8 minAmount)
 {
     adjustResource(map, pos);
-    if(getPossibleResource(map, pos) != ResourceKind::Ore)
+    if(getPossibleResource(map, pos) != ResourceKind::MineResource)
         return;
     Uint8& resource = map.getVertex(pos).resource;
     const int amount = resource % 8;
     if(amount > minAmount)
         resource--;
-    // Every ore has its own value without units
+    // Every resource of a mine has its own value without units
     if(resource % 8 == 0)
         resource = 0x40;
 }
@@ -243,8 +244,8 @@ void adjustResource(MapData& map, Position pos)
     {
         case ResourceKind::Water: resource = 0x21; break;
         case ResourceKind::Fish: resource = 0x87; break;
-        case ResourceKind::Ore:
-            // Keep the ore, but not water or fish of the terrain before
+        case ResourceKind::MineResource:
+            // Keep the resources of mines, but not water or fish of the terrain before
             if(resource < 0x40 || resource > 0x5F)
                 resource = 0x40;
             break;
@@ -271,7 +272,7 @@ void removeHeadquarters(MapData& map, Position pos)
 }
 
 namespace {
-/// The game can't place a headquarters on a point that a castle ruin covers
+/// RTTR can't place a headquarters on a point covered by a castle ruin
 void removeCastleRuinsOverHeadquarters(MapData& map)
 {
     for(const auto& headquarters : getHeadquarters(map))
@@ -321,8 +322,7 @@ void turnMap(MapData& map)
 }
 
 namespace {
-/// Resources are copied with their points, but next to the mirror lines the terrain around a point differs from the
-/// terrain around the original one. Only correct them there, so that all others remain as they are in the file.
+/// Correct the resources where mirroring changed what the terrain allows, and keep all others as they are in the file
 /// @param getOldPos Returns where a point was copied from
 template<class T_GetOldPos>
 void correctCopiedResources(MapData& map, const MapData& old, const T_GetOldPos& getOldPos)

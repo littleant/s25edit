@@ -34,7 +34,7 @@ public:
     void setColor(FontColor color) { color_ = color; }
     void setText(std::string text) { string_ = std::move(text); }
 
-    /// Draw this font's text at the given absolute position
+    /// Draw this text relative to parentOrigin
     void draw(Position parentOrigin) const;
 
     /// Draw text directly

@@ -5,6 +5,7 @@
 #include "MessageWindow.h"
 #include "CIO/CFont.h"
 #include <algorithm>
+#include <string>
 #include <utility>
 
 namespace {

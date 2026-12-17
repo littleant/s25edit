@@ -63,7 +63,7 @@ const std::vector<MenuBarButton> rightBar = {
     {CURSOR_SYMBOL_ARROW_DOWN, {3, 19}},
     {CURSOR_SYMBOL_ARROW_UP, {16, 19}}},
    [](CGame& game) { game.showWindow<CursorWindow>(WindowId::Cursor); }},
-  // The game has no picture for this button
+  // S2 has no picture for this button
   {-202, {{MIS2BOBS_TENT, {0, 9}, {32, 18}}}, showToolWindow<WindowId::SpecialObjects>},
   {-165, {}},
   {-128, {}},
@@ -74,7 +74,7 @@ const std::vector<MenuBarButton> rightBar = {
   {126, {}},
   {163,
    {{MENUBAR_BUGKILL, {-1, -1}}},
-   [](CGame& game) { game.discardMap([&game] { game.openMapFile(global::userMapsPath / "quicksave.swd"); }); },
+   [](CGame& game) { game.confirmDiscardMap([&game] { game.openMapFile(global::userMapsPath / "quicksave.swd"); }); },
    "Load"},
   {200, {{MENUBAR_BUGKILL, {-1, 0}}}, [](CGame& game) { game.quickSave(); }, "Save"},
 };

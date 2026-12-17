@@ -49,7 +49,7 @@ public:
     void openMap(MapData map, const boost::filesystem::path& filepath = {});
     void openMapFile(const boost::filesystem::path& filepath);
     /// Call the function if the map has no unsaved changes or the user doesn't need them
-    void discardMap(std::function<void()> onDiscard);
+    void confirmDiscardMap(std::function<void()> onDiscard);
     /// Return to the main menu
     void closeMap();
     void saveMap(const boost::filesystem::path& filepath);
@@ -62,13 +62,13 @@ public:
     /// @param details Further lines in a smaller font
     void showMessage(const std::string& text, FontColor color, const std::vector<std::string>& details = {});
     /// Bring the window to the front. Open it first if necessary
-    /// @param args Arguments for the constructor of the window in addition to the game
+    /// @param args Arguments for the constructor of the window after the CGame reference
     template<class T_Window, class... T_Args>
     void showWindow(WindowId id, T_Args&&... args)
     {
         if(CWindow* window = findWindow(id))
         {
-            activateWindow(window);
+            activateWindow(*window);
             window->onActivate();
         } else
             addWindow(std::make_unique<T_Window>(*this, std::forward<T_Args>(args)...));
@@ -97,7 +97,7 @@ private:
     CWindow* getWindowWithTextfield() const;
     void addWindow(std::unique_ptr<CWindow> window);
     /// Bring the window to the front and make it the only active one
-    void activateWindow(const CWindow* window);
+    void activateWindow(const CWindow& window);
     void deactivateWindows();
     void closeWindows();
     /// Delete what was closed since the last call
@@ -113,8 +113,8 @@ private:
     MainWindow window_;
     bool dragScrolling_;
     bool isRunning_ = true;
-    bool showLoadScreen = true;
-    unsigned lastFrameTime = 0;
+    bool showLoadScreen_ = true;
+    unsigned lastFrameTime_ = 0;
     unsigned lastAutosaveTime_ = 0;
 
     struct

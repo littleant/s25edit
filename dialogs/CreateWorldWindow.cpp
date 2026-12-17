@@ -13,6 +13,7 @@
 #include "helpers/containerUtils.h"
 #include <algorithm>
 #include <cstdlib>
+#include <string>
 
 namespace {
 constexpr int maxBorderWidth = 12;
@@ -56,7 +57,7 @@ CreateWorldWindow::CreateWorldWindow(CGame& game)
     addButton([this] { changeBorderWidth(1); }, Position(158, 186), Extent(35, 20), BUTTON_GREY, "+");
     addCenteredText("Border area", 215, FontSize::Small);
     addButton([this] { createWorld(); }, Position(44, 275), Extent(150, 40), BUTTON_GREY, "Create world");
-    showValues();
+    updateControls();
 }
 
 void CreateWorldWindow::addSizeButtons(int y, unsigned& length)
@@ -72,7 +73,7 @@ void CreateWorldWindow::addSizeButtons(int y, unsigned& length)
     {
         const auto changeLength = [this, &length, change = button.change] {
             length = std::clamp(static_cast<int>(length) + change, MIN_MAP_SIZE, MAX_MAP_SIZE);
-            showValues();
+            updateControls();
         };
         const std::string number = std::to_string(std::abs(button.change));
         addButton(changeLength, Position(button.x, y), Extent(button.width, 20), BUTTON_GREY,
@@ -85,12 +86,12 @@ CPicture& CreateWorldWindow::addTerrainButtons(int y, unsigned& terrain)
     const auto selectPrevious = [this, &terrain] {
         if(terrain > 0)
             terrain--;
-        showValues();
+        updateControls();
     };
     const auto selectNext = [this, &terrain] {
         if(terrain + 1 < selectableTerrains.size())
             terrain++;
-        showValues();
+        updateControls();
     };
     addButton(selectPrevious, Position(45, y), Extent(35, 20), BUTTON_GREY, "-");
     addButton(selectNext, Position(158, y), Extent(35, 20), BUTTON_GREY, "+");
@@ -102,16 +103,16 @@ void CreateWorldWindow::selectNextLandscape()
     landscape_ = landscape_ == MAP_GREENLAND ? MAP_WASTELAND :
                  landscape_ == MAP_WASTELAND ? MAP_WINTERLAND :
                                                MAP_GREENLAND;
-    showValues();
+    updateControls();
 }
 
 void CreateWorldWindow::changeBorderWidth(int change)
 {
     borderWidth_ = std::clamp(borderWidth_ + change, 0, maxBorderWidth);
-    showValues();
+    updateControls();
 }
 
-void CreateWorldWindow::showValues()
+void CreateWorldWindow::updateControls()
 {
     widthText_.setText(std::to_string(size_.x));
     heightText_.setText(std::to_string(size_.y));
@@ -124,9 +125,9 @@ void CreateWorldWindow::showValues()
 void CreateWorldWindow::createWorld()
 {
     // This window may already be closed when the map is created
-    getGame().discardMap([&game = getGame(), size = size_, landscape = landscape_,
-                          terrain = selectableTerrains[terrain_], borderWidth = borderWidth_,
-                          borderTerrain = selectableTerrains[borderTerrain_]] {
+    getGame().confirmDiscardMap([&game = getGame(), size = size_, landscape = landscape_,
+                                 terrain = selectableTerrains[terrain_], borderWidth = borderWidth_,
+                                 borderTerrain = selectableTerrains[borderTerrain_]] {
         game.openMap(createMap(size, landscape, terrain, borderWidth, borderTerrain));
     });
 }

@@ -45,7 +45,7 @@ BOOST_AUTO_TEST_CASE(TypeText)
     BOOST_TEST(textfield.getText().empty());
 
     click(textfield);
-    for(const std::string text : {"a", u8"\u00DF", "B", u8"\u0416", u8"\U0001F600"})
+    for(const char* text : {"a", u8"\u00DF", "B", u8"\u0416", u8"\U0001F600"})
         type(textfield, text);
     BOOST_TEST(textfield.getText() == u8"a\u00DFB\u0416\U0001F600");
     // Each key press removes a whole character

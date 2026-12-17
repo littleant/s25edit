@@ -6,6 +6,8 @@
 
 #include "MapData.h"
 
+// The map is drawn as players will see it, including the brightness, the shadows and the speed of the animations.
+
 /// Load the pictures with the terrains of all landscapes
 bool loadTerrainTextures();
 /// Draw the terrain and the borders between different terrains

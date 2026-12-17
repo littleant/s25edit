@@ -7,6 +7,7 @@
 #include "CIO/CFont.h"
 #include "CMap.h"
 #include <algorithm>
+#include <string>
 
 PlayerWindow::PlayerWindow(CGame& game)
     : CWindow(game, WindowId::Players, Position(0, 210), Extent(100, 80), "Players",

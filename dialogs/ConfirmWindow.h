@@ -6,6 +6,7 @@
 
 #include "CIO/CWindow.h"
 #include <functional>
+#include <string>
 
 /// Ask a question that can only be answered with yes or no
 class ConfirmWindow final : public CWindow

@@ -6,6 +6,7 @@
 #include "MapRules.h"
 #include "helpers.h"
 #include <boost/test/unit_test.hpp>
+#include <array>
 #include <ostream>
 
 // Boost.Test prints the values of failed checks
@@ -155,7 +156,7 @@ BOOST_AUTO_TEST_CASE(BuildingPlaceDependsOnObjects)
     BOOST_TEST(getPlace(6, 0x30, 0xC4) == BuildingPlace::Flag);
     BOOST_TEST(getPlace(3, 0x01, 0xCC) == BuildingPlace::Flag);
     BOOST_TEST(getPlace(12, 0x01, 0xCC) == BuildingPlace::Castle);
-    // The game ignores trees and granite with other values
+    // RTTR ignores trees and granite with other values
     BOOST_TEST(getPlace(0, 0x70, 0xC6) == BuildingPlace::Castle);
     BOOST_TEST(getPlace(0, 0x20, 0xC4) == BuildingPlace::Castle);
     BOOST_TEST(getPlace(3, 0x07, 0xCC) == BuildingPlace::Castle);
@@ -213,7 +214,7 @@ BOOST_AUTO_TEST_CASE(Resources)
     MapData map = makeMeadow();
     BOOST_TEST(getPossibleResource(map, center) == ResourceKind::Water);
     fill(map, TRIANGLE_TEXTURE_MINING1);
-    BOOST_TEST(getPossibleResource(map, center) == ResourceKind::Ore);
+    BOOST_TEST(getPossibleResource(map, center) == ResourceKind::MineResource);
     setTerrain(map, center, TRIANGLE_TEXTURE_MEADOW1, true, false);
     BOOST_TEST(getPossibleResource(map, center) == ResourceKind::Nothing);
     fill(map, TRIANGLE_TEXTURE_WATER);

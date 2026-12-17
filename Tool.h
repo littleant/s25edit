@@ -23,7 +23,7 @@ enum class ToolKind
     Cut,
     /// Make space for a castle
     Castle,
-    /// Same for a harbor
+    /// Make space for a harbor
     Harbor
 };
 
@@ -45,7 +45,7 @@ struct Tool
     /// For each point, one of these is selected randomly. Those that are contained several times are selected more
     /// often
     std::vector<ToolValue> values = {};
-    /// Change only the point next to the cursor instead of all points of the brush
+    /// Change only the point nearest to the cursor instead of all points of the brush
     bool usesSinglePoint = false;
 
     bool operator==(const Tool& other) const
@@ -69,13 +69,13 @@ struct ToolOptions
     bool isLeveling = false;
     // The tools only create values in these ranges. Each limit can be set by the user
     ValueRange heights{MIN_VERTEX_HEIGHT, MAX_VERTEX_HEIGHT};
-    ValueRange oreAmounts{0, MAX_ORE_AMOUNT};
+    ValueRange mineResourceAmounts{0, MAX_MINE_RESOURCE_AMOUNT};
     ValueRange graniteSizes{1, MAX_GRANITE_SIZE};
 };
 
 /// Return the range of the options that limits the tool or nullptr if there is none
 ValueRange* getRange(ToolOptions& options, const Tool& tool);
-/// Describe the range of the tool. It is the one of the heights if the tool has no own range
+/// Describe the limits of the tool, or the height limits if the tool has none of its own
 std::string getLimitsText(const ToolOptions& options, const Tool& tool);
 
 /// Change the map with the tool at the given points

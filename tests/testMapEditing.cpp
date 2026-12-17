@@ -7,9 +7,11 @@
 #include "helpers.h"
 #include <boost/test/unit_test.hpp>
 #include <algorithm>
+#include <array>
 #include <map>
 #include <random>
 #include <utility>
+#include <vector>
 
 namespace {
 /// Position on the map that also has distinct values for the centers of the triangles:
@@ -272,7 +274,7 @@ BOOST_AUTO_TEST_CASE(TurningAndMirroringRemoveCastleRuinsOverHeadquarters)
     BOOST_TEST(countRuins(map) == 1);
     BOOST_TEST(getHeadquarters(map)[0].has_value());
 
-    // Other objects stay, the game removes them
+    // Other objects stay, RTTR removes them
     map = makeMap(32, 32);
     addObject(map, pos, 0x2F, 0xC8);
     addObject(map, getPointAround(map, pos, 4), 0x30, 0xC4);
@@ -304,54 +306,54 @@ BOOST_AUTO_TEST_CASE(PlaceHeadquarters)
     BOOST_TEST(+map.getVertex(10, 10).objectInfo == 0);
 }
 
-BOOST_AUTO_TEST_CASE(Ore)
+BOOST_AUTO_TEST_CASE(MineResources)
 {
     MapData map = makeMap(32, 32);
     const Position pos(10, 10);
     const auto getResource = [&] { return static_cast<int>(map.getVertex(pos).resource); };
     BOOST_TEST(getResource() == 0x21);
-    addOre(map, pos, 0x51);
+    addMineResource(map, pos, 0x51);
     BOOST_TEST(getResource() == 0x21);
     for(const Position point : getPointsAround(map, pos))
         setTerrain(map, point, TRIANGLE_TEXTURE_MINING1, true, true);
     BOOST_TEST(getResource() == 0x40);
     for(int i = 1; i < 10; i++)
     {
-        addOre(map, pos, 0x51);
+        addMineResource(map, pos, 0x51);
         BOOST_TEST(getResource() == 0x50 + std::min(i, 7));
     }
-    addOre(map, pos, 0x41);
+    addMineResource(map, pos, 0x41);
     BOOST_TEST(getResource() == 0x41);
-    removeOre(map, pos);
+    removeMineResource(map, pos);
     BOOST_TEST(getResource() == 0x40);
     // Some maps contain 0 units of iron. Removing one must not change it to coal
     map.getVertex(pos).resource = 0x48;
-    removeOre(map, pos);
+    removeMineResource(map, pos);
     BOOST_TEST(getResource() == 0x40);
 
     // With limits. Values that are outside already are not changed in the wrong direction
     for(const int expected : {0x53, 0x54, 0x55, 0x55})
     {
-        addOre(map, pos, 0x51, 3, 5);
+        addMineResource(map, pos, 0x51, 3, 5);
         BOOST_TEST(getResource() == expected);
     }
-    addOre(map, pos, 0x51, 1, 2);
+    addMineResource(map, pos, 0x51, 1, 2);
     BOOST_TEST(getResource() == 0x55);
     for(const int expected : {0x54, 0x53, 0x53})
     {
-        removeOre(map, pos, 3);
+        removeMineResource(map, pos, 3);
         BOOST_TEST(getResource() == expected);
     }
-    removeOre(map, pos, 6);
+    removeMineResource(map, pos, 6);
     BOOST_TEST(getResource() == 0x53);
-    addOre(map, pos, 0x41, 0, 0);
+    addMineResource(map, pos, 0x41, 0, 0);
     BOOST_TEST(getResource() == 0x53);
 
-    // Fish or water on a mountain, e.g. at the mirror line, becomes ore without units
+    // Fish or water on a mountain, e.g. at the mirror line, becomes a mine resource without units
     for(const Uint8 resource : {0x21, 0x87})
     {
         map.getVertex(pos).resource = resource;
-        removeOre(map, pos);
+        removeMineResource(map, pos);
         BOOST_TEST(getResource() == 0x40);
     }
 }
@@ -381,7 +383,7 @@ BOOST_AUTO_TEST_CASE(OnlyLastHeadquartersIsKept)
             BOOST_TEST(node.objectType == (hasHQ2 ? 2 : 0));
         }
     }
-    // The game ignores invalid player numbers
+    // RTTR ignores invalid player numbers
     setHQ(4, 12, 0xFF);
     setHQ(4, 20, 0xFF);
     BOOST_TEST(removeExtraHeadquarters(map).empty());

@@ -180,7 +180,7 @@ void CSelectBox::onMouseButton(SDL_MouseButtonEvent button)
         if(entry && entry == pressedEntry && entries_[*entry].onSelect)
         {
             selectedEntry_ = entry;
-            // It may be changed by the function
+            // Copy the function, because calling it may replace this list
             const auto onSelect = entries_[*entry].onSelect;
             onSelect();
             return;
@@ -204,7 +204,7 @@ void CSelectBox::draw(Position parentOrigin) const
         drawRect(area, 0xFF000000);
 
     {
-        const DrawingArea drawingArea(area);
+        const ScopedClipArea clipArea(area);
         const int end = std::min(scrollPos_ + getPageSize(), static_cast<int>(entries_.size()));
         Position textPos = absPos + Position::all(textPadding);
         for(int i = scrollPos_; i < end; i++)

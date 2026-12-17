@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <numeric>
-#include <utility>
 
 using libsiedler2::ArchivItem_Map;
 using libsiedler2::ArchivItem_Map_Header;
@@ -19,7 +18,7 @@ using libsiedler2::MapArea;
 using libsiedler2::MapLayer;
 
 namespace {
-/// How the original game uses a terrain. Combined as bits to check several triangles at once
+/// How S2 uses a terrain. Combined as bits to check several triangles at once
 enum Terrain : unsigned
 {
     Buildable = 1 << 0, // also allows planting trees
@@ -82,15 +81,15 @@ public:
         const auto& usd = map.getLayer(MapLayer::Terrain2);
         for(unsigned i = 0; i < size(); i++)
         {
-            const unsigned nw = neighbour(i, NorthWest);
-            terrains[i] = {getTerrain(rsu[neighbour(i, NorthEast)]), getTerrain(usd[i]),  getTerrain(rsu[i]),
-                           getTerrain(usd[neighbour(i, West)]),      getTerrain(rsu[nw]), getTerrain(usd[nw])};
+            const unsigned nw = neighbor(i, NorthWest);
+            terrains[i] = {getTerrain(rsu[neighbor(i, NorthEast)]), getTerrain(usd[i]),  getTerrain(rsu[i]),
+                           getTerrain(usd[neighbor(i, West)]),      getTerrain(rsu[nw]), getTerrain(usd[nw])};
         }
     }
 
     unsigned size() const { return width * height; }
 
-    unsigned neighbour(unsigned index, unsigned direction) const
+    unsigned neighbor(unsigned index, unsigned direction) const
     {
         unsigned x = index % width;
         unsigned y = index / width;
@@ -176,7 +175,7 @@ void calcAreas(ArchivItem_Map& map, const S2Map& s2Map)
             area.size++;
             for(unsigned dir = 0; dir < NUM_DIRECTIONS; dir++)
             {
-                const unsigned next = s2Map.neighbour(current, dir);
+                const unsigned next = s2Map.neighbor(current, dir);
                 if(areaIds[next] != NOT_VISITED)
                     continue;
                 // Land is only connected if a figure could walk along the edge
@@ -218,7 +217,7 @@ void calcAreas(ArchivItem_Map& map, const S2Map& s2Map)
 }
 
 /// The lower 3 bits of a building place contain the size, the other bits what is not possible there
-enum BuildingPlace : uint8_t
+enum S2BuildingPlace : uint8_t
 {
     PLACE_FLAG = 0x01,
     PLACE_HUT = 0x02,
@@ -241,7 +240,7 @@ enum class Object
 
 Object getObject(uint8_t type, uint8_t index)
 {
-    // The original editor ignores headquarters (0x80) in this calculation
+    // The S2 editor ignores headquarters (0x80) in this calculation
     switch(type & 0xFC)
     {
         case 0xC4: return Object::Tree;
@@ -301,15 +300,15 @@ void calcBuildingPlaces(ArchivItem_Map& map, const S2Map& s2Map)
         bool nextToTree = false, nextToGranite = false;
         for(unsigned dir = 0; dir < NUM_DIRECTIONS; dir++)
         {
-            const Object neighbour = objectAt(s2Map.neighbour(index, dir));
-            nextToTree |= neighbour == Object::Tree;
-            nextToGranite |= neighbour == Object::Granite;
+            const Object neighbor = objectAt(s2Map.neighbor(index, dir));
+            nextToTree |= neighbor == Object::Tree;
+            nextToGranite |= neighbor == Object::Granite;
         }
         const unsigned terrains = s2Map.terrainsAround(index);
         const unsigned flags = (consistsOf(terrains, Buildable) && !nextToGranite) ? 0 : NO_TREE;
 
         // The flag of a building is at the lower right
-        const unsigned flagPos = s2Map.neighbour(index, SouthEast);
+        const unsigned flagPos = s2Map.neighbor(index, SouthEast);
         if(nextToGranite || getRestrictions(flagPos))
             return flags | PLACE_FLAG;
         const int altitude = altitudeAt(index);
@@ -320,18 +319,18 @@ void calcBuildingPlaces(ArchivItem_Map& map, const S2Map& s2Map)
             return flags | PLACE_FLAG;
         for(unsigned dir = 0; dir < NUM_DIRECTIONS; dir++)
         {
-            if(std::abs(altitude - altitudeAt(s2Map.neighbour(index, dir))) > MAX_HOUSE_HEIGHT_DIFFERENCE)
+            if(std::abs(altitude - altitudeAt(s2Map.neighbor(index, dir))) > MAX_HOUSE_HEIGHT_DIFFERENCE)
                 return flags | PLACE_FLAG;
         }
         if(nextToTree)
             return flags | PLACE_HUT;
         // A castle also needs flat ground in the second ring around it
-        unsigned ringPos = s2Map.neighbour(s2Map.neighbour(index, NorthWest), NorthWest);
+        unsigned ringPos = s2Map.neighbor(s2Map.neighbor(index, NorthWest), NorthWest);
         for(unsigned i = 0; i < NUM_DIRECTIONS * 2; i++)
         {
             if(std::abs(altitude - altitudeAt(ringPos)) > MAX_CASTLE_HEIGHT_DIFFERENCE)
                 return flags | PLACE_HUT;
-            ringPos = s2Map.neighbour(ringPos, i / 2);
+            ringPos = s2Map.neighbor(ringPos, i / 2);
         }
         return flags | PLACE_CASTLE;
     };
@@ -357,7 +356,7 @@ std::vector<unsigned> getPlayersWithoutSpaceInS2(const ArchivItem_Map& map)
     std::vector<unsigned> result;
     for(unsigned i = 0; i < places.size(); i++)
     {
-        // Players that the original game doesn't have are reported in another message
+        // Players that S2 doesn't have are reported in another message
         if(objectTypes[i] == 0x80 && objectIndices[i] < ArchivItem_Map_Header::maxPlayers
            && (places[i] & PLACE_SIZE_MASK) < PLACE_HUT)
             result.push_back(objectIndices[i]);

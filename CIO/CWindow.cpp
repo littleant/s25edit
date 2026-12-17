@@ -29,9 +29,9 @@ void CWindow::setPos(Position pos)
 
 void CWindow::setSize(Extent size)
 {
-    if(maximizedHeight_)
+    if(restoredHeight_)
     {
-        maximizedHeight_ = size.y;
+        restoredHeight_ = size.y;
         size.y = size_.y;
     }
     size_ = size;
@@ -64,7 +64,7 @@ bool CWindow::hasFrameButton(FrameButton button) const
     {
         case FrameButton::Close: return flags_ & WINDOW_CLOSE;
         case FrameButton::Minimize: return flags_ & WINDOW_MINIMIZE;
-        case FrameButton::Resize: return (flags_ & WINDOW_RESIZE) && !maximizedHeight_;
+        case FrameButton::Resize: return (flags_ & WINDOW_RESIZE) && !restoredHeight_;
     }
     return false;
 }
@@ -115,15 +115,15 @@ void CWindow::resize(Extent size)
 
 void CWindow::toggleMinimized()
 {
-    if(maximizedHeight_)
+    if(restoredHeight_)
     {
-        size_.y = *maximizedHeight_;
-        maximizedHeight_ = std::nullopt;
+        size_.y = *restoredHeight_;
+        restoredHeight_ = std::nullopt;
         // It may have been moved to the lower edge of the screen while it was minimized
         setPos(pos_);
     } else
     {
-        maximizedHeight_ = size_.y;
+        restoredHeight_ = size_.y;
         size_.y = getPicture(WINDOW_UPPER_FRAME).size.y + getPicture(WINDOW_CORNER_RECTANGLE).size.y;
     }
 }
@@ -144,7 +144,7 @@ void CWindow::onMouseMotion(SDL_MouseMotionEvent motion)
         onDrag(mousePos - getContentArea().getOrigin());
 
     hoveredButton_ = getFrameButtonAt(mousePos);
-    if(!maximizedHeight_)
+    if(!restoredHeight_)
     {
         motion.x -= pos_.x;
         motion.y -= pos_.y;
@@ -171,7 +171,7 @@ void CWindow::onMouseLeave()
 
 void CWindow::onMouseWheel(const SDL_MouseWheelEvent& wheel, Position mousePos)
 {
-    if(!maximizedHeight_)
+    if(!restoredHeight_)
         CControlContainer::onMouseWheel(wheel, mousePos - pos_);
 }
 
@@ -192,7 +192,7 @@ void CWindow::onMouseButton(SDL_MouseButtonEvent button)
             resizeOffset_ = mousePos - (pos_ + Position(size_));
         else if(!frameButton && (flags_ & WINDOW_MOVE) && isPointInRect(mousePos, getTitleRect()))
             moveOffset_ = mousePos - pos_;
-        else if(!frameButton && !maximizedHeight_ && isPointInRect(mousePos, getContentArea()))
+        else if(!frameButton && !restoredHeight_ && isPointInRect(mousePos, getContentArea()))
         {
             isDraggingContent_ = true;
             onDrag(mousePos - getContentArea().getOrigin());
@@ -214,7 +214,7 @@ void CWindow::onMouseButton(SDL_MouseButtonEvent button)
 
     // A press on a frame button or the title doesn't belong to the controls, which can overlap the resize button
     const bool isOnFrame = button.state == SDL_PRESSED && (frameButton || moveOffset_);
-    if(!maximizedHeight_ && !isOnFrame)
+    if(!restoredHeight_ && !isOnFrame)
     {
         button.x -= pos_.x;
         button.y -= pos_.y;
@@ -234,9 +234,9 @@ void CWindow::draw()
 {
     if(getBackground() != WINDOW_NOTHING)
         getTexture(getBackground()).drawTiled(getRect());
-    if(!maximizedHeight_)
+    if(!restoredHeight_)
     {
-        const DrawingArea drawingArea(getContentArea());
+        const ScopedClipArea clipArea(getContentArea());
         drawContent();
     }
     drawFrame();

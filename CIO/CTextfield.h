@@ -23,10 +23,10 @@ private:
     std::u32string text_;
     /// Text before the user changed it
     std::u32string initialText_;
-    // if active, keyboard data will be delivered and the cursor is blinking
-    bool active;
-    // Cursor blink state
-    bool blinking_chiffre = false;
+    /// Whether the user types in this field
+    bool isActive_;
+    /// The cursor is only shown half of the time, so that it blinks
+    bool showsCursor_ = false;
 
 public:
     /// @param cols Width of the field in characters
@@ -40,9 +40,9 @@ public:
     /// Whether the user changed the text. A text that was too long for the field or not valid UTF-8 differs from
     /// getText() even if it wasn't changed
     bool isTextChanged() const { return text_ != initialText_; }
-    void setInactive() { active = false; }
-    bool isActive() const { return active; }
-    void onMouseButton(SDL_MouseButtonEvent button);
+    void setInactive() { isActive_ = false; }
+    bool isActive() const { return isActive_; }
+    void onMouseButton(const SDL_MouseButtonEvent& button);
     void onKey(const SDL_KeyboardEvent& key);
     void onTextInput(const SDL_TextInputEvent& input);
     void draw(Position parentOrigin);

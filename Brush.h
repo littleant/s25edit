@@ -30,5 +30,5 @@ struct BrushPoint
     bool fillRight;
 };
 
-/// Return the points of the map. The terrain is only filled for triangles inside of the shape
+/// Return the points of the map. The terrain is only filled for triangles inside the shape
 std::vector<BrushPoint> getBrushPoints(const Brush& brush, const MapData& map, Position center);

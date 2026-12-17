@@ -211,7 +211,7 @@ void setScissor(const Rect& area)
 }
 } // namespace
 
-DrawingArea::DrawingArea(const Rect& area)
+ScopedClipArea::ScopedClipArea(const Rect& area)
 {
     Rect newArea = toWindowArea(area);
     if(glIsEnabled(GL_SCISSOR_TEST))
@@ -227,7 +227,7 @@ DrawingArea::DrawingArea(const Rect& area)
     setScissor(newArea);
 }
 
-DrawingArea::~DrawingArea()
+ScopedClipArea::~ScopedClipArea()
 {
     if(outerArea_)
         setScissor(*outerArea_);
@@ -249,9 +249,9 @@ void drawRect(const Rect& rect, unsigned color)
     glColor4f(1, 1, 1, 1);
 }
 
-void drawButtonBox(const Rect& area, bool pressed, unsigned baseTex, unsigned faceTex)
+void drawButtonBox(const Rect& area, bool pressed, int basePicture, int facePicture)
 {
-    getTexture(baseTex).drawTiled(area);
+    getTexture(basePicture).drawTiled(area);
 
     const auto sz = area.getSize();
 
@@ -268,5 +268,5 @@ void drawButtonBox(const Rect& area, bool pressed, unsigned baseTex, unsigned fa
 
     // Foreground inset by 2px
     const Rect fgRect(area.getOrigin() + Position(2, 2), sz - Extent(4, 4));
-    getTexture(faceTex).drawTiled(fgRect);
+    getTexture(facePicture).drawTiled(fgRect);
 }

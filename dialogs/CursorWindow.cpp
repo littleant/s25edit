@@ -42,7 +42,7 @@ CursorWindow::CursorWindow(CGame& game)
       triangleBelow_(addPicture(Position(8, 74), CURSOR_SYMBOL_ARROW_UP)),
       triangleRight_(addPicture(Position(17, 77), CURSOR_SYMBOL_ARROW_DOWN))
 {
-    showBrush(game.getMap()->getBrush());
+    updateControls(game.getMap()->getBrush());
 }
 
 template<class T_Change>
@@ -52,10 +52,10 @@ void CursorWindow::changeBrush(const T_Change& change)
     Brush brush = map.getBrush();
     change(brush);
     map.setBrush(brush);
-    showBrush(brush);
+    updateControls(brush);
 }
 
-void CursorWindow::showBrush(const Brush& brush)
+void CursorWindow::updateControls(const Brush& brush)
 {
     shapeButton_.setText(brush.isHexagon ? "Hexagon" : "Square");
     activityButton_.setText(brush.usesRandomPoints ? "Cursor-Activity: random" : "Cursor-Activity: static");

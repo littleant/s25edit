@@ -38,8 +38,8 @@ void CControlContainer::onMouseButton(const SDL_MouseButtonEvent button)
     }
     for(const auto& picture : pictures_)
         picture->onMouseButton(button);
-    for(const auto& i : buttons_)
-        i->onMouseButton(button);
+    for(const auto& control : buttons_)
+        control->onMouseButton(button);
     for(const auto& textfield : textfields_)
         textfield->onMouseButton(button);
     for(const auto& selectbox : selectboxes_)

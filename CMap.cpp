@@ -133,11 +133,11 @@ void CMap::startScrolling(Position pos)
         game_.getWindow().startRelativeMouseMode();
 }
 
-void CMap::scroll(Position offset)
+void CMap::scrollBy(Position offset)
 {
-    view_.move(offset);
+    view_.moveBy(offset);
     // The cursor stays in place, so it is over another point now
-    moveCursor(lastMousePos_);
+    updateCursorPoint(lastMousePos_);
 }
 
 void CMap::stopScrolling()
@@ -152,13 +152,12 @@ void CMap::stopScrolling()
     startScrollPos_ = std::nullopt;
 }
 
-void CMap::stopActionsOfReleasedButtons(Uint32 heldButtons)
+void CMap::stopActionsOfReleasedButtons(Uint32 buttonState)
 {
-    // The right button was released outside of the window or while another one had the focus
-    if(!(heldButtons & SDL_BUTTON_RMASK))
+    // A button can be released outside of the window or while another window has the focus
+    if(!(buttonState & SDL_BUTTON_RMASK))
         stopScrolling();
-    // Same for the left button, otherwise we would keep changing the map
-    if(!(heldButtons & SDL_BUTTON_LMASK))
+    if(!(buttonState & SDL_BUTTON_LMASK))
         stopModifying();
 }
 
@@ -175,10 +174,10 @@ void CMap::onMouseMotion(const SDL_MouseMotionEvent& motion)
             offset.x = 0;
         if(isVerticalLocked_)
             offset.y = 0;
-        view_.move(offset);
+        view_.moveBy(offset);
     }
 
-    moveCursor(isCursorFrozen() ? *startScrollPos_ : Position(motion.x, motion.y));
+    updateCursorPoint(isCursorFrozen() ? *startScrollPos_ : Position(motion.x, motion.y));
 }
 
 void CMap::onMouseButton(const SDL_MouseButtonEvent& button)
@@ -259,10 +258,10 @@ void CMap::onKeyDown(const SDL_KeyboardEvent& key)
         case SDLK_F9: isHorizontalLocked_ = !isHorizontalLocked_; break;
         case SDLK_F10: isVerticalLocked_ = !isVerticalLocked_; break;
         case SDLK_F11: showsBorders_ = !showsBorders_; break;
-        case SDLK_UP: scroll(Position(0, -100)); break;
-        case SDLK_DOWN: scroll(Position(0, 100)); break;
-        case SDLK_LEFT: scroll(Position(-100, 0)); break;
-        case SDLK_RIGHT: scroll(Position(100, 0)); break;
+        case SDLK_UP: scrollBy(Position(0, -100)); break;
+        case SDLK_DOWN: scrollBy(Position(0, 100)); break;
+        case SDLK_LEFT: scrollBy(Position(-100, 0)); break;
+        case SDLK_RIGHT: scrollBy(Position(100, 0)); break;
         default:
             if(code >= SDLK_1 && code <= SDLK_9)
                 setBrushSize(code - SDLK_1);
@@ -311,7 +310,7 @@ const Tool& CMap::getActiveTool() const
     return tool_;
 }
 
-void CMap::moveCursor(Position windowPos)
+void CMap::updateCursorPoint(Position windowPos)
 {
     lastMousePos_ = windowPos;
     setCursorPoint(map_.findNearestPoint(view_.toMapPos(windowPos)));

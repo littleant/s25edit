@@ -19,7 +19,7 @@ private:
     {
         Extent pictureSize;
         /// Number of points of the map for each pixel of the picture
-        int scale = 1;
+        int pointsPerPixel = 1;
         /// Size of a pixel of the picture on the screen, so that small maps are not shown too small
         int pixelSize = 1;
     };

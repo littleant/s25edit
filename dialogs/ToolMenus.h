@@ -8,6 +8,7 @@
 #include "MapData.h"
 #include "Tool.h"
 #include <array>
+#include <string>
 #include <vector>
 
 /// The tools that are shown together in a window
@@ -22,7 +23,7 @@ struct ToolMenu
     std::string title;
     Position defaultPos;
     unsigned numColumns;
-    /// Distance between the pictures
+    /// Size of the cell for each picture
     Extent cellSize;
     std::vector<Entry> entries;
 };

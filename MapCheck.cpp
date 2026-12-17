@@ -19,7 +19,7 @@ std::string getPlayerList(const std::vector<unsigned>& players)
 
 std::vector<std::string> getMapProblems(const MapData& map, const std::vector<unsigned>& playersWithoutSpaceInS2)
 {
-    constexpr unsigned maxPlayersInGame = 8;
+    constexpr unsigned maxPlayersInRTTR = 8;
     constexpr unsigned maxPlayersInS2 = 7;
     const Headquarters headquarters = getHeadquarters(map);
     const auto lastPlayer =
@@ -37,11 +37,11 @@ std::vector<std::string> getMapProblems(const MapData& map, const std::vector<un
     }
     if(!missingPlayers.empty())
         result.push_back("No HQ for player " + getPlayerList(missingPlayers));
-    if(numPlayers > maxPlayersInGame)
-        result.push_back("Only " + std::to_string(maxPlayersInGame) + " players are possible");
+    if(numPlayers > maxPlayersInRTTR)
+        result.push_back("Only " + std::to_string(maxPlayersInRTTR) + " players are possible");
     else if(numPlayers > maxPlayersInS2)
-        result.push_back("Original game: Only " + std::to_string(maxPlayersInS2) + " players are possible");
+        result.push_back("S2: Only " + std::to_string(maxPlayersInS2) + " players are possible");
     if(!playersWithoutSpaceInS2.empty())
-        result.push_back("Original game: No space for the HQ of player " + getPlayerList(playersWithoutSpaceInS2));
+        result.push_back("S2: No space for the HQ of player " + getPlayerList(playersWithoutSpaceInS2));
     return result;
 }

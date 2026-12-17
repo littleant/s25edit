@@ -69,7 +69,7 @@ void saveSettings(const bfs::path& filepath, const Settings& settings)
     libsiedler2::Archiv archiv;
     archiv.push(std::move(ini));
 
-    // The user data directory does not exist if the game was never started
+    // The user data directory does not exist if RTTR was never started
     boost::system::error_code ec;
     bfs::create_directories(filepath.parent_path(), ec);
     if(ec)

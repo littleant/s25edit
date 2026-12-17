@@ -23,7 +23,7 @@ std::optional<MapData> loadMapFile(const boost::filesystem::path& filepath);
 struct MapSaveResult
 {
     bool success = false;
-    /// Descriptions of everything that prevents playing the map. The original game marks such a map in its list
+    /// Descriptions of everything that prevents playing the map. S2 marks such maps in its list
     std::vector<std::string> problems;
 };
 /// Write a map. An existing file is only replaced if everything could be written

@@ -17,7 +17,7 @@ public:
     bool finishChange(const MapData& map);
     bool isChanging() const { return !oldNodes_.empty(); }
 
-    /// Return whether there was something to undo
+    /// Return whether there was a change to undo or redo
     bool undo(MapData& map) { return restore(map, undoable_, redoable_); }
     bool redo(MapData& map) { return restore(map, redoable_, undoable_); }
 
@@ -25,7 +25,7 @@ private:
     struct ChangedNode
     {
         unsigned index;
-        /// The values that are not in the map at the moment
+        /// The values that undo or redo puts into the map
         MapNode node;
     };
     struct Change

@@ -22,6 +22,7 @@
 #include <memory>
 #include <numeric>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -73,7 +74,7 @@ Rect getShownPoints(const Rect& view, int margin)
     return result;
 }
 
-/// Same brightness as in the game. 1 is twice as bright as the picture
+/// Return the brightness for the shading of a point. 1 is twice as bright as the picture
 float getBrightness(const MapNode& node)
 {
     const float shading = node.shading;
@@ -138,13 +139,13 @@ void drawTriangles(const Triangles& triangles)
 /// (DATA/MAP00.LST, number 364) reaches the farthest, 82 pixels to the right.
 constexpr int objectMarginPx = 82;
 
-/// Draw the picture so that it stands on the given point
+/// Draw the picture with its origin at this position
 void drawOnPoint(int picture, Position pos)
 {
     getTexture(picture).draw(pos - getPicture(picture).origin);
 }
 
-/// Return the current picture of a tree, at the same speed as in the game
+/// Return the current picture of a tree
 /// @param tree Number of the tree type
 int getTreePicture(unsigned tree, Position point)
 {
@@ -190,7 +191,7 @@ int getLandscapeObjectPicture(LandscapeObject object)
         case LandscapeObject::Gate: return MAPPIC_GATE;
         case LandscapeObject::OpenGate:
         {
-            // Same speed as in the game
+            // Milliseconds until the pictures repeat
             constexpr unsigned duration = 630 * 5 / 4;
             return OPEN_GATE + (SDL_GetTicks() % duration * NUM_OPEN_GATES / duration + 1) % NUM_OPEN_GATES;
         }
@@ -234,17 +235,17 @@ int getObjectPicture(const MapData& map, Position point)
     const MapNode& node = map.getVertex(point);
     const Uint8 objectType = node.objectType;
     const Uint8 objectInfo = node.objectInfo;
-    // The original game has only 7 players with different flags
+    // S2 only has flags for 7 players
     if(isHeadquarters(node))
         return FLAG_BLUE_DARK + objectType % 7;
-    // The game removes objects on the points that a castle ruin covers
+    // RTTR removes objects on points covered by a castle ruin
     if(isCoveredByCastleRuin(map, point))
         return 0;
     if(const auto tree = getTree(objectType, objectInfo))
         return getTreePicture(*tree, point);
     if(isGranite(objectType, objectInfo))
         return (objectInfo == 0xCC ? MAPPIC_GRANITE_1_1 : MAPPIC_GRANITE_2_1) + (objectType - 0x01);
-    if(objectInfo == 0xC8 || objectInfo == 0xC9)
+    if(isLandscapeObject(objectInfo))
         return getLandscapeObjectPicture(static_cast<LandscapeObject>(objectType));
     return 0;
 }

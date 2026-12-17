@@ -20,7 +20,7 @@ void CGame::Render()
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     // if the S2 loading screen is shown, render only this until user clicks a mouse button
-    if(showLoadScreen)
+    if(showLoadScreen_)
     {
         getTexture(SPLASHSCREEN_LOADING_S2SCREEN, true).draw(Rect(Position(0, 0), getScreenSize()));
         window_.swapBuffers();

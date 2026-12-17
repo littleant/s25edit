@@ -11,6 +11,6 @@
 /// Return a text like "1, 4" for player numbers that start with 0
 std::string getPlayerList(const std::vector<unsigned>& players);
 
-/// Return a description of everything that prevents playing the map in the game or in the original game
-/// @param playersWithoutSpaceInS2 Players whose headquarters the original game would not place
+/// Return descriptions of everything that prevents playing the map in RTTR or S2
+/// @param playersWithoutSpaceInS2 Players whose headquarters S2 would not place
 std::vector<std::string> getMapProblems(const MapData& map, const std::vector<unsigned>& playersWithoutSpaceInS2);

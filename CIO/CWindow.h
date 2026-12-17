@@ -77,7 +77,7 @@ protected:
     virtual void drawContent();
     virtual void onClose() {}
     virtual void onResize() {}
-    /// Called when the left button is pressed inside the frame and for each movement until it is released
+    /// Called when the left button is pressed inside the content area and for each movement until it is released
     /// @param pos Position relative to the content area, which the mouse can leave meanwhile
     virtual void onDrag(Position /*pos*/) {}
 
@@ -111,12 +111,12 @@ private:
     bool isClosed_ = false;
     bool wasMovedByUser_ = false;
     /// Height before the window was minimized
-    std::optional<unsigned> maximizedHeight_;
+    std::optional<unsigned> restoredHeight_;
     std::optional<FrameButton> hoveredButton_, pressedButton_;
     /// Whether the left button was pressed inside the frame
     bool isDraggingContent_ = false;
-    /// Distance of the mouse from the corner of the window while moving it
+    /// Distance of the mouse from the upper left corner of the window while moving it
     std::optional<Position> moveOffset_;
-    /// Same for the opposite corner while resizing it
+    /// Distance of the mouse from the lower right corner of the window while resizing it
     std::optional<Position> resizeOffset_;
 };

@@ -16,7 +16,6 @@
 #include "helpers/containerUtils.h"
 #include <boost/filesystem.hpp>
 #include <algorithm>
-#include <iostream>
 
 namespace bfs = boost::filesystem;
 
@@ -74,10 +73,10 @@ void CGame::limitFrameRate()
 {
     // Some systems ignore VSync or don't support it
     constexpr unsigned minFrameDuration = 1000 / 60;
-    const unsigned duration = SDL_GetTicks() - lastFrameTime;
+    const unsigned duration = SDL_GetTicks() - lastFrameTime_;
     if(duration < minFrameDuration)
         SDL_Delay(minFrameDuration - duration);
-    lastFrameTime = SDL_GetTicks();
+    lastFrameTime_ = SDL_GetTicks();
 }
 
 void CGame::openMap(MapData map, const bfs::path& filepath)
@@ -101,7 +100,7 @@ void CGame::openMapFile(const bfs::path& filepath)
         showMessage("Loading failed!", FontColor::BrightRed);
 }
 
-void CGame::discardMap(std::function<void()> onDiscard)
+void CGame::confirmDiscardMap(std::function<void()> onDiscard)
 {
     if(!map_ || !map_->hasUnsavedChanges())
         onDiscard();
@@ -209,13 +208,13 @@ void CGame::addWindow(std::unique_ptr<CWindow> window)
     if(pos != windowPositions_.end())
         window->setPos(pos->second);
     windows_.push_back(std::move(window));
-    activateWindow(windows_.back().get());
+    activateWindow(*windows_.back());
 }
 
-void CGame::activateWindow(const CWindow* window)
+void CGame::activateWindow(const CWindow& window)
 {
     deactivateWindows();
-    const auto it = helpers::findIf(windows_, [window](const auto& other) { return other.get() == window; });
+    const auto it = helpers::findIf(windows_, [&window](const auto& other) { return other.get() == &window; });
     std::rotate(it, it + 1, windows_.end());
     windows_.back()->setActive(true);
 }

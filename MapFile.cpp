@@ -100,7 +100,7 @@ std::optional<MapData> loadMapFile(const bfs::path& filepath)
         const ArchivItem_Map_Header& header = fileMap.getHeader();
         const auto isValidSize = [](int size) { return size >= MIN_MAP_SIZE && size <= MAX_MAP_SIZE; };
         // Maps repeat in all directions. Every other row is shifted, so the last row only fits to the first one if the
-        // height is even. The game doesn't support other maps either.
+        // height is even. RTTR rejects odd heights, too.
         if(header.getGfxSet() > MAP_WINTERLAND || !isValidSize(header.getWidth()) || !isValidSize(header.getHeight())
            || header.getHeight() % 2 != 0)
         {
@@ -151,7 +151,7 @@ MapSaveResult saveMapFile(const bfs::path& filepath, const MapData& map)
         for(size_t i = 0; i < map.vertex.size(); i++)
             values[i] = map.vertex[i].*member;
     }
-    // The game can't open a map with terrain that its landscape doesn't have
+    // RTTR can't open a map with terrain that its landscape doesn't have
     for(const MapLayer layer : {MapLayer::Terrain1, MapLayer::Terrain2})
     {
         for(auto& texture : fileMap.getLayer(layer))

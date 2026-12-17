@@ -102,7 +102,7 @@ void ToolWindow::drawContent()
     CWindow::drawContent();
     if(getGame().getMap()->getActiveTool() != getSelectedTool())
         return;
-    // Thin frame with the same colors as in the original editor
+    // Thin frame with the same colors as in the S2 editor
     constexpr unsigned colorLeftTop = 0xFFFFFF00;
     constexpr unsigned colorRightBottom = 0xFFFFDB14;
     const Rect cell = getCell(selectedEntry_);

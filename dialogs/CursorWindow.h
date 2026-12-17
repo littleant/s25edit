@@ -19,7 +19,7 @@ public:
 private:
     template<class T_Change>
     void changeBrush(const T_Change& change);
-    void showBrush(const Brush& brush);
+    void updateControls(const Brush& brush);
 
     CButton& shapeButton_;
     CButton& activityButton_;

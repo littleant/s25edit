@@ -12,7 +12,7 @@
 #include "s25util/LocaleHelper.h"
 #include <boost/test/unit_test.hpp>
 
-/// Everything a map needs. Works without a window and without the files of the original game
+/// Everything a map needs. Works without a window and without the files of S2
 struct EditorFixture
 {
     CGame game{Settings{}};
@@ -21,7 +21,7 @@ struct EditorFixture
     {
         BOOST_TEST_REQUIRE(LocaleHelper::init());
         BOOST_TEST_REQUIRE(RTTRCONFIG.init());
-        // The data files are only copied to the build directory when the game is built
+        // The data files are only copied to the build directory when RTTR is built
         RTTRCONFIG.overridePathMapping("RTTR", RttrConfig::getSourceDir() / "data/RTTR");
         GameDataLoader gdLoader(global::worldDesc);
         BOOST_TEST_REQUIRE(gdLoader.load());

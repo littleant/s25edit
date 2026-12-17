@@ -10,6 +10,7 @@
 #include <libsiedler2/ArchivItem_Map_Header.h>
 #include <boost/test/unit_test.hpp>
 #include <algorithm>
+#include <vector>
 
 using libsiedler2::ArchivItem_Map;
 using libsiedler2::ArchivItem_Map_Header;
@@ -51,7 +52,7 @@ struct MapFixture
 
 BOOST_FIXTURE_TEST_SUITE(S2Layers, MapFixture)
 
-BOOST_AUTO_TEST_CASE(SameAsInFilesOfOriginalEditor)
+BOOST_AUTO_TEST_CASE(MatchesOriginalS2Maps)
 {
     unsigned numIdentical = 0;
     const auto maps = getRttrMaps();
@@ -185,7 +186,7 @@ BOOST_AUTO_TEST_CASE(HeadquartersWithoutSpace)
     map.setMapDataAt(MapLayer::ObjectType, 14, 5, 0xCC);
     calcS2Layers(map);
     BOOST_TEST((getPlayersWithoutSpaceInS2(map) == std::vector<unsigned>{1, 2}));
-    // Players that the original game doesn't have
+    // Players that S2 doesn't have
     placeHQ(5, 15, 7);
     placeHQ(15, 15, 0xFF);
     map.setMapDataAt(MapLayer::ObjectType, 6, 15, 0xCC);

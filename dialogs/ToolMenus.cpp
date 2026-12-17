@@ -5,7 +5,6 @@
 #include "ToolMenus.h"
 #include "defines.h"
 #include <stdexcept>
-#include <utility>
 
 namespace {
 using Object = LandscapeObject;
@@ -110,7 +109,7 @@ std::vector<ToolMenu::Entry> getLandscapeTools(MapType landscape)
     const Tool shrubs = makeObjectTool({Object::Shrub1, Object::Shrub2, Object::Shrub3, Object::Shrub4});
     const Tool bones = makeObjectTool({Object::Bone1, Object::Bone2});
     const Tool mushrooms = makeObjectTool({Object::Mushroom1, Object::Mushroom2, Object::Mushroom3});
-    // Same chances as in the original editor
+    // Same chances as in the S2 editor
     const Tool stalagmites = makeObjectTool({Object::Stalagmite1, Object::Stalagmite2, Object::Stalagmite2,
                                              Object::Stalagmite3, Object::Stalagmite3, Object::Stalagmite4,
                                              Object::Stalagmite5, Object::Stalagmite6, Object::Stalagmite7});
@@ -138,7 +137,7 @@ std::vector<ToolMenu::Entry> getLandscapeTools(MapType landscape)
                   {PICTURE_LANDSCAPE_BONE, bones},
                   {PICTURE_LANDSCAPE_MUSHROOM, mushrooms}};
     }
-    // The original editor has no pictures for these objects
+    // The S2 editor has no pictures for these objects
     for(const ToolMenu::Entry& entry : {
           ToolMenu::Entry{MAPPIC_FLOWERS, makeObjectTool({Object::Flowers})},
           ToolMenu::Entry{MAPPIC_ROCK4, makeObjectTool({Object::BigRock})},

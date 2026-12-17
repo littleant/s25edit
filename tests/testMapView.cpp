@@ -37,7 +37,7 @@ BOOST_AUTO_TEST_CASE(NormalSize)
 {
     MapView view = makeView();
     BOOST_TEST((view.getShownArea().getOrigin() == Position(0, 0)));
-    view.move(Position(100, 50));
+    view.moveBy(Position(100, 50));
     BOOST_TEST((view.toMapPos(Position(10, 20)) == Position(110, 70)));
     BOOST_TEST((view.toWindowPos(Position(110, 70)) == PointF(10, 20)));
     BOOST_TEST((view.getCenter() == Position(500, 350)));
@@ -48,9 +48,9 @@ BOOST_AUTO_TEST_CASE(NormalSize)
 BOOST_AUTO_TEST_CASE(RepeatsAtTheMapEdge)
 {
     MapView view = makeView();
-    view.move(Position(-10, -20));
+    view.moveBy(Position(-10, -20));
     BOOST_TEST((view.getShownArea().getOrigin() == Position(mapSize) - Position(10, 20)));
-    view.move(Position(30, 50));
+    view.moveBy(Position(30, 50));
     BOOST_TEST((view.getShownArea().getOrigin() == Position(20, 30)));
 }
 
@@ -65,7 +65,7 @@ BOOST_AUTO_TEST_CASE(ZoomKeepsMapUnderCursor)
         for(int i = 0; i < 20; i++)
         {
             const float oldZoom = view.getZoom();
-            view.zoom(step, cursor);
+            view.zoomBy(step, cursor);
             BOOST_TEST((step > 0 ? view.getZoom() >= oldZoom : view.getZoom() <= oldZoom));
             // As the view only moves by whole pixels of the window, it isn't exact
             BOOST_TEST(getDistance(view.toMapPos(cursor), expected) <= 10);
@@ -82,7 +82,7 @@ BOOST_AUTO_TEST_CASE(ShownAreaCoversWindow)
     view.setCenter(Position(1500, 700));
     for(const int steps : {-20, 1, 1, 1, 3, 2, 20})
     {
-        view.zoom(steps, Position(0, 0));
+        view.zoomBy(steps, Position(0, 0));
         const auto area = view.getShownArea();
         const PointF start = view.toWindowPos(area.getOrigin());
         const PointF end = view.toWindowPos(Position(area.right, area.bottom));
@@ -97,7 +97,7 @@ BOOST_AUTO_TEST_CASE(SelectsNearestVertex)
     for(const int steps : {0, 4, -8, -20, 20})
     {
         map.getView().resetZoom(Position(0, 0));
-        map.getView().zoom(steps, Position(0, 0));
+        map.getView().zoomBy(steps, Position(0, 0));
         map.centerOn(Position(20, 11));
         SDL_MouseMotionEvent motion{};
         motion.x = 400;

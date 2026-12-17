@@ -14,7 +14,6 @@
 #include "lua/GameDataLoader.h"
 #include <glad/glad.h>
 #include <iostream>
-#include <string>
 #include <utility>
 
 bool CGame::Init()
@@ -33,7 +32,7 @@ bool CGame::Init()
         std::cout << "failure";
         return false;
     }
-    // Shown while loading. Only Gold contains all pictures, so use a similar one in other versions
+    // Shown while loading. Only S2 Gold has SETUP997.LBM, other versions have the similar SETUP998.LBM
     if(!loadPictures(FILE_SETUP997, "GFX/PICS/SETUP997.LBM", PAL_RESOURCE)
        && !loadPictures(FILE_SETUP997, "GFX/PICS/SETUP998.LBM", PAL_RESOURCE))
         return false;

@@ -22,15 +22,15 @@ public:
     Rect getShownArea() const;
 
     /// Move the view by a distance in the window
-    void move(Position windowOffset);
+    void moveBy(Position windowOffset);
     void setCenter(Position mapPos);
     /// Position on the map that is shown in the middle of the window
     Position getCenter() const;
 
     float getZoom() const;
     /// Zoom in (positive) or out (negative) and keep the map under the given position in place
-    void zoom(int numSteps, Position windowPos);
-    void resetZoom(Position windowPos) { zoom(-zoomStep_, windowPos); }
+    void zoomBy(int numSteps, Position windowPos);
+    void resetZoom(Position windowPos) { zoomBy(-zoomStep_, windowPos); }
 
 private:
     void setOrigin(PointF origin);

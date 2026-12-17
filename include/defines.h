@@ -8,9 +8,6 @@
 #include "Point.h"
 #include "Rect.h"
 #include <SDL.h>
-#include <array>
-#include <string>
-#include <vector>
 
 constexpr int positiveModulo(int value, int divisor)
 {
@@ -63,7 +60,7 @@ enum
     PLAYER_RED_BRIGHT = 0x10
 };
 
-/// Files of the original game that contain pictures
+/// Files of S2 that contain pictures
 enum PictureFile : int
 {
     // 0 is no file
@@ -83,13 +80,13 @@ enum PictureFile : int
     FILE_MAP,
     // Not a file, but the glowing steps of the open gate from FILE_MAP
     FILE_OPEN_GATE,
-    // Not a file either, but pictures that the original game doesn't have
+    // Not a file either, but pictures that S2 doesn't have
     FILE_EDITOR,
     NUM_PICTURE_FILES
 };
 constexpr int MAX_PICTURES_PER_FILE = 10000;
 
-/// Address of a picture by its file and its number in the file (as in RTTR)
+/// Address of a picture by its file and its number in the file
 constexpr int makePicture(PictureFile file, int number)
 {
     return file * MAX_PICTURES_PER_FILE + number;

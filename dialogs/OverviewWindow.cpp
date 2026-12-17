@@ -9,24 +9,25 @@
 #include "Pictures.h"
 #include "gameData/TerrainDesc.h"
 #include <algorithm>
+#include <string>
 #include <vector>
 
 namespace {
 /// Return the color of each point, or of only some of them if the map is larger than the overview
-std::vector<uint32_t> getMinimap(const MapData& map, Extent size, int scale)
+std::vector<uint32_t> getMinimap(const MapData& map, Extent size, int pointsPerPixel)
 {
     std::vector<uint32_t> pixels(size.x * size.y);
-    for(unsigned y = 0; y < size.y && y * scale < map.size.y; y++)
+    for(unsigned y = 0; y < size.y && y * pointsPerPixel < map.size.y; y++)
     {
-        for(unsigned x = 0; x < size.x && x * scale < map.size.x; x++)
+        for(unsigned x = 0; x < size.x && x * pointsPerPixel < map.size.x; x++)
         {
-            const MapNode& node = map.getVertex(x * scale, y * scale);
-            // Same colors as in the game
+            const MapNode& node = map.getVertex(x * pointsPerPixel, y * pointsPerPixel);
             const TerrainDesc* terrain = map.getTerrain(node.rsuTexture);
             const unsigned terrainColor = terrain ? terrain->minimapColor : 0x808080;
             unsigned color = 0xFF;
             for(const int shift : {16, 8, 0})
             {
+                // Flat ground has the shading 0x40 and keeps the color of its terrain
                 const int value = static_cast<int>((terrainColor >> shift) & 0xFF) + node.shading - 0x40;
                 color = (color << 8) | std::clamp(value, 0, 0xFF);
             }
@@ -53,8 +54,8 @@ OverviewWindow::Layout OverviewWindow::getLayout(const CGame& game)
     Layout result{map.size};
     while(!fits(result.pictureSize))
     {
-        result.scale++;
-        result.pictureSize = map.size / static_cast<unsigned>(result.scale);
+        result.pointsPerPixel++;
+        result.pictureSize = map.size / static_cast<unsigned>(result.pointsPerPixel);
     }
     constexpr unsigned minSize = 128;
     while(std::max(map.size.x, map.size.y) * result.pixelSize < minSize)
@@ -74,7 +75,8 @@ OverviewWindow::OverviewWindow(CGame& game, const Layout& layout)
 void OverviewWindow::onDrag(Position pos)
 {
     const Position lastPos = Position(getContentArea().getSize()) - Position(1, 1);
-    getGame().getMap()->centerOn(elMax(elMin(pos, lastPos), Position(0, 0)) * layout_.scale / layout_.pixelSize);
+    getGame().getMap()->centerOn(elMax(elMin(pos, lastPos), Position(0, 0)) * layout_.pointsPerPixel
+                                 / layout_.pixelSize);
 }
 
 void OverviewWindow::drawContent()
@@ -84,11 +86,11 @@ void OverviewWindow::drawContent()
     const Rect area = getContentArea();
     if(!picture_.isValid())
         picture_.createEmpty(layout_.pictureSize);
-    picture_.upload(getMinimap(map, layout_.pictureSize, layout_.scale).data());
+    picture_.upload(getMinimap(map, layout_.pictureSize, layout_.pointsPerPixel).data());
     picture_.draw(area);
 
     const auto getScreenPos = [&](Position point) {
-        return area.getOrigin() + point * layout_.pixelSize / layout_.scale;
+        return area.getOrigin() + point * layout_.pixelSize / layout_.pointsPerPixel;
     };
     const auto drawOnPoint = [](int picture, Position pos) {
         getTexture(picture).draw(pos - getPicture(picture).origin);

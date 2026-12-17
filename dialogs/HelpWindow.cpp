@@ -6,6 +6,7 @@
 #include "CIO/CFont.h"
 #include "CIO/CSelectBox.h"
 #include "globals.h"
+#include <string>
 
 HelpWindow::HelpWindow(CGame& game)
     : CWindow(game, WindowId::Help, std::nullopt, Extent(640, 380), "Help",
@@ -41,10 +42,10 @@ HelpWindow::HelpWindow(CGame& game)
     addLine("Build help on/off", "Space");
     addLine("Castle-Mode", "B");
     list_.addOption("(planes the surrounding terrain");
-    list_.addOption(" so a castle can be build)");
-    addLine("Harbour-Mode", "H");
+    list_.addOption(" so a castle can be built)");
+    addLine("Harbor-Mode", "H");
     list_.addOption("(changes the surrounding terrain,");
-    list_.addOption(" so that a harbour can be build)");
+    list_.addOption(" so that a harbor can be built)");
     addLine("Turn map by 180 degrees", "R");
     addLine("Mirror upper half of map onto lower half", "X");
     addLine("Mirror left half of map onto right half", "Y");

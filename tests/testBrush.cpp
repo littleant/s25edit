@@ -6,7 +6,7 @@
 #include "helpers.h"
 #include <boost/test/unit_test.hpp>
 #include <algorithm>
-#include <map>
+#include <array>
 #include <vector>
 
 namespace {

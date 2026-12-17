@@ -7,7 +7,7 @@
 #include "MapData.h"
 #include <optional>
 
-/// What can be built at a point according to the rules of the game
+/// What can be built at a point according to the rules of RTTR
 enum class BuildingPlace
 {
     Nothing,
@@ -21,12 +21,14 @@ enum class BuildingPlace
 BuildingPlace getBuildingPlace(const MapData& map, Position pos);
 
 bool isCastleRuin(Uint8 objectType, Uint8 objectInfo);
-/// Return which of the 9 kinds of trees the object is, or nothing if the game doesn't place a tree for it
+/// Return which of the 9 kinds of trees the object is, or nothing if RTTR doesn't place a tree for it
 std::optional<unsigned> getTree(Uint8 objectType, Uint8 objectInfo);
-/// Return whether the game places granite for the object
+/// Return whether RTTR places granite for the object
 bool isGranite(Uint8 objectType, Uint8 objectInfo);
-/// Return whether a landscape object prevents building on its point. Trees and granite, which can be removed in the
-/// game, are not landscape objects
+/// Return whether the object type is a LandscapeObject. Trees and granite don't count, because settlers can
+/// remove them
+bool isLandscapeObject(Uint8 objectInfo);
+/// Return whether a landscape object prevents building on its point
 bool isBlockingLandscapeObject(Uint8 objectType, Uint8 objectInfo);
 
 /// Return whether the point is covered by a castle ruin that stands on another point
@@ -37,10 +39,10 @@ enum class ResourceKind
     Nothing,
     Water,
     Fish,
-    Ore
+    MineResource
 };
 /// Return what the terrain around the point can contain
 ResourceKind getPossibleResource(const MapData& map, Position pos);
 
-/// Return the light of a point, which depends on the heights of its neighbors
+/// Return the shading (brightness) of a point, which depends on the heights of its neighbors
 Uint8 calcShading(const MapData& map, Position pos);

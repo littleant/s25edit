@@ -25,7 +25,7 @@ CTextfield::CTextfield(Position pos, unsigned cols, unsigned maxLength, FontSize
     : textObj(std::make_unique<CFont>("", pos, fontsize, text_color)),
       // One more character for the cursor
       size_(getAverageWidth(cols + 1, fontsize) + 2 * padding, getLineHeight(fontsize) + 2 * padding),
-      maxLength_(maxLength), active(false)
+      maxLength_(maxLength), isActive_(false)
 {}
 
 Position CTextfield::getPos() const
@@ -52,28 +52,22 @@ void CTextfield::addText(const std::string& text)
         text_.resize(maxLength_);
 }
 
-void CTextfield::onMouseButton(SDL_MouseButtonEvent button)
+void CTextfield::onMouseButton(const SDL_MouseButtonEvent& button)
 {
-    // left button is pressed
-    if(button.button == SDL_BUTTON_LEFT)
-    {
-        // if mouse button is pressed ON the textfield, set active=true
-        if(button.state == SDL_PRESSED)
-        {
-            active = isPointInRect(button.x, button.y, Rect(getPos(), size_));
-        }
-    }
+    // A press on the field activates it, a press anywhere else deactivates it
+    if(button.button == SDL_BUTTON_LEFT && button.state == SDL_PRESSED)
+        isActive_ = isPointInRect(button.x, button.y, Rect(getPos(), size_));
 }
 
 void CTextfield::onKey(const SDL_KeyboardEvent& key)
 {
-    if(active && key.type == SDL_KEYDOWN && key.keysym.sym == SDLK_BACKSPACE && !text_.empty())
+    if(isActive_ && key.type == SDL_KEYDOWN && key.keysym.sym == SDLK_BACKSPACE && !text_.empty())
         text_.pop_back();
 }
 
 void CTextfield::onTextInput(const SDL_TextInputEvent& input)
 {
-    if(active)
+    if(isActive_)
         addText(input.text);
 }
 
@@ -84,7 +78,7 @@ void CTextfield::draw(Position parentOrigin)
 
     // Update cursor blink state
     static unsigned lastTime = 0; // Shared timer is OK here
-    if(active)
+    if(isActive_)
     {
         const unsigned currentTime = SDL_GetTicks();
         if(lastTime == 0)
@@ -92,23 +86,23 @@ void CTextfield::draw(Position parentOrigin)
         if(currentTime - lastTime > 500)
         {
             lastTime = currentTime;
-            blinking_chiffre = !blinking_chiffre;
+            showsCursor_ = !showsCursor_;
         }
     } else
     {
-        blinking_chiffre = false;
+        showsCursor_ = false;
     }
 
     drawRect(area, 0xFF000000);
 
     std::u32string displayText = text_;
-    if(blinking_chiffre && active)
+    if(showsCursor_ && isActive_)
         displayText += U'>';
 
     // The end is where the user types, but the beginning says more about the text
     const unsigned maxWidth = size_.x - 2 * padding;
     while(CFont::getTextWidth(s25util::utf32to8(displayText), textObj->getFontsize()) > maxWidth)
-        displayText.erase(active ? displayText.begin() : std::prev(displayText.end()));
+        displayText.erase(isActive_ ? displayText.begin() : std::prev(displayText.end()));
 
     textObj->setText(s25util::utf32to8(displayText));
     textObj->draw(parentOrigin + Position(padding, 2 * padding));

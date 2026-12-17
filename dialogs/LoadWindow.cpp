@@ -11,6 +11,7 @@
 #include <boost/filesystem.hpp>
 #include <algorithm>
 #include <map>
+#include <string>
 
 namespace bfs = boost::filesystem;
 
@@ -21,7 +22,7 @@ LoadWindow::LoadWindow(CGame& game)
         [this] {
             if(!selectedFile_.empty())
             {
-                getGame().discardMap(
+                getGame().confirmDiscardMap(
                   [&game = getGame(), filepath = global::userMapsPath / selectedFile_] { game.openMapFile(filepath); });
             }
         },

@@ -72,9 +72,10 @@ void useTool(MapData& map, const Tool& tool, const ToolOptions& options, const B
         }
         case ToolKind::Resource:
             if(options.isReversed)
-                removeOre(map, point.pos, options.oreAmounts.min);
+                removeMineResource(map, point.pos, options.mineResourceAmounts.min);
             else
-                addOre(map, point.pos, selectValue(tool.values).value, options.oreAmounts.min, options.oreAmounts.max);
+                addMineResource(map, point.pos, selectValue(tool.values).value, options.mineResourceAmounts.min,
+                                options.mineResourceAmounts.max);
             break;
         case ToolKind::Animal: addAnimal(map, point.pos, selectValue(tool.values).value); break;
         case ToolKind::Headquarters:
@@ -141,7 +142,7 @@ ValueRange* getRange(ToolOptions& options, const Tool& tool)
     if(tool.kind == ToolKind::Height)
         return &options.heights;
     if(tool.kind == ToolKind::Resource)
-        return &options.oreAmounts;
+        return &options.mineResourceAmounts;
     return isGranite(tool) ? &options.graniteSizes : nullptr;
 }
 
@@ -152,7 +153,7 @@ std::string getLimitsText(const ToolOptions& options, const Tool& tool)
                                unsigned(range.max), max);
     };
     if(tool.kind == ToolKind::Resource)
-        return format("resources", options.oreAmounts, MAX_ORE_AMOUNT);
+        return format("resources", options.mineResourceAmounts, MAX_MINE_RESOURCE_AMOUNT);
     if(isGranite(tool))
         return format("size", options.graniteSizes, MAX_GRANITE_SIZE);
     return helpers::format("min. height: 0x%02X/0x3C  max. height: 0x%02X/0x3C  NormalNull: 0x0A",

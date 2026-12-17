@@ -16,6 +16,8 @@
 #include <boost/nowide/fstream.hpp>
 #include <boost/test/unit_test.hpp>
 #include <array>
+#include <string>
+#include <vector>
 
 namespace bfs = boost::filesystem;
 using libsiedler2::ArchivItem_Map;
@@ -89,7 +91,7 @@ BOOST_AUTO_TEST_CASE(UnusualFiles)
     }
     BOOST_TEST(!loadMapFile(file.filePath.parent_path() / "missing.swd"));
 
-    // The game can't use maps with an odd height. An odd width is possible
+    // RTTR can't use maps with an odd height. An odd width is possible
     BOOST_TEST_REQUIRE(saveMapFile(file.filePath, makeMap(33, 32)).success);
     BOOST_TEST(!!loadMapFile(file.filePath));
     BOOST_TEST_REQUIRE(saveMapFile(file.filePath, makeMap(32, 33)).success);
@@ -118,7 +120,7 @@ BOOST_AUTO_TEST_CASE(NewMapHasNoOwner)
     BOOST_TEST(saved.getHeader().getWidth() == 64);
     BOOST_TEST(saved.getHeader().getHeight() == 48);
     BOOST_TEST(saved.getHeader().getNumPlayers() == 0);
-    // In the original game, the value 0 would mean that the point belongs to the first player
+    // In S2, the value 0 would mean that the point belongs to the first player
     BOOST_TEST((saved.getLayer(MapLayer::Unknown9) == std::vector<uint8_t>(64 * 48, 0x07)));
 }
 
@@ -142,7 +144,7 @@ BOOST_AUTO_TEST_CASE(NamesWithUmlauts)
 
     TmpFile file(".swd");
     BOOST_TEST_REQUIRE(saveMapFile(file.filePath, map.getMap()).success);
-    // The file contains the characters of the original game
+    // The file contains the characters of S2
     std::array<char, 56> header;
     boost::nowide::ifstream stream(file.filePath, std::ios::binary);
     BOOST_TEST_REQUIRE(stream.read(header.data(), header.size()).good());
@@ -242,7 +244,7 @@ BOOST_AUTO_TEST_CASE(ProblemsAreFoundWhenSaving)
         placeHeadquarters(map, getPos(i), i);
     BOOST_TEST((save() == Problems{}));
     placeHeadquarters(map, getPos(7), 7);
-    BOOST_TEST((save() == Problems{"Original game: Only 7 players are possible"}));
+    BOOST_TEST((save() == Problems{"S2: Only 7 players are possible"}));
     placeHeadquarters(map, getPos(8), 8);
     BOOST_TEST((save() == Problems{"Only 8 players are possible"}));
     removeHeadquarters(map, getPos(7));
@@ -250,7 +252,7 @@ BOOST_AUTO_TEST_CASE(ProblemsAreFoundWhenSaving)
     // Granite next to the headquarters of player 2
     for(const Position offset : {Position(1, 0), Position(0, 1), Position(1, 1)})
         addObject(map, getPos(1) + offset, 0x01, 0xCC);
-    BOOST_TEST((save() == Problems{"Original game: No space for the HQ of player 2"}));
+    BOOST_TEST((save() == Problems{"S2: No space for the HQ of player 2"}));
 }
 
 BOOST_AUTO_TEST_CASE(FilenamesForMaps)
@@ -259,7 +261,7 @@ BOOST_AUTO_TEST_CASE(FilenamesForMaps)
     BOOST_TEST((makeMapFilename("MyMap.v2") == bfs::path("MyMap.v2.SWD")));
     BOOST_TEST((makeMapFilename("MyMap.swd") == bfs::path("MyMap.swd")));
     BOOST_TEST((makeMapFilename("MyMap.WLD") == bfs::path("MyMap.WLD")));
-    for(const std::string name : {"", "   ", "MyMap.", "MyMap ", ".hidden", "a/b", "NUL", "NUL.swd"})
+    for(const char* name : {"", "   ", "MyMap.", "MyMap ", ".hidden", "a/b", "NUL", "NUL.swd"})
         BOOST_TEST(!makeMapFilename(name).has_value(), "Name: " << name);
 }
 

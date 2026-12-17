@@ -68,12 +68,6 @@ BuildingPlace limitByHeight(const MapData& map, const std::array<Position, 19>& 
     return place;
 }
 
-bool isLandscapeObject(Uint8 objectInfo)
-{
-    // The game accepts both, because its random map generator used the wrong one for some time
-    return objectInfo == 0xC8 || objectInfo == 0xC9;
-}
-
 enum class Blocking
 {
     None,
@@ -84,7 +78,7 @@ enum class Blocking
 
 Blocking getBlocking(const MapData& map, Position pos)
 {
-    // The game removes trees and granite covered by a castle ruin, so check for the ruin first
+    // RTTR removes trees and granite covered by a castle ruin, so check for the ruin first
     if(isCoveredByCastleRuin(map, pos))
         return Blocking::Single;
     const MapNode& node = map.getVertex(pos);
@@ -177,6 +171,12 @@ bool isGranite(Uint8 objectType, Uint8 objectInfo)
     return (objectInfo == 0xCC || objectInfo == 0xCD) && objectType >= 0x01 && objectType <= 0x06;
 }
 
+bool isLandscapeObject(Uint8 objectInfo)
+{
+    // RTTR accepts both, because its random map generator used 0xC9 for some time
+    return objectInfo == 0xC8 || objectInfo == 0xC9;
+}
+
 bool isBlockingLandscapeObject(Uint8 objectType, Uint8 objectInfo)
 {
     if(!isLandscapeObject(objectInfo))
@@ -206,7 +206,6 @@ bool isCoveredByCastleRuin(const MapData& map, Position pos)
 
 ResourceKind getPossibleResource(const MapData& map, Position pos)
 {
-    const auto points = getPointsAround(map, pos);
     const auto terrains = getTerrainsAround(map, pos);
     const auto areAll = [&](ETerrain property) {
         return std::all_of(terrains.begin(), terrains.end(),
@@ -215,17 +214,18 @@ ResourceKind getPossibleResource(const MapData& map, Position pos)
     if(areAll(ETerrain::Buildable))
         return ResourceKind::Water;
     if(areAll(ETerrain::Mineable))
-        return ResourceKind::Ore;
+        return ResourceKind::MineResource;
     if(areAll(ETerrain::Shippable))
     {
-        // Fish only live near the coast
+        // Fish only live near the coast. The points 1, 2 and 3 can't be on it, as they have some of the triangles
+        // checked above
         const auto isWater = [&](Uint8 texture) {
             const TerrainDesc* terrain = map.getTerrain(texture);
             return terrain && terrain->is(ETerrain::Shippable);
         };
-        for(const unsigned i : {2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14})
+        for(const unsigned i : {4, 5, 6, 7, 8, 9, 10, 11, 12, 14})
         {
-            const MapNode& node = map.getVertex(points[i]);
+            const MapNode& node = map.getVertex(getPointAround(map, pos, i));
             if(!isWater(node.rsuTexture) && !isWater(node.usdTexture))
                 return ResourceKind::Fish;
         }

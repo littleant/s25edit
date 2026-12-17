@@ -38,7 +38,7 @@ Rect MapView::getShownArea() const
     return Rect(start, Extent(end - start) + Extent(1, 1));
 }
 
-void MapView::move(Position windowOffset)
+void MapView::moveBy(Position windowOffset)
 {
     setOrigin(origin_ + PointF(windowOffset) / getZoom());
 }
@@ -58,7 +58,7 @@ float MapView::getZoom() const
     return std::exp2(zoomStep_ / stepsPerDoubleSize);
 }
 
-void MapView::zoom(int numSteps, Position windowPos)
+void MapView::zoomBy(int numSteps, Position windowPos)
 {
     const PointF mapPos = origin_ + PointF(windowPos) / getZoom();
     zoomStep_ = std::clamp(zoomStep_ + numSteps, minZoomStep, maxZoomStep);

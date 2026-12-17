@@ -5,6 +5,7 @@
 #pragma once
 
 #include "CIO/CWindow.h"
+#include <string>
 #include <vector>
 
 /// Tells the user what happened

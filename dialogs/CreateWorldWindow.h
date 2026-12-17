@@ -24,7 +24,7 @@ private:
     CPicture& addTerrainButtons(int y, unsigned& terrain);
     void selectNextLandscape();
     void changeBorderWidth(int change);
-    void showValues();
+    void updateControls();
     void createWorld();
 
     Extent size_;

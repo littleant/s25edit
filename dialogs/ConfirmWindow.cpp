@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "ConfirmWindow.h"
+#include <string>
 #include <utility>
 
 ConfirmWindow::ConfirmWindow(CGame& game, std::string question, std::function<void()> onConfirm)
