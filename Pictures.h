@@ -27,11 +27,8 @@ libsiedler2::PixelBufferBGRA makePixels(const libsiedler2::ArchivItem_BitmapBase
 struct Picture
 {
     /// Position in the picture that is placed on the point of the map. It may lie outside of the picture
-    Sint16 nx = 0;
-    Sint16 ny = 0;
-    Uint16 w = 0;
-    Uint16 h = 0;
-    Extent16 getSize() const { return {w, h}; }
+    Position origin = Position(0, 0);
+    Extent size = Extent(0, 0);
     /// Only kept until the picture is drawn for the first time
     libsiedler2::PixelBufferBGRA pixels;
     /// Created when the picture is drawn for the first time

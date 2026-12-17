@@ -8,7 +8,7 @@
 #include <vector>
 
 /// Create a flat map without objects
-MapData createMap(const Extent& size, MapType type, Uint8 terrain, int borderWidth, Uint8 borderTerrain);
+MapData createMap(Extent size, MapType type, Uint8 terrain, int borderWidth, Uint8 borderTerrain);
 
 /// Raise a point by 1. As the game doesn't allow steep slopes, this also raises its neighbors if they are too low.
 void raiseHeight(MapData& map, Position pos, Uint8 maxHeight = MAX_VERTEX_HEIGHT);

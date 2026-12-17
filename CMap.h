@@ -104,7 +104,7 @@ private:
     /// Remember whether a key is pressed that changes the tool
     void setHeldKey(SDL_Keycode key, bool isPressed);
     void changeLimit(SDL_Keycode key);
-    void drawCursor(const DisplayRectangle& shownArea) const;
+    void drawCursor(const Rect& shownArea) const;
     void drawStatusText() const;
 
     CGame& game_;

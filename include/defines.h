@@ -12,12 +12,6 @@
 #include <string>
 #include <vector>
 
-// structure for display, cause SDL_Rect's datatypes are too small
-using DisplayRectangle = RectBase<Sint32>;
-using Point16 = Point<Sint16>;
-using Point32 = Point<Sint32>;
-using Extent16 = Point<Uint16>;
-
 constexpr int positiveModulo(int value, int divisor)
 {
     // C++ % can be negative for negative inputs; this always returns [0, divisor-1]

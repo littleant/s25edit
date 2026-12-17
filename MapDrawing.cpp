@@ -60,12 +60,12 @@ RepeatedPoint getRepeatedPoint(const MapData& map, Position point)
 
 /// Return all points (column and row) of the repeated map that may be shown in the view.
 /// @param margin Number of pixels around the view that is also included
-RectBase<int> getShownPoints(const DisplayRectangle& view, int margin)
+Rect getShownPoints(const Rect& view, int margin)
 {
     // Raised terrain is shown further up and lowered terrain further down. Damaged maps may contain any height
     const int maxRaised = PIXELS_PER_HEIGHT * (0xFF - GROUND_VERTEX_HEIGHT);
     const int maxLowered = PIXELS_PER_HEIGHT * GROUND_VERTEX_HEIGHT;
-    RectBase<int> result;
+    Rect result;
     result.left = floorDiv(view.left - margin, TRIANGLE_WIDTH) - 1;
     result.right = floorDiv(view.right + margin, TRIANGLE_WIDTH) + 2;
     result.top = floorDiv(view.top - margin - maxLowered, TRIANGLE_HEIGHT) - 1;
@@ -141,8 +141,7 @@ constexpr int objectMarginPx = 82;
 /// Draw the picture so that it stands on the given point
 void drawOnPoint(int picture, Position pos)
 {
-    const Picture& pic = getPicture(picture);
-    getTexture(picture).draw(pos - Position(pic.nx, pic.ny));
+    getTexture(picture).draw(pos - getPicture(picture).origin);
 }
 
 /// Return the current picture of a tree, at the same speed as in the game
@@ -331,7 +330,7 @@ bool loadTerrainTextures()
     return std::none_of(terrainTextures.begin(), terrainTextures.end(), [](const auto& t) { return t.empty(); });
 }
 
-void drawTerrain(const MapData& map, const DisplayRectangle& view, bool showBorders)
+void drawTerrain(const MapData& map, const Rect& view, bool showBorders)
 {
     Triangles triangles, borders;
     const int viewHeight = static_cast<int>(view.getSize().y);
@@ -416,7 +415,7 @@ void drawTerrain(const MapData& map, const DisplayRectangle& view, bool showBord
     glMatrixMode(GL_MODELVIEW);
 }
 
-void drawObjects(const MapData& map, const DisplayRectangle& view, bool showBuildHelp)
+void drawObjects(const MapData& map, const Rect& view, bool showBuildHelp)
 {
     const auto area = getShownPoints(view, objectMarginPx);
     for(int row = area.top; row < area.bottom; row++)
@@ -451,7 +450,7 @@ void drawObjects(const MapData& map, const DisplayRectangle& view, bool showBuil
     }
 }
 
-void drawMapFrame(const Extent& screenSize)
+void drawMapFrame(Extent screenSize)
 {
     const Position size(screenSize);
     if(screenSize == Extent(800, 600))

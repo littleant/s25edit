@@ -13,7 +13,7 @@
 
 namespace {
 /// Return the color of each point, or of only some of them if the map is larger than the overview
-std::vector<uint32_t> getMinimap(const MapData& map, const Extent& size, int scale)
+std::vector<uint32_t> getMinimap(const MapData& map, Extent size, int scale)
 {
     std::vector<uint32_t> pixels(size.x * size.y);
     for(unsigned y = 0; y < size.y && y * scale < map.height; y++)
@@ -39,8 +39,8 @@ std::vector<uint32_t> getMinimap(const MapData& map, const Extent& size, int sca
 /// Size of the frame around the overview
 Extent getFrameSize()
 {
-    return Extent(getPicture(WINDOW_LEFT_FRAME).w + getPicture(WINDOW_RIGHT_FRAME).w,
-                  getPicture(WINDOW_UPPER_FRAME).h + getPicture(WINDOW_LOWER_FRAME).h);
+    return Extent(getPicture(WINDOW_LEFT_FRAME).size.x + getPicture(WINDOW_RIGHT_FRAME).size.x,
+                  getPicture(WINDOW_UPPER_FRAME).size.y + getPicture(WINDOW_LOWER_FRAME).size.y);
 }
 } // namespace
 
@@ -49,7 +49,7 @@ OverviewWindow::Layout OverviewWindow::getLayout(const CGame& game)
     const MapData& map = game.getMap()->getMap();
     const Extent mapSize(map.width, map.height);
     const Extent maxSize = elMin(game.getScreenSize() - getFrameSize(), Extent(511, 511));
-    const auto fits = [&maxSize](const Extent& size) { return size.x <= maxSize.x && size.y <= maxSize.y; };
+    const auto fits = [&maxSize](Extent size) { return size.x <= maxSize.x && size.y <= maxSize.y; };
 
     Layout result{mapSize};
     while(!fits(result.pictureSize))
@@ -92,7 +92,7 @@ void OverviewWindow::drawContent()
         return area.getOrigin() + point * layout_.pixelSize / layout_.scale;
     };
     const auto drawOnPoint = [](int picture, Position pos) {
-        getTexture(picture).draw(pos - Position(getPicture(picture).nx, getPicture(picture).ny));
+        getTexture(picture).draw(pos - getPicture(picture).origin);
     };
     const Headquarters headquarters = getHeadquarters(map);
     for(int i = 0; i < MAXPLAYERS; i++)

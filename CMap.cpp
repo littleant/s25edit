@@ -336,7 +336,7 @@ void CMap::draw()
     if(isModifying())
         useTool();
 
-    const DisplayRectangle shownArea = view_.getShownArea();
+    const Rect shownArea = view_.getShownArea();
     const PointF start = view_.toWindowPos(shownArea.getOrigin());
     glPushMatrix();
     glTranslatef(start.x, start.y, 0.f);
@@ -349,7 +349,7 @@ void CMap::draw()
     drawStatusText();
 }
 
-void CMap::drawCursor(const DisplayRectangle& shownArea) const
+void CMap::drawCursor(const Rect& shownArea) const
 {
     const std::vector<CursorPicture> pictures = getCursorPictures(getActiveTool(), toolOptions_);
     const Position mousePos = view_.toMapPos(lastMousePos_);

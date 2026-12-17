@@ -10,9 +10,9 @@
 bool loadTerrainTextures();
 /// Draw the terrain and the borders between different terrains
 /// @param view The shown part of the map, which may go beyond the map edges
-void drawTerrain(const MapData& map, const DisplayRectangle& view, bool showBorders);
+void drawTerrain(const MapData& map, const Rect& view, bool showBorders);
 /// Draw everything that stands on the points of the map: objects, resources, animals and, if wanted, the building help
 /// @param view The shown part of the map, which may go beyond the map edges
-void drawObjects(const MapData& map, const DisplayRectangle& view, bool showBuildHelp);
+void drawObjects(const MapData& map, const Rect& view, bool showBuildHelp);
 /// Draw the frame around the map
-void drawMapFrame(const Extent& screenSize);
+void drawMapFrame(Extent screenSize);
