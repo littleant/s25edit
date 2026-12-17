@@ -6,9 +6,6 @@
 #pragma once
 
 #include "defines.h"
-#include <SDL.h>
-#include <functional>
-#include <memory>
 #include <string>
 
 /// Height of the letters without those parts that go below the line
@@ -20,38 +17,22 @@ unsigned getLineHeight(FontSize size);
 class CFont
 {
 private:
-    Position pos_; ///< Position of the text (top-left)
+    Position pos_; ///< Top of the text, and its left edge, center or right edge depending on the alignment
     std::string string_;
     FontSize fontsize_;
-    FontColor color_, initialColor_;
-    std::function<void(int)> callback;
-    int clickedParam;
+    FontColor color_;
+    FontAlign align_;
 
 public:
     CFont(std::string text, Position pos = {0, 0}, FontSize fontsize = FontSize::Small,
-          FontColor color = FontColor::Yellow);
+          FontColor color = FontColor::Yellow, FontAlign align = FontAlign::Left);
     // Access
     Position getPos() const { return pos_; }
     Extent getSize() const;
     void setPos(Position pos) { pos_ = pos; }
     FontSize getFontsize() const { return fontsize_; }
-    void setFontsize(FontSize fontsize) { fontsize_ = fontsize; }
-    void setColor(FontColor color);
-    FontColor getColor() const { return color_; }
+    void setColor(FontColor color) { color_ = color; }
     void setText(std::string text) { string_ = std::move(text); }
-    void setCallback(std::function<void(int)> callback, int param)
-    {
-        this->callback = std::move(callback);
-        clickedParam = param;
-    }
-    void unsetCallback()
-    {
-        callback = nullptr;
-        clickedParam = 0;
-    }
-    void onMouseButton(SDL_MouseButtonEvent button) { onMouseButton(button, Rect(pos_, getSize())); }
-    /// Handle a click in a custom clickable area (e.g. a full row), in the same coordinate system as pos_
-    void onMouseButton(SDL_MouseButtonEvent button, const Rect& clickArea);
 
     /// Draw this font's text at the given absolute position
     void draw(Position parentOrigin) const;

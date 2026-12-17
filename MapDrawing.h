@@ -14,5 +14,5 @@ void drawTerrain(const MapData& map, const DisplayRectangle& view, bool showBord
 /// Draw everything that stands on the points of the map: objects, resources, animals and, if wanted, the building help
 /// @param view The shown part of the map, which may go beyond the map edges
 void drawObjects(const MapData& map, const DisplayRectangle& view, bool showBuildHelp);
-/// Draw the frame around the map and the menu bars
+/// Draw the frame around the map
 void drawMapFrame(const Extent& screenSize);

@@ -6,11 +6,10 @@
 #include "CGame.h"
 #include "CIO/CFont.h"
 #include "CIO/CMenu.h"
-#include "CIO/CWindow.h"
 #include "CMap.h"
 #include "MapDrawing.h"
 #include "Pictures.h"
-#include "callbacks.h"
+#include "dialogs/MainMenu.h"
 #include "globals.h"
 #include "lua/GameDataLoader.h"
 #include <glad/glad.h>
@@ -128,9 +127,11 @@ void CGame::UpdateDisplaySize(const Extent& newSize)
 {
     GameResolution = newSize;
     appliedResolution_ = GameResolution;
-    appliedFullscreen_ = fullscreen;
 
     setGLViewport();
+    // Keep the windows on the screen
+    for(const auto& window : windows_)
+        window->setPos(window->getRect().getOrigin());
 }
 
 bool CGame::Init()
@@ -154,8 +155,6 @@ bool CGame::Init()
        && !loadPictures(FILE_SETUP997, "GFX/PICS/SETUP998.LBM", PAL_RESOURCE))
         return false;
 
-    // std::cout << "\nShow loading screen...";
-    showLoadScreen = true;
     glClear(GL_COLOR_BUFFER_BIT);
     getTexture(SPLASHSCREEN_LOADING_S2SCREEN, true).draw(Rect(0, 0, GameResolution.x, GameResolution.y));
     SDL_GL_SwapWindow(window_.get());
@@ -192,8 +191,7 @@ bool CGame::Init()
             return false;
     }
 
-    // create the mainmenu
-    callback::mainmenu(INITIALIZING_CALL);
+    showMenu(std::make_unique<MainMenu>(*this));
 
     return true;
 }

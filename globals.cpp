@@ -4,10 +4,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "globals.h"
-#include "defines.h"
-
-// the game object
-CGame* global::s2;
 
 boost::filesystem::path global::gameDataFilePath(".");
 boost::filesystem::path global::userMapsPath;

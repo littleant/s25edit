@@ -12,6 +12,10 @@
 /// Maximum length of the name and the author in a map file
 constexpr unsigned MAX_MAP_TEXT_LENGTH = 19;
 
+/// Return the file name for a name entered by the user, or nothing if it isn't allowed. ".SWD" is added if necessary,
+/// as only files with a known extension can be loaded
+std::optional<boost::filesystem::path> makeMapFilename(const std::string& name);
+
 /// Read a map (*.SWD or *.WLD). Returns nothing if the file is missing or damaged
 std::optional<MapData> loadMapFile(const boost::filesystem::path& filepath);
 

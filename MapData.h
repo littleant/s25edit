@@ -59,11 +59,7 @@ enum TriangleTerrainType
     TRIANGLE_TEXTURE_MINING_MEADOW_HARBOUR = 0x52,
     TRIANGLE_TEXTURE_WATER__ = 0x13,
     TRIANGLE_TEXTURE_STEPPE__ = 0x80,
-    TRIANGLE_TEXTURE_STEPPE___ = 0x84,
-    TRIANGLE_TEXTURE_MEADOW_MIXED =
-      0xBF, // this will not be written to map-files, it is only a indicator for mixed meadow in editor mode
-    TRIANGLE_TEXTURE_MEADOW_MIXED_HARBOUR =
-      0xFF, // this will not be written to map-files, it is only a indicator for mixed meadow in editor mode
+    TRIANGLE_TEXTURE_STEPPE___ = 0x84
 };
 
 enum MapType

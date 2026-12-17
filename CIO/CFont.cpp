@@ -19,41 +19,13 @@
 #include <tuple>
 #include <utility>
 
-CFont::CFont(std::string text, Position pos, FontSize fontsize, FontColor color)
-    : pos_(pos), string_(std::move(text)), fontsize_(fontsize), color_(color), initialColor_(color), clickedParam(0)
+CFont::CFont(std::string text, Position pos, FontSize fontsize, FontColor color, FontAlign align)
+    : pos_(pos), string_(std::move(text)), fontsize_(fontsize), color_(color), align_(align)
 {}
 
 Extent CFont::getSize() const
 {
     return Extent(getTextWidth(string_, fontsize_), getLineHeight(fontsize_));
-}
-
-void CFont::setColor(FontColor color)
-{
-    initialColor_ = color_ = color;
-}
-
-void CFont::onMouseButton(SDL_MouseButtonEvent button, const Rect& clickArea)
-{
-    if(!callback)
-        return;
-    // left button is pressed
-    if(button.button == SDL_BUTTON_LEFT)
-    {
-        if(isPointInRect(button.x, button.y, clickArea))
-        {
-            if(button.state == SDL_PRESSED && getColor() == initialColor_)
-            {
-                const auto tmpInitialColor = initialColor_;
-                setColor(FontColor::Orange);
-                initialColor_ = tmpInitialColor;
-            } else if(button.state == SDL_RELEASED && getColor() == FontColor::Orange)
-            {
-                callback(clickedParam);
-            }
-        } else if(getColor() != initialColor_)
-            setColor(initialColor_);
-    }
 }
 
 namespace {
@@ -140,7 +112,7 @@ void CFont::draw(Position parentOrigin) const
 {
     if(string_.empty())
         return;
-    draw(string_, parentOrigin + pos_, fontsize_, color_, FontAlign::Left);
+    draw(string_, parentOrigin + pos_, fontsize_, color_, align_);
 }
 
 void CFont::draw(const std::string& string, Position pos, FontSize fontsize, FontColor color, FontAlign align)

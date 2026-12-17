@@ -4,6 +4,8 @@
 
 #include "MapFile.h"
 #include "S2Layers.h"
+#include "s25util/fileFuncs.h"
+#include "s25util/strAlgos.h"
 #include <libsiedler2/ArchivItem_Map.h>
 #include <libsiedler2/ArchivItem_Map_Header.h>
 #include <libsiedler2/ErrorCodes.h>
@@ -69,6 +71,17 @@ bool writeMap(const bfs::path& filepath, const ArchivItem_Map& map)
     return !file.fail();
 }
 } // namespace
+
+std::optional<bfs::path> makeMapFilename(const std::string& name)
+{
+    bfs::path filename = name;
+    const std::string extension = s25util::toLower(filename.extension().string());
+    if(extension != ".swd" && extension != ".wld")
+        filename += ".SWD";
+    if(!isValidFileName(name) || !isValidFileName(filename.string()))
+        return std::nullopt;
+    return filename;
+}
 
 std::optional<MapData> loadMapFile(const bfs::path& filepath)
 {

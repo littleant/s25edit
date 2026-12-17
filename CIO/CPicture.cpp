@@ -5,60 +5,60 @@
 
 #include "CPicture.h"
 #include "../Pictures.h"
-#include "../globals.h"
 #include "CollisionDetection.h"
+#include <utility>
 
-CPicture::CPicture(void callback(int), int clickedParam, Position pos, int picture) : pos_(pos)
+CPicture::CPicture(Position pos, int picture, Extent maxSize) : pos_(pos), maxSize_(maxSize)
 {
-    marked = false;
-    clicked = false;
-    if(picture >= 0)
-        this->picture_ = picture;
-    else
-        this->picture_ = 0;
-    this->size_.x = getPicture(picture).w;
-    this->size_.y = getPicture(picture).h;
-    mouseArea_ = Rect(pos_, size_);
-    this->callback = callback;
-    this->clickedParam = clickedParam;
+    setPicture(picture);
+}
+
+void CPicture::setPicture(int picture)
+{
+    picture_ = picture;
+    Extent size(getPicture(picture).getSize());
+    area_ = Rect(pos_, size);
+    if(maxSize_.x == 0 || size.x == 0 || size.y == 0)
+        return;
+    if(size.x > maxSize_.x)
+        size = Extent(maxSize_.x, size.y * maxSize_.x / size.x);
+    if(size.y > maxSize_.y)
+        size = Extent(size.x * maxSize_.y / size.y, maxSize_.y);
+    area_ = Rect(pos_ + Position(maxSize_ - size) / 2, size);
+}
+
+void CPicture::setOnClick(std::function<void()> onClick, const Rect& mouseArea)
+{
+    onClick_ = std::move(onClick);
+    mouseArea_ = mouseArea;
 }
 
 void CPicture::onMouseMotion(const SDL_MouseMotionEvent& motion)
 {
-    // cursor is on the picture
-    if(isPointInRect(motion.x, motion.y, mouseArea_))
-    {
-        if(motion.state == SDL_RELEASED)
-            marked = true;
-    } else
-        marked = false;
+    // Without the left mouse button held, a press is over, even if its release didn't arrive
+    if((motion.state & SDL_BUTTON_LMASK) == 0)
+        isPressed_ = false;
 }
 
-bool CPicture::onMouseButton(const SDL_MouseButtonEvent& button)
+void CPicture::onMouseButton(const SDL_MouseButtonEvent& button)
 {
-    // left button is pressed
-    if(button.button == SDL_BUTTON_LEFT)
-    {
-        // if mouse button is pressed ON the button, set marked=true
-        if(button.state == SDL_PRESSED && isPointInRect(button.x, button.y, mouseArea_))
-        {
-            marked = true;
-            clicked = true;
-        } else if(button.state == SDL_RELEASED)
-        {
-            clicked = false;
-            // if mouse button is released ON the PICTURE (marked = true), then do the callback
-            if(marked && callback)
-            {
-                callback(clickedParam);
-                return true;
-            }
-        }
-    }
-    return false;
+    if(button.button != SDL_BUTTON_LEFT || !onClick_)
+        return;
+    const bool isOnPicture = isPointInRect(button.x, button.y, mouseArea_);
+    if(button.state == SDL_PRESSED)
+        isPressed_ = isOnPicture;
+    else if(std::exchange(isPressed_, false) && isOnPicture)
+        onClick_();
 }
 
 void CPicture::draw(Position parentOrigin) const
 {
-    getTexture(picture_).draw(parentOrigin + pos_);
+    if(!isVisible_)
+        return;
+    const Texture& texture = getTexture(picture_);
+    const Rect area(parentOrigin + area_.getOrigin(), area_.getSize());
+    if(area.getSize() == texture.getSize())
+        texture.draw(area);
+    else
+        texture.drawSmooth(area);
 }

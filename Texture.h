@@ -7,6 +7,7 @@
 #include "Rect.h"
 #include <Point.h>
 #include <SDL.h>
+#include <optional>
 
 /// Wraps a texture with RAII and provides draw methods.
 class Texture
@@ -34,6 +35,9 @@ public:
     /// Draw the texture stretched to fill the given rect.
     void draw(const Rect& destRect) const;
 
+    /// Same, but smoothly scaled even if the texture was created without filter
+    void drawSmooth(const Rect& destRect) const;
+
     /// Draw the texture at native size at the given position.
     void draw(Position pos) const;
 
@@ -58,6 +62,20 @@ public:
 private:
     unsigned int texture_ = 0;
     Extent size_;
+};
+
+/// While it exists, only the part of the screen inside this area and those of all outer ones is drawn
+class DrawingArea
+{
+public:
+    explicit DrawingArea(const Rect& area);
+    ~DrawingArea();
+    DrawingArea(const DrawingArea&) = delete;
+    DrawingArea& operator=(const DrawingArea&) = delete;
+
+private:
+    /// Area of OpenGL that was used before, if there was one
+    std::optional<Rect> outerArea_;
 };
 
 /// Draw a filled rectangle with a 32-bit ARGB colour.

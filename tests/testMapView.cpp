@@ -6,6 +6,7 @@
 #include "MapEditing.h"
 #include "MapView.h"
 #include "globals.h"
+#include "helpers.h"
 #include <boost/test/unit_test.hpp>
 #include <algorithm>
 #include <cmath>
@@ -92,7 +93,7 @@ BOOST_AUTO_TEST_CASE(ShownAreaCoversWindow)
 
 BOOST_AUTO_TEST_CASE(SelectsNearestVertex)
 {
-    CMap map(createMap(Extent(64, 48), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1), "");
+    OpenedMap map(createMap(Extent(64, 48), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1));
     for(const int steps : {0, 4, -8, -20, 20})
     {
         map.getView().resetZoom(Position(0, 0));
