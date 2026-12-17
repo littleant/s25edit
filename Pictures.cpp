@@ -22,6 +22,7 @@ using libsiedler2::ArchivItem_Bitmap_Player;
 using libsiedler2::ArchivItem_BitmapBase;
 using libsiedler2::ArchivItem_Palette;
 using libsiedler2::BobType;
+using libsiedler2::PixelBufferBGRA;
 
 bool loadArchive(const boost::filesystem::path& file, Archiv& archive)
 {
@@ -38,26 +39,23 @@ bool loadArchive(const boost::filesystem::path& file, Archiv& archive)
     return true;
 }
 
-SdlSurface makeSurface(const ArchivItem_BitmapBase& picture, const bobPAL& palette, int playerColor)
+PixelBufferBGRA makePixels(const ArchivItem_BitmapBase& picture, const ArchivItem_Palette& palette, int playerColor)
 {
-    SdlSurface result = makePalSurface(picture.getWidth(), picture.getHeight(), palette.colors);
-    if(!result)
-        return nullptr;
+    const BobType type = picture.getBobType();
+    const bool hasTransparency = type == BobType::BitmapRLE || type == BobType::BitmapPlayer;
     const auto* playerPicture = dynamic_cast<const ArchivItem_Bitmap_Player*>(&picture);
+    PixelBufferBGRA result(picture.getWidth(), picture.getHeight());
     for(unsigned y = 0; y < picture.getHeight(); y++)
     {
-        Uint8* row = static_cast<Uint8*>(result->pixels) + y * result->pitch;
         for(unsigned x = 0; x < picture.getWidth(); x++)
         {
+            Uint8 color = picture.getPixelClrIdx(x, y);
             if(playerPicture && playerPicture->isPlayerColor(x, y))
-                row[x] = static_cast<Uint8>(playerColor + playerPicture->getPlayerColorIdx(x, y));
-            else
-                row[x] = picture.getPixelClrIdx(x, y);
+                color = static_cast<Uint8>(playerColor + playerPicture->getPlayerColorIdx(x, y));
+            if(color != ArchivItem_Palette::DEFAULT_TRANSPARENT_IDX || !hasTransparency)
+                result.set(x, y, palette.get(color));
         }
     }
-    const BobType type = picture.getBobType();
-    if(type == BobType::BitmapRLE || type == BobType::BitmapPlayer)
-        SDL_SetColorKey(result.get(), SDL_TRUE, SDL_MapRGB(result->format, 0, 0, 0));
     return result;
 }
 
@@ -75,17 +73,7 @@ const ArchivItem_Palette* findPalette(const boost::filesystem::path& file, const
     return nullptr;
 }
 
-bobPAL convertPalette(const ArchivItem_Palette& palette)
-{
-    bobPAL result;
-    for(unsigned i = 0; i < result.colors.size(); i++)
-    {
-        const auto color = palette.get(i);
-        result.colors[i] = {color.r, color.g, color.b, 255};
-    }
-    return result;
-}
-
+std::array<ArchivItem_Palette, NUM_PALETTES> palettes;
 /// The pictures of each file, in the same order as in the file
 std::array<std::vector<Picture>, NUM_PICTURE_FILES> pictures;
 } // namespace
@@ -103,19 +91,22 @@ Picture& getPicture(int picture)
 Texture& getTexture(int picture, bool filterLinear)
 {
     Picture& result = getPicture(picture);
-    if(!result.texture.isValid() && result.surface)
-        result.texture.load(result.surface.get(), filterLinear);
+    if(!result.texture.isValid() && result.pixels.size())
+    {
+        result.texture.load(result.pixels.getPixelPtr(), Extent(result.getSize()), filterLinear);
+        result.pixels = {};
+    }
     return result.texture;
 }
 
-bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, unsigned defaultPalette)
+bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, PaletteId defaultPalette)
 {
     pictures[file].clear();
     Archiv archive;
     if(!loadArchive(global::gameDataFilePath / filepath, archive))
         return false;
     const ArchivItem_Palette* ownPalette = findPalette(filepath, archive);
-    const bobPAL palette = ownPalette ? convertPalette(*ownPalette) : global::palArray[defaultPalette];
+    const ArchivItem_Palette& palette = ownPalette ? *ownPalette : palettes[defaultPalette];
     pictures[file].resize(archive.size());
     for(unsigned i = 0; i < archive.size(); i++)
     {
@@ -127,14 +118,12 @@ bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, uns
         picture.ny = item->getNy();
         picture.w = item->getWidth();
         picture.h = item->getHeight();
-        picture.surface = makeSurface(*item, palette, PLAYER_BLUE);
-        if(!picture.surface)
-            return false;
+        picture.pixels = makePixels(*item, palette, PLAYER_BLUE);
     }
     return true;
 }
 
-bool loadPalette(const boost::filesystem::path& file, unsigned index)
+bool loadPalette(const boost::filesystem::path& file, PaletteId id)
 {
     Archiv archive;
     if(!loadArchive(global::gameDataFilePath / file, archive))
@@ -142,6 +131,11 @@ bool loadPalette(const boost::filesystem::path& file, unsigned index)
     const ArchivItem_Palette* palette = findPalette(file, archive);
     if(!palette)
         return false;
-    global::palArray[index] = convertPalette(*palette);
+    palettes[id] = *palette;
     return true;
+}
+
+const ArchivItem_Palette& getPalette(PaletteId id)
+{
+    return palettes[id];
 }

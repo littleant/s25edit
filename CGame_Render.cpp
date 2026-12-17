@@ -8,7 +8,7 @@
 #include "CIO/CMenu.h"
 #include "CIO/CWindow.h"
 #include "CMap.h"
-#include "Texture.h"
+#include "Pictures.h"
 #include "globals.h"
 #include <glad/glad.h>
 #ifdef _WIN32
@@ -46,7 +46,7 @@ void CGame::Render()
     // if the S2 loading screen is shown, render only this until user clicks a mouse button
     if(showLoadScreen)
     {
-        splashBg_.draw(Rect(0, 0, GameResolution.x, GameResolution.y));
+        getTexture(SPLASHSCREEN_LOADING_S2SCREEN, true).draw(Rect(0, 0, GameResolution.x, GameResolution.y));
         SDL_GL_SwapWindow(window_.get());
         return;
     }
@@ -95,10 +95,7 @@ void CGame::Render()
     }
     lastFps.draw(Position(0, 0));
 
-    const auto& cursorImg = Cursor.clicked ? (Cursor.button.right ? cross_ : cursorClicked_) : cursor_;
-    cursorImg.draw(Cursor.pos);
-
-    SDL_GL_SwapWindow(window_.get());
+    RenderPresent();
 
 #ifdef _ADMINMODE
     FrameCounter++;

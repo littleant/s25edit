@@ -151,13 +151,10 @@ bool CGame::Init()
        && !loadPictures(FILE_SETUP997, "GFX/PICS/SETUP998.LBM", PAL_RESOURCE))
         return false;
 
-    // Create texture for splash background
-    splashBg_.load(getPicture(SPLASHSCREEN_LOADING_S2SCREEN).surface.get(), true);
-
     // std::cout << "\nShow loading screen...";
     showLoadScreen = true;
     glClear(GL_COLOR_BUFFER_BIT);
-    splashBg_.draw(Rect(0, 0, GameResolution.x, GameResolution.y));
+    getTexture(SPLASHSCREEN_LOADING_S2SCREEN, true).draw(Rect(0, 0, GameResolution.x, GameResolution.y));
     SDL_GL_SwapWindow(window_.get());
 
     GameDataLoader gdLoader(global::worldDesc);
@@ -197,11 +194,6 @@ bool CGame::Init()
 
     // create the mainmenu
     callback::mainmenu(INITIALIZING_CALL);
-
-    // Create textures for cursor
-    cursor_.load(getPicture(CURSOR).surface.get());
-    cursorClicked_.load(getPicture(CURSOR_CLICKED).surface.get());
-    cross_.load(getPicture(CROSS).surface.get());
 
     return true;
 }

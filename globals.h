@@ -7,15 +7,10 @@
 
 #include "gameData/WorldDescription.h"
 #include <boost/filesystem/path.hpp>
-#include <SDL.h>
-#include <vector>
 
 class CGame;
-struct bobPAL;
 
 namespace global {
-// array for all palettes
-extern std::vector<bobPAL> palArray;
 // the game object
 extern CGame* s2;
 // Path to game data (must not be empty!)

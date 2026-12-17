@@ -94,9 +94,8 @@ const Texture& getGlyph(char32_t c, FontSize fontsize, FontColor color)
     Texture& glyph = glyphs[std::make_tuple(fontsize, color, c)];
     if(!glyph.isValid())
     {
-        const SdlSurface surface =
-          makeSurface(getPicture(c, fontsize), global::palArray[PAL_RESOURCE], getPaletteColor(color));
-        glyph.load(surface.get());
+        const auto pixels = makePixels(getPicture(c, fontsize), getPalette(PAL_RESOURCE), getPaletteColor(color));
+        glyph.load(pixels.getPixelPtr(), Extent(pixels.getWidth(), pixels.getHeight()));
     }
     return glyph;
 }

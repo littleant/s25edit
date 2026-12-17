@@ -7,7 +7,6 @@
 #include <glad/glad.h>
 #include <algorithm>
 #include <utility>
-#include <vector>
 
 Texture::~Texture()
 {
@@ -61,65 +60,6 @@ void Texture::upload(const void* bgraPixels) // NOLINT(readability-make-member-f
         return;
     glBindTexture(GL_TEXTURE_2D, texture_);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, size_.x, size_.y, GL_BGRA, GL_UNSIGNED_BYTE, bgraPixels);
-}
-
-bool Texture::load(SDL_Surface* surface, bool filterLinear)
-{
-    if(!surface)
-        return false;
-
-    // For 8-bit paletted surfaces, honour colorkey if set.
-    if(surface->format->palette)
-    {
-        const int w = surface->w, h = surface->h;
-        std::vector<Uint32> pixels(static_cast<size_t>(w) * h);
-
-        SDL_Palette* pal = surface->format->palette;
-        Uint32 ck;
-        const bool hasCK = SDL_GetColorKey(surface, &ck) == 0;
-        const Uint8 ckIdx = hasCK ? static_cast<Uint8>(ck & 0xFF) : 0;
-
-        SDL_LockSurface(surface);
-        for(int row = 0; row < h; row++)
-        {
-            const auto* src = (const Uint8*)surface->pixels + row * surface->pitch;
-            for(int col = 0; col < w; col++)
-            {
-                const Uint8 idx = src[col];
-                if(hasCK && idx == ckIdx)
-                    pixels[row * w + col] = 0; // transparent
-                else
-                {
-                    const SDL_Color& c = pal->colors[idx];
-                    // BGRA layout: A<<24 | R<<16 | G<<8 | B (little-endian GL_BGRA)
-                    pixels[row * w + col] = (0xFFu << 24) | (Uint32(c.r) << 16) | (Uint32(c.g) << 8) | Uint32(c.b);
-                }
-            }
-        }
-        SDL_UnlockSurface(surface);
-
-        load(pixels.data(), Extent(w, h), filterLinear);
-        return true;
-    }
-
-    // 32-bit surface: convert to destination format (BGRA), force full opacity
-    SDL_Surface* converted = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ARGB8888, 0);
-    if(!converted)
-        return false;
-
-    // Force alpha to opaque (LBM palette entries often have alpha=0)
-    SDL_LockSurface(converted);
-    for(int y = 0; y < converted->h; y++)
-    {
-        auto* row = (Uint32*)((Uint8*)converted->pixels + y * converted->pitch);
-        for(int x = 0; x < converted->w; x++)
-            row[x] |= 0xFF000000u;
-    }
-    SDL_UnlockSurface(converted);
-
-    load(converted->pixels, Extent(converted->w, converted->h), filterLinear);
-    SDL_FreeSurface(converted);
-    return true;
 }
 
 void Texture::draw(const Rect& destRect) const

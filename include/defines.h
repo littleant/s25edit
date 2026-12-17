@@ -7,7 +7,6 @@
 
 #include "Point.h"
 #include "Rect.h"
-#include "SdlSurface.h"
 #include "gameData/DescIdx.h"
 #include <libsiedler2/ArchivItem_Map_Header.h>
 #include <SDL.h>
@@ -60,12 +59,6 @@ enum
     WINDOW_QUIT_MESSAGE = -6,
     // this will happen every time the window is resized
     WINDOW_RESIZED_CALL = -7
-};
-
-// Structure for Bobtype 5 (Palette)
-struct bobPAL
-{
-    std::array<SDL_Color, 256> colors;
 };
 
 // Datatypes for the Map
@@ -556,12 +549,13 @@ enum
     MAPPIC_DOOR,
 };
 
-// enumeration for BobtypePAL (palettes for the pics)
-enum
+/// Palettes for pictures in files without an own palette
+enum PaletteId
 {
-    PAL_RESOURCE = 0,
+    PAL_RESOURCE,
     PAL_EDITBOB,
-    PAL_MAPxx
+    PAL_MAPxx,
+    NUM_PALETTES
 };
 
 // Button-Colors (after all used by CButton and other Objects using CButton)
@@ -630,11 +624,6 @@ enum
 
 // maximum range for the cursor in editor mode (user can increase or decrease by pressing '+' or '-') --> Must be >= 0.
 constexpr auto MAX_CHANGE_SECTION = 10;
-
-// maximum values for global arrays
-// maximum pics
-// maximum palettes
-constexpr auto MAXBOBPAL = 100;
 
 // maximum players for a map
 constexpr auto MAXPLAYERS = 16;
