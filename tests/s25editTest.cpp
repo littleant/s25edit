@@ -5,7 +5,6 @@
 #define BOOST_TEST_MODULE s25edit_Test
 
 #include "CGame.h"
-#include "CIO/CFile.h"
 #include "RttrConfig.h"
 #include "globals.h"
 #include "lua/GameDataLoader.h"
@@ -21,7 +20,6 @@ struct EditorFixture
         BOOST_TEST_REQUIRE(RTTRCONFIG.init());
         // The data files are only copied to the build directory when the game is built
         RTTRCONFIG.overridePathMapping("RTTR", RttrConfig::getSourceDir() / "data/RTTR");
-        CFile::init();
         GameDataLoader gdLoader(global::worldDesc);
         BOOST_TEST_REQUIRE(gdLoader.load());
     }

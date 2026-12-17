@@ -62,29 +62,6 @@ enum
     WINDOW_RESIZED_CALL = -7
 };
 
-// BOBTYPES
-enum
-{
-    BOBTYPE01 = 1,
-    BOBTYPE02 = 2,
-    BOBTYPE03 = 3,
-    BOBTYPE04 = 4,
-    BOBTYPE05 = 5,
-    BOBTYPE07 = 7,
-    BOBTYPE14 = 14
-};
-
-// FILE ENDINGS
-enum
-{
-    LST = 0,
-    BOB,
-    IDX,
-    BBM,
-    LBM,
-    GOU
-};
-
 // Structure for Bobtypes 2 (RLE-Bitmaps), 4 (specific Bitmaps), 14 (uncompressed Bitmaps)
 struct bobBMP
 {
@@ -1079,7 +1056,7 @@ enum
 enum
 {
     PAL_RESOURCE = 0,
-    PAL_IO,
+    PAL_EDITBOB,
     PAL_MAPxx,
     PAL_xBBM
 };
