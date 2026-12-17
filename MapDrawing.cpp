@@ -138,26 +138,38 @@ void drawOnPoint(int picture, Position pos)
     getTexture(picture).draw(pos - Position(pic.nx, pic.ny));
 }
 
-/// Return the picture for an object of the map or 0 if nothing is shown
-int getObjectPicture(Uint8 objectType, Uint8 objectInfo)
+/// Return the current picture of a tree, at the same speed as in the game
+/// @param tree Number of the tree type
+int getTreePicture(unsigned tree, const MapNode& node)
 {
+    constexpr std::array<int, 9> trees = {MAPPIC_TREE_PINE,    MAPPIC_TREE_BIRCH,  MAPPIC_TREE_OAK,
+                                          MAPPIC_TREE_PALM1,   MAPPIC_TREE_PALM2,  MAPPIC_TREE_PINEAPPLE,
+                                          MAPPIC_TREE_CYPRESS, MAPPIC_TREE_CHERRY, MAPPIC_TREE_FIR};
+    if(tree >= trees.size())
+        return 0;
+    // Neighboring trees move at different speeds and start with different pictures
+    const unsigned x = node.VertexX;
+    const unsigned y = node.VertexY;
+    constexpr unsigned numPictures = 8;
+    const unsigned duration = 630 * (7 - x % 2) / (3 + y % 3);
+    const unsigned offset = x * y * 10 * tree;
+    return trees[tree] + (SDL_GetTicks() % duration * numPictures / duration + offset) % numPictures;
+}
+
+/// Return the picture for an object of the map or 0 if nothing is shown
+int getObjectPicture(const MapNode& node)
+{
+    const Uint8 objectType = node.objectType;
+    const Uint8 objectInfo = node.objectInfo;
     switch(objectInfo)
     {
         // trees
         case 0xC4:
         case 0xC5:
         case 0xC6:
-        {
-            // Bits 6 and 7 of the type and the lowest bits of the info select the tree, bits 0 to 2 the first picture
-            // of its animation
-            constexpr std::array<int, 9> trees = {MAPPIC_TREE_PINE,    MAPPIC_TREE_BIRCH,  MAPPIC_TREE_OAK,
-                                                  MAPPIC_TREE_PALM1,   MAPPIC_TREE_PALM2,  MAPPIC_TREE_PINEAPPLE,
-                                                  MAPPIC_TREE_CYPRESS, MAPPIC_TREE_CHERRY, MAPPIC_TREE_FIR};
-            const unsigned tree = (objectInfo - 0xC4) * 4 + (objectType >> 6);
-            if((objectType & 0x38) != 0x30 || tree >= trees.size())
-                return 0;
-            return trees[tree] + (objectType + SDL_GetTicks() / 33) % 8;
-        }
+            // Bits 6 and 7 of the type and the lowest bits of the info select the tree
+            return ((objectType & 0x38) == 0x30) ? getTreePicture((objectInfo - 0xC4) * 4 + (objectType >> 6), node) :
+                                                   0;
         // landscape objects
         case 0xC8:
             if(objectType <= 0x0F && objectType != 0x0B)
@@ -457,7 +469,7 @@ void drawObjects(const bobMAP& map, const DisplayRectangle& view, bool showBuild
             if(pos.y < -objectMarginPx || pos.y > static_cast<int>(view.getSize().y) + objectMarginPx)
                 continue;
 
-            if(const int picture = getObjectPicture(node.objectType, node.objectInfo))
+            if(const int picture = getObjectPicture(node))
                 drawOnPoint(picture, pos);
             if(const int picture = getResourcePicture(node.resource))
             {
