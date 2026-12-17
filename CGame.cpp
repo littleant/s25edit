@@ -157,6 +157,11 @@ void CGame::enterEditor(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
     // Close the old map first. Closing it later would delete the pictures of the new map.
     delMapObj();
     setMapObj(std::make_unique<CMap>(std::move(newMap), filepath));
+    if(!getMapObj()->getPlayersWithRemovedHQs().empty())
+    {
+        callback::ShowStatus(INITIALIZING_CALL);
+        callback::ShowStatus(callback::SHOW_HQS_REMOVED);
+    }
 }
 
 void CGame::LoadSettings()

@@ -8,6 +8,7 @@
 #include "CIO/CFile.h"
 #include "CIO/CFont.h"
 #include "CSurface.h"
+#include "MapEditing.h"
 #include "MapFile.h"
 #include "callbacks.h"
 #include "globals.h"
@@ -112,19 +113,15 @@ void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
     // load the right MAP0x.LST for all pictures
     loadMapPics();
 
-    CSurface::get_nodeVectors(*map);
-
+    playersWithRemovedHQs_ = removeExtraHeadquarters(*map);
+    recalculateMap();
     // Don't change the resources of a loaded map. A new map has none yet
-    const bool isNewMap = filepath.empty();
-    // for safety recalculate build and shadow data
-    for(int i = 0; i < map->height; i++)
+    if(filepath.empty())
     {
-        for(int j = 0; j < map->width; j++)
+        for(int y = 0; y < map->height; y++)
         {
-            modifyBuild(Position(j, i));
-            modifyShading(Position(j, i));
-            if(isNewMap)
-                adjustResourceToTerrain(Position(j, i));
+            for(int x = 0; x < map->width; x++)
+                adjustResourceToTerrain(Position(x, y));
         }
     }
 
@@ -165,31 +162,6 @@ void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
     saveCurrentVertices = false;
     undoBuffer.clear();
     redoBuffer.clear();
-
-    // for internal reasons save all players to a new array, also players with number greater than 7
-    // initalize the internal array
-    for(int i = 0; i < MAXPLAYERS; i++)
-    {
-        PlayerHQx[i] = 0xFFFF;
-        PlayerHQy[i] = 0xFFFF;
-    }
-    // find out player positions
-    for(int y = 0; y < map->height; y++)
-    {
-        for(int x = 0; x < map->width; x++)
-        {
-            MapNode& curVertex = map->getVertex(x, y);
-            if(curVertex.objectInfo == 0x80)
-            {
-                // objectType is the number of the player
-                if(curVertex.objectType < MAXPLAYERS)
-                {
-                    PlayerHQx[curVertex.objectType] = x;
-                    PlayerHQy[curVertex.objectType] = y;
-                }
-            }
-        }
-    }
 
     HorizontalMovementLocked = false;
     VerticalMovementLocked = false;
@@ -287,105 +259,69 @@ std::unique_ptr<bobMAP> CMap::generateMap(int width, int height, MapType type, T
     return myMap;
 }
 
-void CMap::rotateMap()
+void CMap::recalculateMap()
 {
-    // we allocate memory for the new triangle field but with x equals the height and y equals the width
-    std::vector<MapNode> new_vertex(map->vertex.size());
+    map->initVertexCoords();
+    CSurface::get_nodeVectors(*map);
+    for(int y = 0; y < map->height; y++)
+    {
+        for(int x = 0; x < map->width; x++)
+        {
+            modifyBuild(Position(x, y));
+            modifyShading(Position(x, y));
+        }
+    }
 
+    PlayerHQx.fill(0xFFFF);
+    PlayerHQy.fill(0xFFFF);
+    for(const MapNode& node : map->vertex)
+    {
+        // objectType is the number of the player
+        if(node.objectInfo == 0x80 && node.objectType < MAXPLAYERS)
+        {
+            PlayerHQx[node.objectType] = node.VertexX;
+            PlayerHQy[node.objectType] = node.VertexY;
+        }
+    }
+}
+
+void CMap::turn()
+{
     undoBuffer.clear();
     redoBuffer.clear();
-
-    // copy old to new while permuting x and y
-    for(int y = 0; y < map->height; y++)
-    {
-        for(int x = 0; x < map->width; x++)
-        {
-            new_vertex[x * map->height + (map->height - 1 - y)] = map->getVertex(x, y);
-        }
-    }
-
-    // release old map and point to new
-    std::swap(map->vertex, new_vertex);
-
-    // permute width and height
-    Uint16 tmp_height = map->height;
-    Uint16 tmp_width = map->width;
-
-    map->height = tmp_width;
-    map->width = tmp_height;
-
-    // permute player positions
-    swap(PlayerHQx, PlayerHQy);
-
-    // recalculate some values
-    map->initVertexCoords();
-    for(int y = 0; y < map->height; y++)
-    {
-        for(int x = 0; x < map->width; x++)
-        {
-            modifyBuild(Position(x, y));
-            modifyShading(Position(x, y));
-            adjustResourceToTerrain(Position(x, y));
-            CSurface::update_shading(*map, Position(x, y));
-        }
-    }
-
-    // reset mouse and view position to prevent failures
-    Vertex_ = {12, 12};
-    calculateVertices();
-    displayRect.left = 0;
-    displayRect.top = 0;
+    turnMap(*map);
+    recalculateMap();
 }
 
-void CMap::MirrorMapOnXAxis()
+void CMap::mirrorUpperHalfToLower()
 {
-    for(int y = 1; y < map->height / 2; y++)
+    undoBuffer.clear();
+    redoBuffer.clear();
+    mirrorUpperHalf(*map);
+    recalculateMap();
+    // The terrain changed on one side of the mirror lines
+    for(int x = 0; x < map->width; x++)
     {
-        for(int x = 0; x < map->width; x++)
-        {
-            map->getVertex(x, map->height - y) = map->getVertex(x, y);
-        }
-    }
-
-    // recalculate some values
-    map->initVertexCoords();
-    for(int y = 0; y < map->height; y++)
-    {
-        for(int x = 0; x < map->width; x++)
-        {
-            modifyBuild(Position(x, y));
-            modifyShading(Position(x, y));
-            adjustResourceToTerrain(Position(x, y));
-            CSurface::update_shading(*map, Position(x, y));
-        }
+        adjustResourceToTerrain(Position(x, 0));
+        adjustResourceToTerrain(Position(x, map->height / 2));
     }
 }
 
-void CMap::MirrorMapOnYAxis()
+void CMap::mirrorLeftHalfToRight()
 {
+    undoBuffer.clear();
+    redoBuffer.clear();
+    mirrorLeftHalf(*map);
+    recalculateMap();
+    // The terrain changed on one side of the mirror lines. If the width is even, they only go through points in odd
+    // rows
     for(int y = 0; y < map->height; y++)
     {
-        for(int x = 0; x < map->width / 2; x++)
+        // Position in halves of a triangle, because odd rows are shifted by that to the right
+        for(const int mirrorLine : {map->width - 1, 2 * map->width - 1})
         {
-            if(y % 2 != 0)
-            {
-                if(x != map->width / 2 - 1)
-                    map->getVertex(map->width - 2 - x, y) = map->getVertex(x, y);
-            } else
-                map->getVertex(map->width - 1 - x, y) = map->getVertex(x, y);
-        }
-    }
-
-    // recalculate some values
-    map->initVertexCoords();
-    for(int y = 0; y < map->height; y++)
-    {
-        for(int x = 0; x < map->width; x++)
-        {
-            modifyBuild(Position(x, y));
-            modifyShading(Position(x, y));
-            adjustResourceToTerrain(Position(x, y));
-            CSurface::update_shading(*map, Position(x, y));
+            if((mirrorLine - y) % 2 == 0)
+                adjustResourceToTerrain(Position(mirrorLine / 2, y));
         }
     }
 }
@@ -605,6 +541,11 @@ void CMap::onLeftMouseDown(const Point32& pos)
         destructMap();
         constructMap(std::move(newMap), filepath);
         callback::PleaseWait(WINDOW_QUIT_MESSAGE);
+        if(!playersWithRemovedHQs_.empty())
+        {
+            callback::ShowStatus(INITIALIZING_CALL);
+            callback::ShowStatus(callback::SHOW_HQS_REMOVED);
+        }
     } else if(pos.x >= (displaySize.x - 37) && pos.x <= (displaySize.x) && pos.y >= (displaySize.y / 2 + 200)
               && pos.y <= (displaySize.y / 2 + 237))
     {
@@ -626,8 +567,7 @@ void CMap::onLeftMouseDown(const Point32& pos)
     {
         // no picture was clicked
         // touch vertex data
-        modify = true;
-        saveCurrentVertices = true;
+        startModifying();
     }
 }
 
@@ -698,6 +638,65 @@ void restoreVertex(const SavedVertex& vertex, bobMAP& map)
     }
 }
 } // namespace
+
+SavedVertex CMap::saveVertices(Position pos) const
+{
+    SavedVertex result = saveVertex(pos, *map);
+    result.PlayerHQx = PlayerHQx;
+    result.PlayerHQy = PlayerHQy;
+    return result;
+}
+
+void CMap::restoreVertices(std::list<SavedVertex>& from, std::list<SavedVertex>& to)
+{
+    // A change is only complete after the mouse button was released
+    if(modify || from.empty())
+        return;
+    const SavedVertex saved = std::move(from.back());
+    from.pop_back();
+    to.push_back(saveVertices(saved.pos));
+
+    // A headquarters can be moved further than the saved points, so move all of them back separately
+    for(int i = 0; i < MAXPLAYERS; i++)
+    {
+        if(PlayerHQx[i] != 0xFFFF)
+        {
+            MapNode& node = map->getVertex(PlayerHQx[i], PlayerHQy[i]);
+            node.objectType = 0x00;
+            node.objectInfo = 0x00;
+        }
+    }
+    restoreVertex(saved, *map);
+    for(int i = 0; i < MAXPLAYERS; i++)
+    {
+        if(saved.PlayerHQx[i] != 0xFFFF)
+        {
+            MapNode& node = map->getVertex(saved.PlayerHQx[i], saved.PlayerHQy[i]);
+            node.objectType = i;
+            node.objectInfo = 0x80;
+        }
+    }
+    PlayerHQx = saved.PlayerHQx;
+    PlayerHQy = saved.PlayerHQy;
+
+    // Update the building help at the old and the new positions
+    const SavedVertex& replaced = to.back();
+    for(int i = 0; i < MAXPLAYERS; i++)
+    {
+        if(PlayerHQx[i] == replaced.PlayerHQx[i] && PlayerHQy[i] == replaced.PlayerHQy[i])
+            continue;
+        for(const Position pos :
+            {Position(PlayerHQx[i], PlayerHQy[i]), Position(replaced.PlayerHQx[i], replaced.PlayerHQy[i])})
+        {
+            if(pos.x == 0xFFFF)
+                continue;
+            std::array<Point32, 19> vertices;
+            calculateVerticesAround(vertices, pos);
+            for(const Point32& vertex : vertices)
+                modifyBuild(vertex);
+        }
+    }
+}
 
 void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
 {
@@ -786,18 +785,17 @@ void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
                 break;
             case SDLK_r:
                 callback::PleaseWait(INITIALIZING_CALL);
-                rotateMap();
-                rotateMap();
+                turn();
                 callback::PleaseWait(WINDOW_QUIT_MESSAGE);
                 break;
             case SDLK_x:
                 callback::PleaseWait(INITIALIZING_CALL);
-                MirrorMapOnXAxis();
+                mirrorUpperHalfToLower();
                 callback::PleaseWait(WINDOW_QUIT_MESSAGE);
                 break;
             case SDLK_y:
                 callback::PleaseWait(INITIALIZING_CALL);
-                MirrorMapOnYAxis();
+                mirrorLeftHalfToRight();
                 callback::PleaseWait(WINDOW_QUIT_MESSAGE);
                 break;
             case SDLK_KP_PLUS:
@@ -862,23 +860,10 @@ void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
             case SDLK_SPACE: RenderBuildHelp = !RenderBuildHelp; break;
             case SDLK_F11: RenderBorders = !RenderBorders; break;
             case SDLK_q:
-                if(!saveCurrentVertices)
-                {
-                    if(SDL_GetModState() & (KMOD_LSHIFT | KMOD_RSHIFT))
-                    {
-                        if(!redoBuffer.empty())
-                        {
-                            undoBuffer.push_back(saveVertex(redoBuffer.back().pos, *map));
-                            restoreVertex(redoBuffer.back(), *map);
-                            redoBuffer.pop_back();
-                        }
-                    } else if(!undoBuffer.empty())
-                    {
-                        redoBuffer.push_back(saveVertex(undoBuffer.back().pos, *map));
-                        restoreVertex(undoBuffer.back(), *map);
-                        undoBuffer.pop_back();
-                    }
-                }
+                if(SDL_GetModState() & (KMOD_LSHIFT | KMOD_RSHIFT))
+                    redo();
+                else
+                    undo();
                 break;
             case SDLK_UP:
             case SDLK_DOWN:
@@ -1070,8 +1055,12 @@ void CMap::render()
     SDL_FillRect(Surf_Map.get(), nullptr, SDL_MapRGBA(Surf_Map->format, 0, 0, 0, 0));
 
     // touch vertex data if user modifies it
-    if(modify)
+    static Uint32 timeOfLastModification = SDL_GetTicks();
+    if(modify && SDL_GetTicks() - timeOfLastModification >= 5)
+    {
+        timeOfLastModification = SDL_GetTicks();
         modifyVertex();
+    }
 
     if(!map->vertex.empty())
         CSurface::DrawTriangleField(Surf_Map.get(), displayRect, *map);
@@ -1345,19 +1334,12 @@ void CMap::drawMinimap(std::vector<uint32_t>& pixels, int w, int h, int& scale)
 
 void CMap::modifyVertex()
 {
-    static Uint32 TimeOfLastModification = SDL_GetTicks();
-
-    if((SDL_GetTicks() - TimeOfLastModification) < 5)
-        return;
-    else
-        TimeOfLastModification = SDL_GetTicks();
-
     // save vertices for "undo"
     if(saveCurrentVertices)
     {
         // Cannot redo anymore
         redoBuffer.clear();
-        undoBuffer.push_back(saveVertex(Vertex_, *map));
+        undoBuffer.push_back(saveVertices(Vertex_));
         saveCurrentVertices = false;
     }
 

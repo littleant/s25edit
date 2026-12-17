@@ -93,6 +93,15 @@ void callback::PleaseWait(int Param)
 /// Set after saving a map and shown by ShowStatus
 static std::vector<unsigned> playersWithoutSpaceInS2;
 
+/// Returns the numbers of the players as shown in the editor, separated by commas
+static std::string getPlayerList(const std::vector<unsigned>& players)
+{
+    std::string result;
+    for(const unsigned player : players)
+        result += (result.empty() ? "" : ", ") + std::to_string(player + 1);
+    return result;
+}
+
 void callback::ShowStatus(int Param)
 {
     static CWindow* WND = nullptr;
@@ -120,11 +129,9 @@ void callback::ShowStatus(int Param)
             txt->setColor(FontColor::Green);
             if(!playersWithoutSpaceInS2.empty())
             {
-                std::string players;
-                for(const unsigned player : playersWithoutSpaceInS2)
-                    players += (players.empty() ? "" : ", ") + std::to_string(player + 1);
                 WND->addText("Not playable in the original game:", Position(16, 40), FontSize::Small);
-                WND->addText("No space for the HQ of player " + players, Position(16, 52), FontSize::Small);
+                WND->addText("No space for the HQ of player " + getPlayerList(playersWithoutSpaceInS2),
+                             Position(16, 52), FontSize::Small);
             }
             break;
         case SHOW_SAVING_FAILED:
@@ -132,6 +139,15 @@ void callback::ShowStatus(int Param)
             assert(txt);
             txt->setText(Param == SHOW_SAVING_FAILED ? "Saving failed!" : "Loading failed!");
             txt->setColor(FontColor::BrightRed);
+            break;
+
+        case SHOW_HQS_REMOVED:
+            assert(txt);
+            txt->setText("HQs removed!");
+            WND->addText("More than one HQ for player "
+                           + getPlayerList(global::s2->getMapObj()->getPlayersWithRemovedHQs()),
+                         Position(16, 40), FontSize::Small);
+            WND->addText("Only the last one was kept", Position(16, 52), FontSize::Small);
             break;
 
         case WINDOWQUIT:
@@ -411,6 +427,14 @@ void callback::EditorHelpMenu(int Param)
                                      "...........................H");
             SelectBoxHelp->addOption("(changes the surrounding terrain,");
             SelectBoxHelp->addOption(" so that a harbour can be build)");
+            SelectBoxHelp->addOption("Turn map by 180 "
+                                     "degrees.........................................................................."
+                                     ".....R");
+            SelectBoxHelp->addOption("Mirror upper half of map onto lower "
+                                     "half.....................................................X");
+            SelectBoxHelp->addOption("Mirror left half of map onto right "
+                                     "half..........................................................Y");
+            SelectBoxHelp->addOption("(overwrites the other half, can't be undone)");
             SelectBoxHelp->addOption(
               "Convert map \"on-the-fly\"  (Greenland/Winterworld/Wasteland).................G/W/O");
             SelectBoxHelp->addOption(

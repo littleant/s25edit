@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 struct SavedVertex
 {
@@ -36,6 +37,9 @@ struct SavedVertex
     using PointArray = std::array<std::array<MapNode, NUM_NODES>, NUM_NODES>;
     // Use a unique pointer to not create huge stack arrays
     ArrayPtr<PointArray> PointsArroundVertex;
+    /// Positions of all headquarters
+    std::array<Uint16, MAXPLAYERS> PlayerHQx;
+    std::array<Uint16, MAXPLAYERS> PlayerHQy;
 };
 
 class CMap
@@ -97,6 +101,7 @@ private:
     // step by step)
     std::array<Uint16, MAXPLAYERS> PlayerHQx;
     std::array<Uint16, MAXPLAYERS> PlayerHQy;
+    std::vector<unsigned> playersWithRemovedHQs_;
     // maximum value of height (user can modify this)
     Uint8 MaxRaiseHeight;
     Uint8 MinReduceHeight;
@@ -131,7 +136,26 @@ public:
     void stopScrolling();
     /// Called for every mouse motion, even over windows
     void onMouseMotion(const SDL_MouseMotionEvent& motion);
+    /// Select the vertex that is changed by the current tool
+    void setCursorVertex(Position pos)
+    {
+        Vertex_ = pos;
+        calculateVertices();
+    }
+    void startModifying()
+    {
+        modify = true;
+        saveCurrentVertices = true;
+    }
     void stopModifying() { modify = false; }
+    /// Use the current tool. Everything changed between startModifying and stopModifying is undone together
+    void modifyVertex();
+    void undo() { restoreVertices(undoBuffer, redoBuffer); }
+    void redo() { restoreVertices(redoBuffer, undoBuffer); }
+    /// Turn the map by 180 degrees
+    void turn();
+    void mirrorUpperHalfToLower();
+    void mirrorLeftHalfToRight();
     void setMouseData(const SDL_MouseMotionEvent& motion);
     void setMouseData(const SDL_MouseButtonEvent& button);
     void setKeyboardData(const SDL_KeyboardEvent& key);
@@ -180,6 +204,8 @@ public:
     void setDisplayRect(const DisplayRectangle& displayRect) { this->displayRect = displayRect; }
     auto& getPlayerHQx() { return PlayerHQx; }
     auto& getPlayerHQy() { return PlayerHQy; }
+    /// Players that had more than one headquarters when the map was opened. Only the last one is kept
+    const std::vector<unsigned>& getPlayersWithRemovedHQs() const { return playersWithRemovedHQs_; }
     const boost::filesystem::path& getFilepath() const { return filepath_; }
     void setFilepath(boost::filesystem::path filepath) { filepath_ = std::move(filepath); }
     std::string getMapname() const { return map->header.getName(); }
@@ -235,7 +261,6 @@ private:
     void calculateVerticesAround(std::array<Point32, T_size>& newVertices, Position pos);
     // this will setup the 'active' variable of each vertices depending on 'ChangeSection'
     void setupVerticesActivity();
-    void modifyVertex();
     void modifyHeightRaise(Position pos);
     void modifyHeightReduce(Position pos);
     void modifyHeightPlane(Position pos, Uint8 h);
@@ -253,8 +278,11 @@ private:
     bool adjustResourceToTerrain(Position pos);
     void modifyResource(Position pos);
     void modifyPlayer(Position pos);
-    void rotateMap();
-    void MirrorMapOnXAxis();
-    void MirrorMapOnYAxis();
+    /// Update everything that is calculated from the values in the map file
+    void recalculateMap();
+    /// Copy the points around the position and the positions of all headquarters
+    SavedVertex saveVertices(Position pos) const;
+    /// Restore the last entry of `from` and add the current state to `to`
+    void restoreVertices(std::list<SavedVertex>& from, std::list<SavedVertex>& to);
     void onLeftMouseDown(const Point32& pos);
 };
