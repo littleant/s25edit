@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Settlers Freaks <sf-team at siedler25.org>
+// Copyright (C) 2026 - 2026 Settlers Freaks <sf-team at siedler25.org>
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -80,7 +80,7 @@ std::optional<MapData> loadMapFile(const bfs::path& filepath)
         ArchivItem_Map fileMap;
         if(const int errorCode = fileMap.load(file, false))
         {
-            std::cerr << "Could not read " << filepath << ": " << libsiedler2::getErrorString(errorCode) << std::endl;
+            std::cerr << "Could not read " << filepath << ": " << libsiedler2::getErrorString(errorCode) << "\n";
             return std::nullopt;
         }
 
@@ -91,7 +91,7 @@ std::optional<MapData> loadMapFile(const bfs::path& filepath)
         if(header.getGfxSet() > MAP_WINTERLAND || !isValidSize(header.getWidth()) || !isValidSize(header.getHeight())
            || header.getHeight() % 2 != 0)
         {
-            std::cerr << "Invalid landscape or size in " << filepath << std::endl;
+            std::cerr << "Invalid landscape or size in " << filepath << "\n";
             return std::nullopt;
         }
         MapData map;
@@ -110,14 +110,14 @@ std::optional<MapData> loadMapFile(const bfs::path& filepath)
         {
             if(!map.getTerrain(node.rsuTexture) || !map.getTerrain(node.usdTexture))
             {
-                std::cerr << "Unknown terrain in " << filepath << std::endl;
+                std::cerr << "Unknown terrain in " << filepath << "\n";
                 return std::nullopt;
             }
         }
         return map;
     } catch(const std::exception& e)
     {
-        std::cerr << "Could not read " << filepath << ": " << e.what() << std::endl;
+        std::cerr << "Could not read " << filepath << ": " << e.what() << "\n";
         return std::nullopt;
     }
 }
@@ -151,9 +151,9 @@ MapSaveResult saveMapFile(const bfs::path& filepath, const MapData& map)
         bfs::rename(tmpFilepath, filepath, ec);
         result.success = !ec;
         if(ec)
-            std::cerr << "Could not replace " << filepath << ": " << ec.message() << std::endl;
+            std::cerr << "Could not replace " << filepath << ": " << ec.message() << "\n";
     } else
-        std::cerr << "Could not write " << tmpFilepath << std::endl;
+        std::cerr << "Could not write " << tmpFilepath << "\n";
     if(!result.success)
         bfs::remove(tmpFilepath, ec);
     return result;

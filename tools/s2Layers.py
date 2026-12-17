@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026 Settlers Freaks <sf-team at siedler25.org>
+# Copyright (C) 2026 - 2026 Settlers Freaks <sf-team at siedler25.org>
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 

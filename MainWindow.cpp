@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Settlers Freaks <sf-team at siedler25.org>
+// Copyright (C) 2026 - 2026 Settlers Freaks <sf-team at siedler25.org>
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -111,7 +111,7 @@ void MainWindow::applySettings(const VideoSettings& settings)
         updateView(settings_.isFullscreen ? getSize() : settings_.windowSize);
     else
     {
-        std::cerr << "Could not change the window: " << SDL_GetError() << std::endl;
+        std::cerr << "Could not change the window: " << SDL_GetError() << "\n";
         settings_.isFullscreen = isFullscreen();
         updateView(getSize());
     }

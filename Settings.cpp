@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Settlers Freaks <sf-team at siedler25.org>
+// Copyright (C) 2026 - 2026 Settlers Freaks <sf-team at siedler25.org>
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -70,12 +70,11 @@ void saveSettings(const bfs::path& filepath, const Settings& settings)
     bfs::create_directories(filepath.parent_path(), ec);
     if(ec)
     {
-        std::cerr << "Could not create directory " << filepath.parent_path() << ": " << ec.message() << std::endl;
+        std::cerr << "Could not create directory " << filepath.parent_path() << ": " << ec.message() << "\n";
         return;
     }
     if(const int result = libsiedler2::write(filepath, archiv))
     {
-        std::cerr << "Could not save settings to " << filepath << ": " << libsiedler2::getErrorString(result)
-                  << std::endl;
+        std::cerr << "Could not save settings to " << filepath << ": " << libsiedler2::getErrorString(result) << "\n";
     }
 }
