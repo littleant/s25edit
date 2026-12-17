@@ -11,6 +11,7 @@
 #include "defines.h"
 #include "globals.h"
 #include "helpers/format.hpp"
+#include <algorithm>
 #include <cmath>
 
 #ifdef _ADMINMODE
@@ -186,13 +187,13 @@ void CDebug::actualizeData()
 
         if(!MapNameText)
             MapNameText = dbgWnd->addText("", Position(260, 10), fontsize);
-        MapNameText->setText("Map Name: " + map->getName());
+        MapNameText->setText("Map Name: " + MapObj->getMapname());
         if(!MapSizeText)
             MapSizeText = dbgWnd->addText("", Position(260, 20), fontsize);
         MapSizeText->setText(helpers::format("Width: %d  Height: %d", map->width, map->height));
         if(!MapAuthorText)
             MapAuthorText = dbgWnd->addText("", Position(260, 30), fontsize);
-        MapAuthorText->setText("Author: " + map->getAuthor());
+        MapAuthorText->setText("Author: " + MapObj->getAuthor());
         if(!MapTypeText)
             MapTypeText = dbgWnd->addText("", Position(260, 40), fontsize);
         const char* ltStr =
@@ -200,9 +201,12 @@ void CDebug::actualizeData()
             "Greenland" :
             (map->type == MAP_WASTELAND ? "Wasteland" : (map->type == MAP_WINTERLAND ? "Winterland" : "Unknown"));
         MapTypeText->setText(helpers::format("Type: %d (%s)", map->type, ltStr));
+        const auto& playerHQx = MapObj->getPlayerHQx();
+        const auto playerCount =
+          std::count_if(playerHQx.begin(), playerHQx.end(), [](const auto hqX) { return hqX != 0xFFFF; });
         if(!MapPlayerText)
             MapPlayerText = dbgWnd->addText("", Position(260, 50), fontsize);
-        MapPlayerText->setText(helpers::format("Player: %d", map->player));
+        MapPlayerText->setText(helpers::format("Player: %d", playerCount));
         if(!VertexText)
             VertexText = dbgWnd->addText("", Position(260, 60), fontsize);
         VertexText->setText(helpers::format("Vertex: %d, %d", MapObj->Vertex_.x, MapObj->Vertex_.y));

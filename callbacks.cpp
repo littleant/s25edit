@@ -18,6 +18,7 @@
 #include "CMap.h"
 #include "CSurface.h"
 #include "CollisionDetection.h"
+#include "MapFile.h"
 #include "globals.h"
 #include "helpers/MaxEnumValue.h"
 #include "helpers/format.hpp"
@@ -683,7 +684,7 @@ void callback::EditorSaveMenu(int Param)
                 constexpr int margin = 10;
                 constexpr FontSize fieldFont = FontSize::Large;
                 const Extent buttonSize(90, 20);
-                const auto fieldWidth = static_cast<int>(CTextfield::calcWidth(bobMAP::MAX_NAME_LENGTH, fieldFont));
+                const auto fieldWidth = static_cast<int>(CTextfield::calcWidth(MAX_MAP_TEXT_LENGTH, fieldFont));
                 const BorderSizes frame = CWindow::getFrameSizes();
                 const int buttonX = margin + fieldWidth - static_cast<int>(buttonSize.x);
 
@@ -695,16 +696,16 @@ void callback::EditorSaveMenu(int Param)
 
                 WNDSave->addCenteredText("Filename", 2, FontSize::Small);
                 // Same limit as the map name and author to keep the fields equally wide
-                TXTF_Filename = WNDSave->addTextfield(Position(margin, 13), bobMAP::MAX_NAME_LENGTH, fieldFont);
+                TXTF_Filename = WNDSave->addTextfield(Position(margin, 13), MAX_MAP_TEXT_LENGTH, fieldFont);
                 const bfs::path filePath = MapObj->getFilepath().empty() ? "MyMap" : MapObj->getFilepath();
                 initialFilename = filePath.filename();
                 TXTF_Filename->setText(initialFilename.string());
                 initialFilenameText = TXTF_Filename->getText();
                 WNDSave->addCenteredText("Mapname", 38, FontSize::Small);
-                TXTF_Mapname = WNDSave->addTextfield(Position(margin, 50), bobMAP::MAX_NAME_LENGTH, fieldFont);
+                TXTF_Mapname = WNDSave->addTextfield(Position(margin, 50), MAX_MAP_TEXT_LENGTH, fieldFont);
                 TXTF_Mapname->setText(MapObj->getMapname());
                 WNDSave->addCenteredText("Author", 75, FontSize::Small);
-                TXTF_Author = WNDSave->addTextfield(Position(margin, 87), bobMAP::MAX_NAME_LENGTH, fieldFont);
+                TXTF_Author = WNDSave->addTextfield(Position(margin, 87), MAX_MAP_TEXT_LENGTH, fieldFont);
                 TXTF_Author->setText(MapObj->getAuthor());
                 WNDSave->addButton(EditorSaveMenu, SAVEMAP, Position(buttonX, 120), buttonSize, BUTTON_GREY, "Save");
                 WNDSave->addButton(EditorSaveMenu, WINDOWQUIT, Position(buttonX, 145), buttonSize, BUTTON_RED1,
@@ -745,7 +746,7 @@ void callback::EditorSaveMenu(int Param)
             MapObj->setAuthor(TXTF_Author->getText());
             const bfs::path filepath = global::userMapsPath / filename;
             MapObj->setFilepath(filepath);
-            bool result = CFile::save_file(filepath, WLD, MapObj->getMap());
+            bool result = saveMapFile(filepath, *MapObj->getMap());
 
             ShowStatus(result ? SHOW_SAVED : SHOW_SAVING_FAILED);
 
