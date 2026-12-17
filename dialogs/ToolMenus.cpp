@@ -114,7 +114,8 @@ std::vector<ToolMenu::Entry> getLandscapeTools(MapType landscape)
     const Tool shrubs = makeObjectTool({0x0E, 0x0F, 0x13, 0x14});
     const Tool bones = makeObjectTool({0x07, 0x08});
     const Tool mushrooms = makeObjectTool({0x00, 0x01, 0x22});
-    const Tool stalagmites = makeObjectTool({0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E});
+    // Same chances as in the original editor
+    const Tool stalagmites = makeObjectTool({0x18, 0x19, 0x19, 0x1A, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E});
 
     const bool hasStalagmites = landscape == MAP_WASTELAND;
     std::vector<ToolMenu::Entry> result;
