@@ -169,12 +169,9 @@ bool CGame::Init()
 
     if(!loadPictures(FILE_SETUP010, "GFX/PICS/SETUP010.LBM", PAL_RESOURCE))
         return false;
-    for(const auto& [file, path] : {std::make_pair(FILE_SETUP011, "GFX/PICS/SETUP011.LBM"),
-                                    std::make_pair(FILE_SETUP013, "GFX/PICS/SETUP013.LBM")})
-    {
-        if(!loadPictures(file, path, PAL_RESOURCE) && !loadPictures(file, "GFX/PICS/SETUP010.LBM", PAL_RESOURCE))
-            return false;
-    }
+    if(!loadPictures(FILE_SETUP013, "GFX/PICS/SETUP013.LBM", PAL_RESOURCE)
+       && !loadPictures(FILE_SETUP013, "GFX/PICS/SETUP010.LBM", PAL_RESOURCE))
+        return false;
 
     // Pictures in files without a palette use the one of an earlier file
     if(!loadPalette("DATA/EDITRES.IDX", PAL_RESOURCE) || !CFont::loadFonts()

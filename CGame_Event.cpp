@@ -75,12 +75,6 @@ void CGame::EventHandling(SDL_Event* Event)
                     }
                     break;
 
-#ifdef _ADMINMODE
-                case SDLK_F3: // if CTRL and ALT are pressed
-                    // if (SDL_GetModState() == (KMOD_LCTRL | KMOD_LALT))
-                    callback::debugger(INITIALIZING_CALL);
-                    break;
-#endif
                 // F5 - F7 is ZOOM, F5 = zoom in, F6 = normal view, F7 = zoom out
                 case SDLK_F5:
                     if(MapObj)

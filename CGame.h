@@ -18,8 +18,6 @@ struct MapData;
 
 class CGame
 {
-    friend class CDebug;
-
 public:
     Extent GameResolution;
     bool fullscreen;
@@ -32,12 +30,6 @@ public:
     SdlWindow window_;
 
 private:
-#ifdef _ADMINMODE
-    // some debugging variables
-    unsigned long int FrameCounter = 0;
-#endif
-    // milliseconds for SDL_Delay()
-    Uint32 msWait = 0;
     Uint32 lastFrameTime = 0;
     Extent appliedResolution_ = Extent{0, 0}; ///< Last resolution we applied to the window/display
     bool appliedFullscreen_ = false;          ///< Last fullscreen state we applied
@@ -58,8 +50,6 @@ private:
     std::vector<std::unique_ptr<CMenu>> Menus;
     // Object for Windows
     std::vector<std::unique_ptr<CWindow>> Windows;
-    // Object for Callbacks
-    std::vector<void (*)(int)> Callbacks;
     // Object for the Map
     std::unique_ptr<CMap> MapObj;
 
@@ -102,8 +92,6 @@ public:
     bool UnregisterMenu(CMenu* Menu);
     CWindow* RegisterWindow(std::unique_ptr<CWindow> Window);
     bool UnregisterWindow(CWindow* Window);
-    void RegisterCallback(void (*callback)(int));
-    bool UnregisterCallback(void (*callback)(int));
     void setMapObj(std::unique_ptr<CMap> MapObj);
     CMap* getMapObj();
     void delMapObj();

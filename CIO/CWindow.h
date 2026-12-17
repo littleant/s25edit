@@ -15,8 +15,6 @@ enum class WindowPos
 
 class CWindow : public CControlContainer
 {
-    friend class CDebug;
-
     // if active is false, the window will be render behind the active windows within the game loop
     bool active = true;
 

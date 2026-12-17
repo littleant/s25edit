@@ -19,8 +19,6 @@ unsigned getLineHeight(FontSize size);
 /// Text on the screen. All strings are UTF-8
 class CFont
 {
-    friend class CDebug;
-
 private:
     Position pos_; ///< Position of the text (top-left)
     std::string string_;

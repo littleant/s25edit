@@ -162,12 +162,11 @@ bool CControlContainer::delStaticPicture(int picId)
 }
 
 CTextfield* CControlContainer::addTextfield(Position pos, unsigned cols, unsigned maxLength, FontSize fontsize,
-                                            FontColor text_color, int bg_color, bool button_style)
+                                            FontColor text_color, int bg_color)
 {
     pos = pos + Position(border.left, border.top);
 
-    textfields.emplace_back(
-      std::make_unique<CTextfield>(pos, cols, maxLength, fontsize, text_color, bg_color, button_style));
+    textfields.emplace_back(std::make_unique<CTextfield>(pos, cols, maxLength, fontsize, text_color, bg_color));
     return textfields.back().get();
 }
 

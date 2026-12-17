@@ -14,8 +14,6 @@ class CFont;
 
 class CTextfield
 {
-    friend class CDebug;
-
 private:
     void addText(const std::string& text);
 
@@ -29,8 +27,6 @@ private:
     std::u32string initialText_;
     // if active, keyboard data will be delivered and the cursor is blinking
     bool active;
-    // if true, the textfield looks like a button
-    bool button_style;
     // Cursor blink state
     bool blinking_chiffre = false;
 
@@ -38,7 +34,7 @@ public:
     /// @param cols Width of the field in characters
     /// @param maxLength Maximum number of characters. If they don't fit into the field, only a part is shown
     CTextfield(Position pos, unsigned cols, unsigned maxLength, FontSize fontsize = FontSize::Large,
-               FontColor text_color = FontColor::Yellow, int bg_color = -1, bool button_style = false);
+               FontColor text_color = FontColor::Yellow, int bg_color = -1);
     // Access
     Position getPos() const;
     void setPos(Position pos);

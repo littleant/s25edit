@@ -20,8 +20,6 @@
 
 class CMap
 {
-    friend class CDebug;
-
 private:
     boost::filesystem::path filepath_;
     MapData map_;

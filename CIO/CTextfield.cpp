@@ -22,11 +22,11 @@ static unsigned getAverageWidth(unsigned numCharacters, FontSize fontsize)
 }
 
 CTextfield::CTextfield(Position pos, unsigned cols, unsigned maxLength, FontSize fontsize, FontColor text_color,
-                       int bg_color, bool button_style)
+                       int bg_color)
     : textObj(std::make_unique<CFont>("", pos, fontsize, text_color)),
       // One more character for the cursor
       size_(getAverageWidth(cols + 1, fontsize) + 2 * padding, getLineHeight(fontsize) + 2 * padding),
-      maxLength_(maxLength), active(false), button_style(button_style)
+      maxLength_(maxLength), active(false)
 {
     setColor(bg_color);
 }
@@ -155,12 +155,8 @@ void CTextfield::draw(Position parentOrigin)
 
     // Draw the background / foreground
     if(pic_background >= 0 && pic_foreground >= 0)
-    {
-        if(button_style)
-            drawButtonBox(area, active, pic_background, pic_foreground);
-        else
-            getTexture(pic_foreground).drawTiled(area);
-    } else
+        getTexture(pic_foreground).drawTiled(area);
+    else
     {
         // Fill with black
         drawRect(area, 0xFF000000);
