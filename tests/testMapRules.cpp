@@ -75,8 +75,12 @@ BOOST_AUTO_TEST_CASE(PointsAround)
 BOOST_AUTO_TEST_CASE(NearestPointToPosition)
 {
     MapData map = makeMeadow();
-    raiseHeight(map, {0, 0});
-    lowerHeight(map, {16, 31});
+    // Steep slopes
+    for(int i = 0; i < 100; i++)
+    {
+        raiseHeight(map, {0, 0});
+        lowerHeight(map, {16, 31});
+    }
     for(int y = 0; y < map.height; y++)
     {
         for(int x = 0; x < map.width; x++)
@@ -86,7 +90,7 @@ BOOST_AUTO_TEST_CASE(NearestPointToPosition)
             BOOST_TEST((map.findNearestPoint(pos - Position(map.getSizeInPixels())) == Position(x, y)));
         }
     }
-    BOOST_TEST((map.findNearestPoint(map.getPixelPos({16, 10}) + Position(27, 13)) == Position(16, 10)));
+    BOOST_TEST((map.findNearestPoint(map.getPixelPos({16, 10}) + Position(15, 9)) == Position(16, 10)));
 }
 
 BOOST_AUTO_TEST_CASE(BuildingPlaceDependsOnTerrain)
