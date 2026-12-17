@@ -2303,14 +2303,14 @@ void CMap::modifyPlayer(Position pos)
     if(mode == EDITOR_MODE_FLAG)
     {
         // only allowed on big houses (0x04) --> but in cheat mode within the game also small houses (0x02) are allowed
-        if(vertex.build % 8 == 0x04 && vertex.objectInfo != 0x80)
+        if(modeContent >= 0 && modeContent < MAXPLAYERS && vertex.build % 8 == 0x04 && vertex.objectInfo != 0x80)
         {
             vertex.objectType = modeContent;
             vertex.objectInfo = 0x80;
 
             // for compatibility with original settlers 2 we write the headquarters positions to the map header (for the
             // first 7 players)
-            if(modeContent >= 0 && modeContent < 7)
+            if(modeContent < 7)
             {
                 map->HQx[modeContent] = pos.x;
                 map->HQy[modeContent] = pos.y;
