@@ -1016,7 +1016,9 @@ void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
                 break;
             case SDLK_b: // user probably released EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE
             case SDLK_h: // user probably released EDITOR_MODE_TEXTURE_MAKE_HARBOUR
-                mode = lastMode;
+                // Keep a tool that was selected while the key was pressed
+                if(mode == EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE || mode == EDITOR_MODE_TEXTURE_MAKE_HARBOUR)
+                    mode = lastMode;
                 ChangeSection_ = lastChangeSection;
                 setupVerticesActivity();
                 break;
