@@ -101,8 +101,18 @@ BOOST_AUTO_TEST_CASE(BuildingPlaceDependsOnTerrain)
     BOOST_TEST(getBuildingPlace(map, center) == BuildingPlace::Flag);
     setTerrain(map, center, TRIANGLE_TEXTURE_LAVA, true, false);
     BOOST_TEST(getBuildingPlace(map, center) == BuildingPlace::Nothing);
-    fill(map, TRIANGLE_TEXTURE_MINING1);
-    BOOST_TEST(getBuildingPlace(map, center) == BuildingPlace::Mine);
+    for(const int terrain : {TRIANGLE_TEXTURE_MEADOW1, TRIANGLE_TEXTURE_MINING1})
+    {
+        fill(map, terrain);
+        BOOST_TEST(getBuildingPlace(map, center)
+                   == (terrain == TRIANGLE_TEXTURE_MINING1 ? BuildingPlace::Mine : BuildingPlace::Castle));
+        // Only touches the flag of the building
+        const Position flag = getPointAround(map, center, 6);
+        setTerrain(map, flag, TRIANGLE_TEXTURE_LAVA, true, false);
+        BOOST_TEST(getBuildingPlace(map, center) == BuildingPlace::Flag);
+        setTerrain(map, flag, TRIANGLE_TEXTURE_WATER, true, false);
+        BOOST_TEST(getBuildingPlace(map, center) > BuildingPlace::Flag);
+    }
     fill(map, TRIANGLE_TEXTURE_WATER);
     BOOST_TEST(getBuildingPlace(map, center) == BuildingPlace::Nothing);
 }
