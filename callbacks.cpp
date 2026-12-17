@@ -113,6 +113,9 @@ void callback::PleaseWait(int Param)
     }
 }
 
+/// Set after saving a map and shown by ShowStatus
+static std::vector<unsigned> playersWithoutSpaceInS2;
+
 void callback::ShowStatus(int Param)
 {
     static CWindow* WND = nullptr;
@@ -123,22 +126,42 @@ void callback::ShowStatus(int Param)
     };
 
     // Show the message in a new dialog, because an older one could be hidden behind other windows
-    const auto openDialog = [](const std::string& text, FontColor color) {
+    const auto openDialog = [](const std::string& text, FontColor color, const std::vector<std::string>& details = {}) {
         if(WND)
             WND->setWaste();
-        WND = global::s2->RegisterWindow(std::make_unique<CWindow>(ShowStatus, WINDOWQUIT, WindowPos::Center,
-                                                                   Extent(250, 110), "Status", WINDOW_GREEN1,
-                                                                   WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
+        WND = global::s2->RegisterWindow(
+          std::make_unique<CWindow>(ShowStatus, WINDOWQUIT, WindowPos::Center, Extent(270, details.empty() ? 110 : 140),
+                                    "Status", WINDOW_GREEN1, WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
         WND->addCenteredText(text, 20, FontSize::Large, color);
         const int innerWidth = static_cast<int>(WND->getSize().x - WND->getBorderSize().x);
+        Position detailsPos(16, 40);
+        for(const std::string& line : details)
+        {
+            WND->addText(line, detailsPos, FontSize::Small);
+            detailsPos.y += 12;
+        }
         const Extent buttonSize(90, 20);
-        WND->addButton(ShowStatus, WINDOWQUIT, Position((innerWidth - static_cast<int>(buttonSize.x)) / 2, 50),
-                       buttonSize, BUTTON_GREY, "OK");
+        WND->addButton(
+          ShowStatus, WINDOWQUIT,
+          Position((innerWidth - static_cast<int>(buttonSize.x)) / 2, details.empty() ? 50 : detailsPos.y + 10),
+          buttonSize, BUTTON_GREY, "OK");
     };
 
     switch(Param)
     {
-        case SHOW_SAVED: openDialog("Map saved!", FontColor::Green); break;
+        case SHOW_SAVED:
+        {
+            std::vector<std::string> details;
+            if(!playersWithoutSpaceInS2.empty())
+            {
+                std::string players;
+                for(const unsigned player : playersWithoutSpaceInS2)
+                    players += (players.empty() ? "" : ", ") + std::to_string(player + 1);
+                details = {"Not playable in the original game:", "No space for the HQ of player " + players};
+            }
+            openDialog("Map saved!", FontColor::Green, details);
+            break;
+        }
         case SHOW_SAVING_FAILED: openDialog("Saving failed!", FontColor::BrightRed); break;
         case SHOW_LOADING_FAILED: openDialog("Loading failed!", FontColor::BrightRed); break;
         case SHOW_INVALID_FILENAME: openDialog("Invalid filename!", FontColor::BrightRed); break;
@@ -746,9 +769,10 @@ void callback::EditorSaveMenu(int Param)
             MapObj->setAuthor(TXTF_Author->getText());
             const bfs::path filepath = global::userMapsPath / filename;
             MapObj->setFilepath(filepath);
-            bool result = saveMapFile(filepath, *MapObj->getMap());
+            const MapSaveResult result = saveMapFile(filepath, *MapObj->getMap());
+            playersWithoutSpaceInS2 = result.playersWithoutSpaceInS2;
 
-            ShowStatus(result ? SHOW_SAVED : SHOW_SAVING_FAILED);
+            ShowStatus(result.success ? SHOW_SAVED : SHOW_SAVING_FAILED);
 
             PleaseWait(WINDOW_QUIT_MESSAGE);
             EditorSaveMenu(WINDOWQUIT);

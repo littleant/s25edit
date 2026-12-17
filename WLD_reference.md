@@ -24,7 +24,8 @@ Offset	Length	Content
 36	20	name of the author in CP437 (DOS code page), padded with '\0'; not terminated if all 20 bytes are used
 56	14	seven "two-byte" values for x-positions of the players headquarters, if 'FFFF', player is not in game
 70	14	seven "two-byte" values for y-positions of the players headquarters, if 'FFFF', player is not in game
-84	8	unknown
+84	1	not 0 if the map can't be played. Some editors set it for valid maps, too
+85	7	faces of the players
 92	2250	250 items with 9 Byte for area information: 1 Byte "Type", 2 Bytes "X", 2 Bytes "Y", 4 Bytes "Area"
 2342	6	Hex 11 27 00 00 00 00 --> introduces any kind of 'sub-header' with the right information about width and height
 2348	2	width of the map
@@ -35,6 +36,7 @@ area information
 ================
 In this big map header (250 items * 9 Bytes = 2250 Bytes) we have information about areas (land or water).
 This is important for seafaring. If this block isn't correct or has only 0x00, the ships won't move.
+Block 14 contains the number of the item for each vertex. RTTR ignores both. `S2Layers.cpp` contains the exact rules for both.
 The 9 Byte values are separated into:
 
 1 Byte for the type
@@ -48,7 +50,14 @@ Snow, swamp and lava are not counted and therefore have no type.
 
 2 Bytes for the y-coord
 
-4 Bytes for the area
+4 Bytes for the area (number of vertices)
+
+The coordinates are those of the first vertex of the area, when walking through the map row by row. The items are in the
+same order.
+
+A vertex belongs to a water area if all 6 triangles around it are water (0x05). It belongs to a land area if at least one
+of them is land. Two land vertices are only connected if at least one of the triangles next to the edge between them is
+neither water nor 0x11 or 0x13.
 
 Two little examples
 -------------------
@@ -72,10 +81,7 @@ Example 2:
 
 Now you could wonder why meadow is at 7x7 and not 8x8. If you save the map then the editor walks from the top to the
 bottom of the map and if it hits land it walks to the most left position of the land while not changing Y.
-Water is only counted if it is surrounded by land (a lake). So we could say every lake is counted, especially the
-biggest lake that is sourrounded by the map edges.
-NOTE: Water is only counted if it is at least a small hexagon. So the vertex has to be surrounded by water to be count.
-One thing may confuse you if you test with the editor: If you set textures and after that delete them, the editor
+One thing may confuse you if you test with S2's editor: If you set textures and after that delete them, S2's editor
 doesn't delete x, y and area, it deletes only the type (sets it to 0x00).
 
 
@@ -149,7 +155,7 @@ TRIANGLE_TEXTURE_STEPPE__               0x80
 TRIANGLE_TEXTURE_STEPPE___              0x84
 
 These are the greenland textures. Wasteland and winterland have the same values but other names.
-Only the wasteland has 0x11, a second kind of lava. The game can't open maps of other landscapes that contain it.
+Only the wasteland has 0x11, a second kind of lava. RTTR can't open maps of other landscapes that contain it.
 
 Block 4:
 ========
@@ -301,13 +307,18 @@ Calculate 'BuildInformation%8' and decide:
 0x06	no building
 0x07	no building
 
-If you want to know how the original settlers 2 editor and game calculates the BuildInformation, take a look at:
-	http://bazaar.launchpad.net/~xaser/%2Bjunk/s2mapeditor/annotate/head%3A/CMap.cpp
-The function called 'modifyBuild(.....)' is what you need.
+The other bits tell us what is not possible at this vertex:
+0x08	planting a tree or sowing grain
+0x10	walking
+0x20	placing a flag
+0x40	building a road
+
+S2 trusts these values and doesn't calculate them when it loads a map. RTTR ignores them. S2 only places a headquarters if the
+value is at least 0x02 (without the upper bits). `S2Layers.cpp` contains the exact rules.
 
 Block 10:
 =========
-unknown - always 0x07
+owner of the vertex, 0x07 means no owner
 
 Block 11:
 =========
@@ -334,9 +345,9 @@ Maximum is 0x80.
 Standard is 0x40. (even)
 
 The editor calculates shading (light) values for each vertex. Note that the gouraud shading in settlers 2 is precalculated.
-The game trusts this data and uses it to get the right color value from one of the GOUx.DAT-files (x = 5-Greenland, 6-Wasteland, 7-Winterland).
+S2 trusts this data and uses it to get the right color value from one of the GOUx.DAT-files (x = 5-Greenland, 6-Wasteland, 7-Winterland).
 This files contain a color value for each of the light values the editor set. If you plan to change this block to see what happens, you have to
-load this map in the game to see it. The editor is not interested in this block cause it calculates the values from scratch.
+load this map in S2 to see it. The editor is not interested in this block cause it calculates the values from scratch.
 
 If you want to know how the original settlers 2 editor and game calculates the ShadingInformation, take a look at:
 	http://bazaar.launchpad.net/~xaser/%2Bjunk/s2mapeditor/annotate/head%3A/CMap.cpp
@@ -351,7 +362,9 @@ new_color_value = $GOUx.DAT[$shading_value][$color_value]
 
 Block 14:
 =========
-unknown
+number of the land or water area in the header, beginning with 0
+
+0xFE		no area
 
 
 List of animals
