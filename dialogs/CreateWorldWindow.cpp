@@ -38,9 +38,8 @@ CreateWorldWindow::CreateWorldWindow(CGame& game)
     : CWindow(game, WindowId::CreateWorld, std::nullopt, Extent(250, 350), "Create world",
               WINDOW_CLOSE | WINDOW_MOVE | WINDOW_MINIMIZE),
       // The size and the landscape of the current map are more likely to be useful than any fixed values
-      width_(game.getMap()->getMap().width), height_(game.getMap()->getMap().height),
-      landscape_(game.getMap()->getMap().type), terrain_(getTerrainIndex(TRIANGLE_TEXTURE_MEADOW1)),
-      borderTerrain_(getTerrainIndex(TRIANGLE_TEXTURE_WATER)),
+      size_(game.getMap()->getMap().size), landscape_(game.getMap()->getMap().type),
+      terrain_(getTerrainIndex(TRIANGLE_TEXTURE_MEADOW1)), borderTerrain_(getTerrainIndex(TRIANGLE_TEXTURE_WATER)),
       widthText_(addText("", Position(105, 17), FontSize::Large)),
       heightText_(addText("", Position(105, 51), FontSize::Large)),
       borderWidthText_(addText("", Position(112, 188), FontSize::Large)),
@@ -48,9 +47,9 @@ CreateWorldWindow::CreateWorldWindow(CGame& game)
       terrainPicture_(addTerrainButtons(139, terrain_)), borderTerrainPicture_(addTerrainButtons(234, borderTerrain_))
 {
     addText("Width", Position(95, 4), FontSize::Small);
-    addSizeButtons(15, width_);
+    addSizeButtons(15, size_.x);
     addText("Height", Position(100, 40), FontSize::Small);
-    addSizeButtons(49, height_);
+    addSizeButtons(49, size_.y);
     addText("Landscape", Position(85, 80), FontSize::Small);
     addText("Main area", Position(82, 120), FontSize::Small);
     addText("Border size", Position(103, 175), FontSize::Small);
@@ -115,8 +114,8 @@ void CreateWorldWindow::changeBorderWidth(int change)
 
 void CreateWorldWindow::showValues()
 {
-    widthText_.setText(std::to_string(width_));
-    heightText_.setText(std::to_string(height_));
+    widthText_.setText(std::to_string(size_.x));
+    heightText_.setText(std::to_string(size_.y));
     borderWidthText_.setText(std::to_string(borderWidth_));
     landscapeButton_.setText(getName(landscape_));
     terrainPicture_.setPicture(getTerrainPicture(landscape_, terrain_));
@@ -126,7 +125,7 @@ void CreateWorldWindow::showValues()
 void CreateWorldWindow::createWorld()
 {
     // This window may already be closed when the map is created
-    getGame().discardMap([&game = getGame(), size = Extent(width_, height_), landscape = landscape_,
+    getGame().discardMap([&game = getGame(), size = Extent(size_), landscape = landscape_,
                           terrain = selectableTerrains[terrain_], borderWidth = borderWidth_,
                           borderTerrain = selectableTerrains[borderTerrain_]] {
         game.openMap(createMap(size, landscape, terrain, borderWidth, borderTerrain));

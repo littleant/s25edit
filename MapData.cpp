@@ -55,7 +55,8 @@ bool MapNode::operator==(const MapNode& other) const
 
 Position MapData::wrap(Position point) const
 {
-    return {wrapValue(point.x, width), wrapValue(point.y, height)};
+    const Position mapSize(size);
+    return {wrapValue(point.x, mapSize.x), wrapValue(point.y, mapSize.y)};
 }
 
 void MapData::setLandscape(MapType newType)
@@ -128,9 +129,9 @@ Position MapData::findNearestPoint(Position pixelPos) const
 
 Position MapData::nearestCopy(Position pos, Position ref) const
 {
-    const Position size(getSizeInPixels());
-    const Position offset = ref - pos + size / 2;
-    return pos + Position(floorDiv(offset.x, size.x), floorDiv(offset.y, size.y)) * size;
+    const Position pixelSize(getSizeInPixels());
+    const Position offset = ref - pos + pixelSize / 2;
+    return pos + Position(floorDiv(offset.x, pixelSize.x), floorDiv(offset.y, pixelSize.y)) * pixelSize;
 }
 
 Position getPointAround(const MapData& map, Position center, unsigned number)
@@ -151,10 +152,11 @@ std::array<Position, 19> getPointsAround(const MapData& map, Position center)
 
 Headquarters getHeadquarters(const MapData& map)
 {
+    const Position size(map.size);
     Headquarters result;
-    for(int y = 0; y < map.height; y++)
+    for(int y = 0; y < size.y; y++)
     {
-        for(int x = 0; x < map.width; x++)
+        for(int x = 0; x < size.x; x++)
         {
             const MapNode& node = map.getVertex(x, y);
             // objectType is the number of the player

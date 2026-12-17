@@ -94,14 +94,14 @@ struct MapData
 {
     /// Header of the map file. The landscape, the size and the players are only updated when saving
     libsiedler2::ArchivItem_Map_Header header;
-    Uint16 height;
-    Uint16 width;
+    /// Number of columns and rows
+    Extent size;
     MapType type;
     std::vector<MapNode> vertex;
 
-    MapNode& getVertex(unsigned x, unsigned y) { return vertex[y * width + x]; }
+    MapNode& getVertex(unsigned x, unsigned y) { return vertex[y * size.x + x]; }
     MapNode& getVertex(Position pos) { return getVertex(pos.x, pos.y); }
-    const MapNode& getVertex(unsigned x, unsigned y) const { return vertex[y * width + x]; }
+    const MapNode& getVertex(unsigned x, unsigned y) const { return vertex[y * size.x + x]; }
     const MapNode& getVertex(Position pos) const { return getVertex(pos.x, pos.y); }
     /// Return the point of the map that is shown at this column and row of the repeated map
     Position wrap(Position point) const;
@@ -112,7 +112,7 @@ struct MapData
     /// @param texture rsuTexture or usdTexture, which also contain flags
     const TerrainDesc* getTerrain(Uint8 texture) const;
 
-    Extent getSizeInPixels() const { return Extent(width * TRIANGLE_WIDTH, height * TRIANGLE_HEIGHT); }
+    Extent getSizeInPixels() const { return size * Extent(TRIANGLE_WIDTH, TRIANGLE_HEIGHT); }
     /// Return where a point of the repeated map is drawn, which depends on its height
     Position getPixelPos(Position point) const;
     /// Return the point of the map that is drawn next to this position

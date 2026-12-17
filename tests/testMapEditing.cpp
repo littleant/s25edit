@@ -27,12 +27,13 @@ struct MapContent
 MapContent getContent(const MapData& map)
 {
     MapContent result;
-    const auto wrap = [&](int x, int y) {
-        return FinePos(positiveModulo(x, 2 * map.width), positiveModulo(y, 3 * map.height));
+    const Position size(map.size);
+    const auto wrap = [size](int x, int y) {
+        return FinePos(positiveModulo(x, 2 * size.x), positiveModulo(y, 3 * size.y));
     };
-    for(int y = 0; y < map.height; y++)
+    for(int y = 0; y < size.y; y++)
     {
-        for(int x = 0; x < map.width; x++)
+        for(int x = 0; x < size.x; x++)
         {
             const MapNode& node = map.getVertex(x, y);
             const int fineX = 2 * x + y % 2;
@@ -90,8 +91,7 @@ BOOST_AUTO_TEST_CASE(Turn)
         const MapData original = createRandomMap(width, height);
         MapData map = original;
         turnMap(map);
-        BOOST_TEST(map.width == width);
-        BOOST_TEST(map.height == height);
+        BOOST_TEST((map.size == original.size));
         const int lastX = 2 * width - 1, lastY = 3 * (height - 1), sizeY = 3 * height;
         checkMoved(original, map,
                    [=](FinePos pos) { return FinePos(lastX - pos.first, positiveModulo(lastY - pos.second, sizeY)); });
@@ -305,9 +305,9 @@ BOOST_AUTO_TEST_CASE(OnlyLastHeadquartersIsKept)
     setHQ(8, 24, 2);
     setHQ(4, 4, 0);
     BOOST_TEST((removeExtraHeadquarters(map) == std::vector<unsigned>{0, 2}));
-    for(int y = 0; y < map.height; y++)
+    for(int y = 0; y < static_cast<int>(map.size.y); y++)
     {
-        for(int x = 0; x < map.width; x++)
+        for(int x = 0; x < static_cast<int>(map.size.x); x++)
         {
             const MapNode& node = map.getVertex(x, y);
             const bool hasHQ0 = x == 16 && y == 8, hasHQ2 = x == 8 && y == 24;

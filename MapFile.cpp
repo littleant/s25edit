@@ -44,9 +44,9 @@ void setPlayers(ArchivItem_Map_Header& header, const MapData& map)
     for(unsigned i = 0; i < ArchivItem_Map_Header::maxPlayers; i++)
         header.setPlayerHQ(i, 0xFFFF, 0xFFFF);
     std::set<unsigned> players;
-    for(unsigned y = 0; y < map.height; y++)
+    for(unsigned y = 0; y < map.size.y; y++)
     {
-        for(unsigned x = 0; x < map.width; x++)
+        for(unsigned x = 0; x < map.size.x; x++)
         {
             const MapNode& node = map.getVertex(x, y);
             const unsigned player = node.objectType;
@@ -96,10 +96,9 @@ std::optional<MapData> loadMapFile(const bfs::path& filepath)
         }
         MapData map;
         map.header = header;
-        map.width = header.getWidth();
-        map.height = header.getHeight();
+        map.size = Extent(header.getWidth(), header.getHeight());
         map.setLandscape(MapType(header.getGfxSet()));
-        map.vertex.resize(map.width * map.height);
+        map.vertex.resize(map.size.x * map.size.y);
         for(const auto& [layer, member] : nodeLayers)
         {
             // Throws an exception if the layer is missing
@@ -126,8 +125,8 @@ std::optional<MapData> loadMapFile(const bfs::path& filepath)
 MapSaveResult saveMapFile(const bfs::path& filepath, const MapData& map)
 {
     auto header = std::make_unique<ArchivItem_Map_Header>(map.header);
-    header->setWidth(map.width);
-    header->setHeight(map.height);
+    header->setWidth(map.size.x);
+    header->setHeight(map.size.y);
     header->setGfxSet(map.type);
     setPlayers(*header, map);
 

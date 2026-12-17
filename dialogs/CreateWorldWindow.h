@@ -27,7 +27,7 @@ private:
     void showValues();
     void createWorld();
 
-    int width_, height_;
+    Position size_;
     MapType landscape_;
     int borderWidth_ = 4;
     // Indices in selectableTerrains

@@ -81,9 +81,10 @@ BOOST_AUTO_TEST_CASE(NearestPointToPosition)
         raiseHeight(map, {0, 0});
         lowerHeight(map, {16, 31});
     }
-    for(int y = 0; y < map.height; y++)
+    const Position size(map.size);
+    for(int y = 0; y < size.y; y++)
     {
-        for(int x = 0; x < map.width; x++)
+        for(int x = 0; x < size.x; x++)
         {
             const Position pos = map.getPixelPos({x, y});
             BOOST_TEST((map.findNearestPoint(pos) == Position(x, y)), x << "," << y);
