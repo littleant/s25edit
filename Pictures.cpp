@@ -10,7 +10,6 @@
 #include <libsiedler2/ArchivItem_BitmapBase.h>
 #include <libsiedler2/ArchivItem_Bitmap_Player.h>
 #include <libsiedler2/ArchivItem_Bitmap_Shadow.h>
-#include <libsiedler2/ArchivItem_Font.h>
 #include <libsiedler2/ArchivItem_Palette.h>
 #include <libsiedler2/ErrorCodes.h>
 #include <libsiedler2/libsiedler2.h>
@@ -23,7 +22,6 @@ using libsiedler2::ArchivItem_BitmapBase;
 using libsiedler2::ArchivItem_Palette;
 using libsiedler2::BobType;
 
-namespace {
 bool loadArchive(const boost::filesystem::path& file, Archiv& archive)
 {
     // The pictures only contain color numbers, so this palette is not used for them. The first color is transparent.
@@ -31,7 +29,7 @@ bool loadArchive(const boost::filesystem::path& file, Archiv& archive)
     ArchivItem_Palette palette;
     palette.set(255, libsiedler2::ColorRGB(255, 255, 255));
     std::cout << "\nLoading file: " << file.string() << "...";
-    if(const int errorCode = libsiedler2::load(global::gameDataFilePath / file, archive, &palette))
+    if(const int errorCode = libsiedler2::load(file, archive, &palette))
     {
         std::cout << "failure: " << libsiedler2::getErrorString(errorCode);
         return false;
@@ -39,6 +37,30 @@ bool loadArchive(const boost::filesystem::path& file, Archiv& archive)
     return true;
 }
 
+SdlSurface makeSurface(const ArchivItem_BitmapBase& picture, const bobPAL& palette, int playerColor)
+{
+    SdlSurface result = makePalSurface(picture.getWidth(), picture.getHeight(), palette.colors);
+    if(!result)
+        return nullptr;
+    const auto* playerPicture = dynamic_cast<const ArchivItem_Bitmap_Player*>(&picture);
+    for(unsigned y = 0; y < picture.getHeight(); y++)
+    {
+        Uint8* row = static_cast<Uint8*>(result->pixels) + y * result->pitch;
+        for(unsigned x = 0; x < picture.getWidth(); x++)
+        {
+            if(playerPicture && playerPicture->isPlayerColor(x, y))
+                row[x] = static_cast<Uint8>(playerColor + playerPicture->getPlayerColorIdx(x, y));
+            else
+                row[x] = picture.getPixelClrIdx(x, y);
+        }
+    }
+    const BobType type = picture.getBobType();
+    if(type == BobType::BitmapRLE || type == BobType::BitmapPlayer)
+        SDL_SetColorKey(result.get(), SDL_TRUE, SDL_MapRGB(result->format, 0, 0, 0));
+    return result;
+}
+
+namespace {
 const ArchivItem_Palette* findPalette(const boost::filesystem::path& file, const Archiv& archive)
 {
     // These files contain a single picture with its palette
@@ -63,9 +85,7 @@ bobPAL convertPalette(const ArchivItem_Palette& palette)
     return result;
 }
 
-/// Add a picture. The parts in the color of the player start with the given color number of the palette
-bool addPicture(const ArchivItem_BitmapBase& picture, const bobPAL& palette, unsigned& index,
-                int playerColor = PLAYER_BLUE)
+bool addPicture(const ArchivItem_BitmapBase& picture, const bobPAL& palette, unsigned& index)
 {
     if(index >= global::bmpArray.size())
         return false;
@@ -74,48 +94,10 @@ bool addPicture(const ArchivItem_BitmapBase& picture, const bobPAL& palette, uns
     result.ny = picture.getNy();
     result.w = picture.getWidth();
     result.h = picture.getHeight();
-    result.surface = makePalSurface(result.w, result.h, palette.colors);
+    result.surface = makeSurface(picture, palette, PLAYER_BLUE);
     if(!result.surface)
         return false;
-    const auto* playerPicture = dynamic_cast<const ArchivItem_Bitmap_Player*>(&picture);
-    for(unsigned y = 0; y < result.h; y++)
-    {
-        Uint8* row = static_cast<Uint8*>(result.surface->pixels) + y * result.surface->pitch;
-        for(unsigned x = 0; x < result.w; x++)
-        {
-            if(playerPicture && playerPicture->isPlayerColor(x, y))
-                row[x] = static_cast<Uint8>(playerColor + playerPicture->getPlayerColorIdx(x, y));
-            else
-                row[x] = picture.getPixelClrIdx(x, y);
-        }
-    }
-    const BobType type = picture.getBobType();
-    if(type == BobType::BitmapRLE || type == BobType::BitmapPlayer)
-        SDL_SetColorKey(result.surface.get(), SDL_TRUE, SDL_MapRGB(result.surface->format, 0, 0, 0));
     index++;
-    return true;
-}
-
-/// Add each character in all colors
-bool addFont(const libsiedler2::ArchivItem_Font& font, const bobPAL& palette, unsigned& index)
-{
-    // The list of pictures has no space for the others
-    constexpr unsigned maxCharacters = 115;
-    unsigned numCharacters = 0;
-    for(unsigned i = 0; i < font.size() && numCharacters < maxCharacters; i++)
-    {
-        const auto* character = dynamic_cast<const ArchivItem_BitmapBase*>(font[i]);
-        if(!character)
-            continue;
-        numCharacters++;
-        // Same order as FontColor
-        for(const int color :
-            {PLAYER_BLUE, PLAYER_RED, PLAYER_ORANGE, PLAYER_GREEN, PLAYER_MINTGREEN, PLAYER_YELLOW, PLAYER_RED_BRIGHT})
-        {
-            if(!addPicture(*character, palette, index, color))
-                return false;
-        }
-    }
     return true;
 }
 } // namespace
@@ -123,7 +105,7 @@ bool addFont(const libsiedler2::ArchivItem_Font& font, const bobPAL& palette, un
 bool loadPictures(const boost::filesystem::path& file, unsigned& index, unsigned defaultPalette)
 {
     Archiv archive;
-    if(!loadArchive(file, archive))
+    if(!loadArchive(global::gameDataFilePath / file, archive))
         return false;
     const ArchivItem_Palette* ownPalette = findPalette(file, archive);
     const bobPAL palette = ownPalette ? convertPalette(*ownPalette) : global::palArray[defaultPalette];
@@ -132,11 +114,7 @@ bool loadPictures(const boost::filesystem::path& file, unsigned& index, unsigned
         const auto* item = archive[i];
         if(!item || item->getBobType() == BobType::BitmapShadow)
             continue;
-        if(const auto* font = dynamic_cast<const libsiedler2::ArchivItem_Font*>(item))
-        {
-            if(!addFont(*font, palette, index))
-                return false;
-        } else if(const auto* picture = dynamic_cast<const ArchivItem_BitmapBase*>(item))
+        if(const auto* picture = dynamic_cast<const ArchivItem_BitmapBase*>(item))
         {
             if(!addPicture(*picture, palette, index))
                 return false;
@@ -148,7 +126,7 @@ bool loadPictures(const boost::filesystem::path& file, unsigned& index, unsigned
 bool loadPalette(const boost::filesystem::path& file, unsigned index)
 {
     Archiv archive;
-    if(!loadArchive(file, archive))
+    if(!loadArchive(global::gameDataFilePath / file, archive))
         return false;
     const ArchivItem_Palette* palette = findPalette(file, archive);
     if(!palette)
