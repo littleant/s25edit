@@ -335,6 +335,21 @@ void MainWindow::moveCursor(Position pos) const
     SDL_WarpMouseInWindow(window_.get(), windowPos.x, windowPos.y);
 }
 
+void MainWindow::repeatCursorPos() const
+{
+    // In the relative mouse mode, SDL moves the cursor back to the center of the window after each movement. On
+    // Windows, it ignores all mouse events of the next milliseconds then. With a fast movement, the cursor can get so
+    // far in that time that there are no more events: It can't move any further in the corner of the window, or it left
+    // the window, as it isn't always kept inside. Setting the position of the cursor sends a new event.
+    Position cursorPos, windowPos, windowSize;
+    SDL_GetGlobalMouseState(&cursorPos.x, &cursorPos.y);
+    SDL_GetWindowPosition(window_.get(), &windowPos.x, &windowPos.y);
+    SDL_GetWindowSize(window_.get(), &windowSize.x, &windowSize.y);
+    const Position lastPos = windowPos + windowSize - Position(1, 1);
+    SDL_WarpMouseGlobal(std::clamp(cursorPos.x, windowPos.x, lastPos.x),
+                        std::clamp(cursorPos.y, windowPos.y, lastPos.y));
+}
+
 bool MainWindow::isMinimized() const
 {
     return (SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_MINIMIZED) != 0;

@@ -31,6 +31,9 @@ int CGame::Execute()
 
     while(isRunning_)
     {
+        if(isMapCursorFrozen())
+            window_.repeatCursorPos();
+
         // Every input can change the picture, so draw it at once
         SDL_Event event;
         if(SDL_WaitEventTimeout(&event, getTimeUntilNextFrame()))
