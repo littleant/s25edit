@@ -63,7 +63,7 @@ const std::vector<MenuBarButton> rightBar = {
     {CURSOR_SYMBOL_ARROW_DOWN, {3, 19}},
     {CURSOR_SYMBOL_ARROW_UP, {16, 19}}},
    [](CGame& game) { game.showWindow<CursorWindow>(WindowId::Cursor); }},
-  // The game has no picture for this button
+  // The original game has no picture for this button
   {-202, {{MIS2BOBS_TENT, {0, 9}, {32, 18}}}, showToolWindow<WindowId::SpecialObjects>},
   {-165, {}},
   {-128, {}},

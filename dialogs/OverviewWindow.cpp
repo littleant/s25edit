@@ -21,12 +21,12 @@ std::vector<uint32_t> getMinimap(const MapData& map, Extent size, int scale)
         for(unsigned x = 0; x < size.x && x * scale < map.size.x; x++)
         {
             const MapNode& node = map.getVertex(x * scale, y * scale);
-            // Same colors as in the game
             const TerrainDesc* terrain = map.getTerrain(node.rsuTexture);
             const unsigned terrainColor = terrain ? terrain->minimapColor : 0x808080;
             unsigned color = 0xFF;
             for(const int shift : {16, 8, 0})
             {
+                // Flat ground has the shading 0x40 and keeps the color of its terrain
                 const int value = static_cast<int>((terrainColor >> shift) & 0xFF) + node.shading - 0x40;
                 color = (color << 8) | std::clamp(value, 0, 0xFF);
             }

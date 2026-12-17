@@ -72,7 +72,7 @@ Rect getShownPoints(const Rect& view, int margin)
     return result;
 }
 
-/// Same brightness as in the game. 1 is twice as bright as the picture
+/// Return the brightness for the shading of a point. 1 is twice as bright as the picture
 float getBrightness(const MapNode& node)
 {
     const float shading = node.shading;
@@ -135,7 +135,7 @@ void drawOnPoint(int picture, Position pos)
     getTexture(picture).draw(pos - getPicture(picture).origin);
 }
 
-/// Return the current picture of a tree, at the same speed as in the game
+/// Return the current picture of a tree
 /// @param tree Number of the tree type
 int getTreePicture(unsigned tree, Position point)
 {
@@ -173,7 +173,7 @@ int getLandscapeObjectPicture(Uint8 objectType)
         case 0x16: return MAPPIC_DOOR;
         case 0x17:
         {
-            // Same speed as in the game
+            // Milliseconds until the pictures repeat
             constexpr unsigned duration = 630 * 5 / 4;
             return OPEN_GATE + (SDL_GetTicks() % duration * NUM_OPEN_GATES / duration + 1) % NUM_OPEN_GATES;
         }

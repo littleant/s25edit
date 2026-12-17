@@ -89,7 +89,7 @@ enum PictureFile : int
 };
 constexpr int MAX_PICTURES_PER_FILE = 10000;
 
-/// Address of a picture by its file and its number in the file (as in RTTR)
+/// Address of a picture by its file and its number in the file
 constexpr int makePicture(PictureFile file, int number)
 {
     return file * MAX_PICTURES_PER_FILE + number;
