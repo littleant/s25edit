@@ -6,6 +6,8 @@
 
 #include "Brush.h"
 #include "MapData.h"
+#include "MapEditing.h"
+#include <string>
 #include <vector>
 
 enum class ToolKind
@@ -53,15 +55,28 @@ struct Tool
     bool operator!=(const Tool& other) const { return !(*this == other); }
 };
 
+struct ValueRange
+{
+    Uint8 min;
+    Uint8 max;
+};
+
 struct ToolOptions
 {
     /// Lower instead of raise, remove instead of add
     bool isReversed = false;
     /// Level the terrain instead of raising it
     bool isLeveling = false;
-    Uint8 minHeight = MIN_VERTEX_HEIGHT;
-    Uint8 maxHeight = MAX_VERTEX_HEIGHT;
+    // The tools only create values in these ranges. Each limit can be set by the user
+    ValueRange heights{MIN_VERTEX_HEIGHT, MAX_VERTEX_HEIGHT};
+    ValueRange oreAmounts{0, MAX_ORE_AMOUNT};
+    ValueRange graniteSizes{1, MAX_GRANITE_SIZE};
 };
+
+/// Return the range of the options that limits the tool or nullptr if there is none
+ValueRange* getRange(ToolOptions& options, const Tool& tool);
+/// Describe the range of the tool. It is the one of the heights if the tool has no own range
+std::string getLimitsText(const ToolOptions& options, const Tool& tool);
 
 /// Change the map with the tool at the given points
 void useTool(MapData& map, const Tool& tool, const ToolOptions& options, const std::vector<BrushPoint>& points);

@@ -44,7 +44,7 @@ Tool makeGraniteTool()
     Tool tool{ToolKind::Object};
     for(const Uint8 group : {0xCC, 0xCD})
     {
-        for(const Uint8 size : {1, 2, 3, 4, 5, 6})
+        for(Uint8 size = 1; size <= MAX_GRANITE_SIZE; size++)
             tool.values.push_back({size, group});
     }
     return tool;

@@ -97,7 +97,7 @@ private:
     void onKeyDown(const SDL_KeyboardEvent& key);
     /// Remember whether a key is pressed that changes the tool
     void setHeldKey(SDL_Keycode key, bool isPressed);
-    void changeHeightLimit(SDL_Keycode key);
+    void changeLimit(SDL_Keycode key);
     void drawCursor(const DisplayRectangle& shownArea) const;
     void drawStatusText() const;
 
