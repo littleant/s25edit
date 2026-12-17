@@ -14,6 +14,7 @@
 #include "globals.h"
 #include "gameData/LandscapeDesc.h"
 #include "gameData/TerrainDesc.h"
+#include "s25util/utf8.h"
 #include <cassert>
 #include <iostream>
 #include <string>
@@ -183,16 +184,24 @@ std::unique_ptr<bobMAP> CMap::loadMap(const boost::filesystem::path& filepath)
     return newMap;
 }
 
+std::string CMap::getMapname() const
+{
+    return s25util::ansiToUTF8(map->header.getName());
+}
+
 void CMap::setMapname(const std::string& name)
 {
-    // The file format also allows longer names, so keep them if they weren't changed
-    if(name != getMapname())
-        map->header.setName(name.substr(0, MAX_MAP_TEXT_LENGTH));
+    map->header.setName(s25util::utf8ToAnsi(name).substr(0, MAX_MAP_TEXT_LENGTH));
+}
+
+std::string CMap::getAuthor() const
+{
+    return s25util::ansiToUTF8(map->header.getAuthor());
 }
 
 void CMap::setAuthor(const std::string& author)
 {
-    map->header.setAuthor(author.substr(0, MAX_MAP_TEXT_LENGTH));
+    map->header.setAuthor(s25util::utf8ToAnsi(author).substr(0, MAX_MAP_TEXT_LENGTH));
 }
 
 void CMap::destructMap()
@@ -1208,10 +1217,10 @@ void CMap::render()
     CSurface::Draw(Surf_Map, global::bmpArray[CURSOR_SYMBOL_ARROW_UP].surface, rightMenubarPos - Extent(20, 220));
     // bugkill picture for quickload with text
     CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_BUGKILL].surface, rightMenubarPos + Position(-37, 162));
-    CFont::writeText(Surf_Map, "Load", Position(rightMenubarPos.x - 35, rightMenubarPos.y + 193));
+    CFont::writeText(Surf_Map.get(), "Load", Position(rightMenubarPos.x - 35, rightMenubarPos.y + 193));
     // bugkill picture for quicksave with text
     CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_BUGKILL].surface, rightMenubarPos + Position(-37, 200));
-    CFont::writeText(Surf_Map, "Save", Position(rightMenubarPos.x - 35, rightMenubarPos.y + 231));
+    CFont::writeText(Surf_Map.get(), "Save", Position(rightMenubarPos.x - 35, rightMenubarPos.y + 231));
 }
 
 static const TerrainDesc* getTerrainDesc(const bobMAP& map, Uint8 rawTextureId)

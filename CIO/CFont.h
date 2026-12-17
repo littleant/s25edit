@@ -11,13 +11,18 @@
 #include <memory>
 #include <string>
 
+/// Height of the letters without those parts that go below the line
+unsigned getFontHeight(FontSize size);
+/// Height of 1 line for the given font including vertical spacing
+unsigned getLineHeight(FontSize size);
+
+/// Text on the screen. All strings are UTF-8
 class CFont
 {
     friend class CDebug;
 
 private:
     Position pos_; ///< Position of the text (top-left)
-    Extent size_;  ///< Pixel extent of the rendered text
     std::string string_;
     FontSize fontsize_;
     FontColor color_, initialColor_;
@@ -29,12 +34,13 @@ public:
           FontColor color = FontColor::Yellow);
     // Access
     Position getPos() const { return pos_; }
-    Extent getSize() const { return size_; }
-    void setPos(Position pos);
-    void setFontsize(FontSize fontsize);
+    Extent getSize() const;
+    void setPos(Position pos) { pos_ = pos; }
+    FontSize getFontsize() const { return fontsize_; }
+    void setFontsize(FontSize fontsize) { fontsize_ = fontsize; }
     void setColor(FontColor color);
     FontColor getColor() const { return color_; }
-    void setText(std::string text);
+    void setText(std::string text) { string_ = std::move(text); }
     void setCallback(std::function<void(int)> callback, int param)
     {
         this->callback = std::move(callback);
@@ -45,7 +51,7 @@ public:
         callback = nullptr;
         clickedParam = 0;
     }
-    void setMouseData(SDL_MouseButtonEvent button) { setMouseData(button, Rect(pos_, size_)); }
+    void setMouseData(SDL_MouseButtonEvent button) { setMouseData(button, Rect(pos_, getSize())); }
     /// Handle a click in a custom clickable area (e.g. a full row), in the same coordinate system as pos_
     void setMouseData(SDL_MouseButtonEvent button, const Rect& clickArea);
 
@@ -57,16 +63,12 @@ public:
     static void draw(const std::string& string, Position pos, FontSize fontsize = FontSize::Small,
                      FontColor color = FontColor::Yellow, FontAlign align = FontAlign::Left);
 
-    /// Static helper: draw text onto an SDL surface (for terrain / minimap rendering).
-    static bool writeText(SDL_Surface* Surf_Dest, const std::string& string, unsigned x = 0, unsigned y = 0,
-                          FontSize fontsize = FontSize::Small, FontColor color = FontColor::Yellow,
-                          FontAlign align = FontAlign::Left);
-    static bool writeText(SdlSurface& Surf_Dest, const std::string& string, Position pos,
-                          FontSize fontsize = FontSize::Small, FontColor color = FontColor::Yellow,
-                          FontAlign align = FontAlign::Left)
-    {
-        return writeText(Surf_Dest.get(), string, pos.x, pos.y, fontsize, color, align);
-    }
+    /// Draw text onto a surface, as long as it fits on it
+    static void writeText(SDL_Surface* destination, const std::string& string, Position pos,
+                          FontSize fontsize = FontSize::Small, FontColor color = FontColor::Yellow);
+
+    /// Load the fonts. Must be called before using any text
+    static bool loadFonts();
 
     /// Compute the pixel width of a string without drawing it.
     static unsigned getTextWidth(const std::string& string, FontSize fontsize);

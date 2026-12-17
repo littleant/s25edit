@@ -76,6 +76,12 @@ void CControlContainer::setKeyboardData(const SDL_KeyboardEvent& key)
     }
 }
 
+void CControlContainer::setTextInput(const SDL_TextInputEvent& input)
+{
+    for(const auto& textfield : textfields)
+        textfield->setTextInput(input);
+}
+
 template<class T, class U>
 bool CControlContainer::eraseElement(T& collection, const U* element)
 {
@@ -155,13 +161,13 @@ bool CControlContainer::delStaticPicture(int picId)
     return false;
 }
 
-CTextfield* CControlContainer::addTextfield(Position pos, Uint16 cols, Uint16 rows, FontSize fontsize,
+CTextfield* CControlContainer::addTextfield(Position pos, unsigned cols, unsigned maxLength, FontSize fontsize,
                                             FontColor text_color, int bg_color, bool button_style)
 {
     pos = pos + Position(border.left, border.top);
 
     textfields.emplace_back(
-      std::make_unique<CTextfield>(pos, cols, rows, fontsize, text_color, bg_color, button_style));
+      std::make_unique<CTextfield>(pos, cols, maxLength, fontsize, text_color, bg_color, button_style));
     return textfields.back().get();
 }
 

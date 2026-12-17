@@ -78,6 +78,8 @@ private:
     void SetAppIcon();
     void setGLViewport();
     bool CreateWindowAndGLContext();
+    /// The window on top, if the user is typing in one of its text fields
+    CWindow* getWindowWithTextfield() const;
     bool isMapCursorFrozen() const;
     /// The position of button events may differ slightly from the frozen cursor
     void useFrozenCursorPos(SDL_MouseButtonEvent& button) const;

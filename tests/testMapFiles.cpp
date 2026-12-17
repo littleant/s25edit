@@ -10,7 +10,9 @@
 #include <libsiedler2/ArchivItem_Map.h>
 #include <libsiedler2/ArchivItem_Map_Header.h>
 #include <boost/filesystem.hpp>
+#include <boost/nowide/fstream.hpp>
 #include <boost/test/unit_test.hpp>
+#include <array>
 
 namespace bfs = boost::filesystem;
 using libsiedler2::ArchivItem_Map;
@@ -112,13 +114,35 @@ BOOST_AUTO_TEST_CASE(NewMapHasNoOwner)
 BOOST_AUTO_TEST_CASE(LongNamesAreCut)
 {
     CMap map(CMap::generateMap(), "");
-    map.getMap()->header.setName("A name with 23 letters.");
     map.setMapname("A name with 23 letters.");
-    BOOST_TEST(map.getMapname() == "A name with 23 letters.");
-    map.setMapname("B name with 23 letters.");
-    BOOST_TEST(map.getMapname() == "B name with 23 lett");
+    BOOST_TEST(map.getMapname() == "A name with 23 lett");
     map.setAuthor("An author with 26 letters.");
     BOOST_TEST(map.getAuthor() == "An author with 26 l");
+}
+
+BOOST_AUTO_TEST_CASE(NamesWithUmlauts)
+{
+    CMap map(CMap::generateMap(), "");
+    // 19 characters, but 25 bytes
+    const std::string name = u8"\u00C4\u00D6\u00DC\u00DF\u00E9 Gro\u00DFe Inseln!";
+    map.setMapname(name);
+    map.setAuthor(u8"J\u00F6rg \u0416");
+    BOOST_TEST(map.getMapname() == name);
+
+    TmpFile file(".swd");
+    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, *map.getMap()).success);
+    // The file contains the characters of the original game
+    std::array<char, 56> header;
+    boost::nowide::ifstream stream(file.filePath, std::ios::binary);
+    BOOST_TEST_REQUIRE(stream.read(header.data(), header.size()).good());
+    BOOST_TEST(std::string(&header[10], 19)
+               == "\x8E\x99\x9A\xE1\x82 Gro\xE1"
+                  "e Inseln!");
+    BOOST_TEST(std::string(&header[36]) == "J\x94rg ?");
+
+    CMap loaded(CMap::loadMap(file.filePath), "");
+    BOOST_TEST(loaded.getMapname() == name);
+    BOOST_TEST(loaded.getAuthor() == u8"J\u00F6rg ?");
 }
 
 BOOST_AUTO_TEST_CASE(FailedSavingKeepsTheOldFile)

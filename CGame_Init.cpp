@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CGame.h"
+#include "CIO/CFont.h"
 #include "CIO/CMenu.h"
 #include "CIO/CWindow.h"
 #include "CMap.h"
@@ -214,6 +215,8 @@ bool CGame::Init()
     }
 
     // Pictures in files without a palette use the one of an earlier file
+    if(!CFont::loadFonts())
+        return false;
     if(!loadPalette("DATA/EDITRES.IDX", PAL_RESOURCE) || !load("DATA/EDITRES.IDX") || !load("DATA/IO/EDITIO.IDX")
        || !loadPalette("DATA/EDITBOB.LST", PAL_EDITBOB) || !load("DATA/EDITBOB.LST"))
         return false;

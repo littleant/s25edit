@@ -67,6 +67,19 @@ void resetZoom(CMap* mapObj, Position cursorPos)
 }
 } // namespace
 
+CWindow* CGame::getWindowWithTextfield() const
+{
+    CWindow* topWindow = nullptr;
+    for(const auto& window : Windows)
+    {
+        if(!topWindow || window->getPriority() > topWindow->getPriority())
+            topWindow = window.get();
+    }
+    const bool hasTextfield =
+      topWindow && !topWindow->isWaste() && topWindow->isMarked() && topWindow->hasActiveInputElement();
+    return hasTextfield ? topWindow : nullptr;
+}
+
 bool CGame::isMapCursorFrozen() const
 {
     return MapObj && MapObj->isActive() && MapObj->isCursorFrozen();
@@ -87,34 +100,9 @@ void CGame::EventHandling(SDL_Event* Event)
     {
         case SDL_KEYDOWN:
         {
-            // NOTE: we will now deliver the data to menus, windows, map etc., sometimes we have to break the switch and
-            // stop
-            //      delivering earlier, for doing this we make use of a variable showing us the deliver status
-            bool delivered = false;
-            // now we walk through the windows and find out, if cursor is on one of these (ordered by priority)
-            // we have to change the prioritys of the windows (for rendering), so find the highest one
-            int highestPriority = 0;
-            for(auto& Window : Windows)
-            {
-                if(Window->getPriority() > highestPriority)
-                    highestPriority = Window->getPriority();
-            }
-
-            for(auto& Window : Windows)
-            {
-                if(!Window->isWaste() && Window->isMarked() && Window->getPriority() == highestPriority
-                   && Window->hasActiveInputElement())
-                {
-                    Window->setKeyboardData(Event->key);
-                    delivered = true;
-                    break;
-                }
-            }
-            // if (delivered)
-            //    break;
-
-            // deliver keyboard data to map if active
-            if(!delivered)
+            if(CWindow* window = getWindowWithTextfield())
+                window->setKeyboardData(Event->key);
+            else
             {
                 if(MapObj && MapObj->isActive())
                 {
@@ -161,6 +149,21 @@ void CGame::EventHandling(SDL_Event* Event)
                 default: break;
             }
 
+            break;
+        }
+
+        case SDL_TEXTINPUT:
+        {
+            if(CWindow* window = getWindowWithTextfield())
+                window->setTextInput(Event->text);
+            else
+            {
+                for(auto& Menu : Menus)
+                {
+                    if(Menu->isActive() && !Menu->isWaste())
+                        Menu->setTextInput(Event->text);
+                }
+            }
             break;
         }
 

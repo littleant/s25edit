@@ -208,9 +208,10 @@ public:
     const std::vector<unsigned>& getPlayersWithRemovedHQs() const { return playersWithRemovedHQs_; }
     const boost::filesystem::path& getFilepath() const { return filepath_; }
     void setFilepath(boost::filesystem::path filepath) { filepath_ = std::move(filepath); }
-    std::string getMapname() const { return map->header.getName(); }
+    // Name and author are UTF-8 here, but use the Windows character set in the map
+    std::string getMapname() const;
     void setMapname(const std::string& name);
-    std::string getAuthor() const { return map->header.getAuthor(); }
+    std::string getAuthor() const;
     void setAuthor(const std::string& author);
 
     void drawMinimap(std::vector<uint32_t>& pixels, int w, int h, int& scale);

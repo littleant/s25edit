@@ -8,26 +8,27 @@
 #include "../globals.h"
 #include "CFont.h"
 #include "CollisionDetection.h"
-#include <glad/glad.h>
-#include <cmath>
+#include "s25util/utf8.h"
+#include <iterator>
 
-CTextfield::CTextfield(Position pos, Uint16 cols, Uint16 rows, FontSize fontsize, FontColor text_color, int bg_color,
-                       bool button_style)
+/// Distance between the border and the text
+constexpr int padding = 2;
+
+/// Width of a text with letters of average width
+static unsigned getAverageWidth(unsigned numCharacters, FontSize fontsize)
 {
-    active = false;
-    this->cols = (cols < 1 ? 1 : cols);
-    this->rows = (rows < 1 ? 1 : rows);
-    // calc width by maximum number of chiffres (cols) + one blinking chiffre * average pixel_width of a chiffre
-    // (fontsize-3) + tolerance for borders
-    this->size_.x = (this->cols + 1) * (static_cast<unsigned>(fontsize) - 3) + 4;
-    // calc height ----------------| this is the row_separator from CFont.cpp    |----        + tolerance for borders
-    this->size_.y = this->rows * getLineHeight(fontsize) + 4;
-    setColor(bg_color);
-    // allocate memory for the text: chiffres (cols) + '\n' for each line * rows + blinking chiffre + '\0'
-    text_.resize((this->cols + 1) * this->rows + 2);
+    const std::string letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    return numCharacters * CFont::getTextWidth(letters, fontsize) / static_cast<unsigned>(letters.size());
+}
 
-    this->button_style = button_style;
-    textObj = std::make_unique<CFont>("", pos, fontsize, text_color);
+CTextfield::CTextfield(Position pos, unsigned cols, unsigned maxLength, FontSize fontsize, FontColor text_color,
+                       int bg_color, bool button_style)
+    : textObj(std::make_unique<CFont>("", pos, fontsize, text_color)),
+      // One more character for the cursor
+      size_(getAverageWidth(cols + 1, fontsize) + 2 * padding, getLineHeight(fontsize) + 2 * padding),
+      maxLength_(maxLength), active(false), button_style(button_style)
+{
+    setColor(bg_color);
 }
 
 Position CTextfield::getPos() const
@@ -88,30 +89,21 @@ void CTextfield::setTextColor(FontColor color)
 
 void CTextfield::setText(const std::string& text)
 {
-    char* txtPtr = this->text_.data();
-    int col_ctr = 1, row_ctr = 1;
+    text_.clear();
+    addText(text);
+    initialText_ = text_;
+}
 
-    for(char c : text)
-    {
-        if(txtPtr >= &this->text_.back() - 2)
-            break;
+std::string CTextfield::getText() const
+{
+    return s25util::utf32to8(text_);
+}
 
-        if(col_ctr > cols)
-        {
-            if(row_ctr < rows)
-            {
-                *txtPtr = '\n';
-                txtPtr++;
-                row_ctr++;
-            } else
-                break;
-            col_ctr = 1;
-        }
-
-        *txtPtr++ = c;
-        col_ctr++;
-    }
-    *txtPtr = '\0';
+void CTextfield::addText(const std::string& text)
+{
+    text_ += s25util::utf8to32(s25util::ansiToUTF8(text));
+    if(text_.size() > maxLength_)
+        text_.resize(maxLength_);
 }
 
 void CTextfield::setMouseData(SDL_MouseButtonEvent button)
@@ -129,93 +121,14 @@ void CTextfield::setMouseData(SDL_MouseButtonEvent button)
 
 void CTextfield::setKeyboardData(const SDL_KeyboardEvent& key)
 {
-    unsigned char chiffre = '\0';
-    char* txtPtr = text_.data();
-    int col_ctr = 1, row_ctr = 1;
+    if(active && key.type == SDL_KEYDOWN && key.keysym.sym == SDLK_BACKSPACE && !text_.empty())
+        text_.pop_back();
+}
 
-    if(!active)
-        return;
-
-    if(key.type == SDL_KEYDOWN)
-    {
-        // go to '\0'
-        while(*txtPtr != '\0')
-        {
-            col_ctr++;
-            if(*txtPtr == '\n')
-            {
-                row_ctr++;
-                col_ctr = 1;
-            }
-            txtPtr++;
-        }
-        // decrement col_ctr cause '\0' is not counted
-        col_ctr--;
-        // end of text memory reached? ( 'cols'-chiffres from the user + '\n' in each row * rows + blinking chiffre +
-        // '\0' -1 for pointer adress range
-        if(txtPtr >= &text_.back() - 2)
-        {
-            // end reached, user may only delete chiffres
-            if(key.keysym.sym != SDLK_BACKSPACE)
-                return;
-        }
-
-        switch(key.keysym.sym)
-        {
-            case SDLK_BACKSPACE:
-                if(txtPtr > text_.data())
-                {
-                    txtPtr--;
-                    *txtPtr = '\0';
-                }
-                break;
-
-            case SDLK_RETURN:
-                if(row_ctr < rows)
-                {
-                    *txtPtr = '\n';
-                    txtPtr++;
-                    *txtPtr = '\0';
-                }
-                break;
-
-            default:
-                if(col_ctr >= cols)
-                {
-                    if(row_ctr < rows)
-                    {
-                        *txtPtr = '\n';
-                        txtPtr++;
-                    } else
-                        break;
-                }
-                // decide which chiffre to save
-                if((key.keysym.sym >= 48 && key.keysym.sym <= 57) || key.keysym.sym == 32 || key.keysym.sym == 46
-                   || key.keysym.sym == 47)
-                    chiffre = (unsigned char)key.keysym.sym;
-                else if(key.keysym.sym >= 97 && key.keysym.sym <= 122)
-                {
-                    chiffre = (unsigned char)key.keysym.sym;
-                    // test for capital letters (small letter and shift pressed)
-                    if(key.keysym.mod & KMOD_SHIFT)
-                        chiffre -= 32;
-                } else if(key.keysym.sym == 45)
-                {
-                    chiffre = (unsigned char)key.keysym.sym;
-                    // test for '_' ('-' and shift pressed)
-                    if(key.keysym.mod & KMOD_SHIFT)
-                        chiffre = 95;
-                }
-
-                if(chiffre != '\0')
-                {
-                    *txtPtr = chiffre;
-                    txtPtr++;
-                    *txtPtr = '\0';
-                }
-                break;
-        }
-    }
+void CTextfield::setTextInput(const SDL_TextInputEvent& input)
+{
+    if(active)
+        addText(input.text);
 }
 
 void CTextfield::draw(Position parentOrigin)
@@ -253,19 +166,15 @@ void CTextfield::draw(Position parentOrigin)
         drawRect(area, 0xFF000000);
     }
 
-    // Prepare text with cursor
-    std::string displayText = getText();
-
-    // Add blinking cursor if active
+    std::u32string displayText = text_;
     if(blinking_chiffre && active)
-    {
-        displayText += '>';
-    }
+        displayText += U'>';
 
-    // Draw the text
-    if(!displayText.empty())
-    {
-        textObj->setText(displayText);
-        textObj->draw(Position(parentOrigin.x + 2, parentOrigin.y + 4));
-    }
+    // The end is where the user types, but the beginning says more about the text
+    const unsigned maxWidth = size_.x - 2 * padding;
+    while(CFont::getTextWidth(s25util::utf32to8(displayText), textObj->getFontsize()) > maxWidth)
+        displayText.erase(active ? displayText.begin() : std::prev(displayText.end()));
+
+    textObj->setText(s25util::utf32to8(displayText));
+    textObj->draw(parentOrigin + Position(padding, 2 * padding));
 }

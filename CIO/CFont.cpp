@@ -5,39 +5,33 @@
 
 #include "CFont.h"
 #include "../CSurface.h"
+#include "../Pictures.h"
 #include "../Texture.h"
 #include "../globals.h"
 #include "CollisionDetection.h"
-#include <cassert>
+#include "RttrConfig.h"
+#include "files.h"
+#include "s25util/utf8.h"
+#include <libsiedler2/Archiv.h>
+#include <libsiedler2/ArchivItem_BitmapBase.h>
+#include <libsiedler2/ArchivItem_Font.h>
+#include <map>
+#include <stdexcept>
+#include <tuple>
+#include <utility>
 
 CFont::CFont(std::string text, Position pos, FontSize fontsize, FontColor color)
     : pos_(pos), string_(std::move(text)), fontsize_(fontsize), color_(color), initialColor_(color), clickedParam(0)
-{
-    size_ = Extent(getTextWidth(string_, fontsize_), getLineHeight(fontsize_));
-}
+{}
 
-void CFont::setPos(Position pos)
+Extent CFont::getSize() const
 {
-    pos_ = pos;
-}
-
-void CFont::setFontsize(FontSize fontsize)
-{
-    fontsize_ = fontsize;
-    size_ = Extent(getTextWidth(string_, fontsize_), getLineHeight(fontsize_));
+    return Extent(getTextWidth(string_, fontsize_), getLineHeight(fontsize_));
 }
 
 void CFont::setColor(FontColor color)
 {
     initialColor_ = color_ = color;
-}
-
-void CFont::setText(std::string text)
-{
-    if(text == string_)
-        return;
-    this->string_ = std::move(text);
-    size_ = Extent(getTextWidth(string_, fontsize_), getLineHeight(fontsize_));
 }
 
 void CFont::setMouseData(SDL_MouseButtonEvent button, const Rect& clickArea)
@@ -64,130 +58,95 @@ void CFont::setMouseData(SDL_MouseButtonEvent button, const Rect& clickArea)
 }
 
 namespace {
-unsigned getIndexForChar(uint8_t c)
+struct Glyph
 {
-    // subtract 32 shows that we start by spacebar as 'zero-position'
-    if(c >= 32 && c <= 90)
-        return c - 32;
-    /* \ */
-    else if(c == 92)
-        return 59;
-    // _
-    else if(c == 95)
-        return 60;
-    // between 'a' and 'z'
-    else if(c >= 97 && c <= 122)
-        return c - 32 - 4;
-    // ©
-    else if(c == 169)
-        return 114;
-    // Ä
-    else if(c == 196)
-        return 100;
-    // Ç
-    else if(c == 199)
-        return 87;
-    // Ö
-    else if(c == 214)
-        return 106;
-    // Ü
-    else if(c == 220)
-        return 107;
-    // ß
-    else if(c == 223)
-        return 113;
-    // à
-    else if(c == 224)
-        return 92;
-    // á
-    else if(c == 225)
-        return 108;
-    // â
-    else if(c == 226)
-        return 90;
-    // ä
-    else if(c == 228)
-        return 91;
-    // ç
-    else if(c == 231)
-        return 93;
-    // è
-    else if(c == 232)
-        return 96;
-    // é
-    else if(c == 233)
-        return 89;
-    // ê
-    else if(c == 234)
-        return 94;
-    // ë
-    else if(c == 235)
-        return 95;
-    // ì
-    else if(c == 236)
-        return 99;
-    // í
-    else if(c == 237)
-        return 109;
-    // î
-    else if(c == 238)
-        return 98;
-    // ï
-    else if(c == 239)
-        return 97;
-    // ñ
-    else if(c == 241)
-        return 112;
-    // ò
-    else if(c == 242)
-        return 103;
-    // ó
-    else if(c == 243)
-        return 110;
-    // ô
-    else if(c == 244)
-        return 101;
-    // ö
-    else if(c == 246)
-        return 102;
-    // ù
-    else if(c == 249)
-        return 105;
-    // ú
-    else if(c == 250)
-        return 111;
-    // û
-    else if(c == 251)
-        return 104;
-    // ü
-    else if(c == 252)
-        return 88;
-    // chiffre not available, use '_' instead
-    return 60;
-}
+    SdlSurface surface;
+    Texture texture;
+};
 
-unsigned getIndexForChar(uint8_t c, FontSize fontsize, FontColor color)
+/// Contains one font for each FontSize
+libsiedler2::Archiv fonts;
+std::map<std::tuple<FontSize, FontColor, char32_t>, Glyph> glyphs;
+
+const libsiedler2::ArchivItem_BitmapBase& getPicture(char32_t c, FontSize fontsize)
 {
-    unsigned offset;
-    switch(fontsize)
+    const auto& font = static_cast<const libsiedler2::ArchivItem_Font&>(*fonts[static_cast<unsigned>(fontsize)]);
+    // Characters missing in the font are shown as the official replacement character
+    for(const char32_t character : {c, U'\uFFFD', U'?'})
     {
-        case FontSize::Small: offset = FONT9_SPACE; break;
-        default:
-        case FontSize::Medium: offset = FONT11_SPACE; break;
-        case FontSize::Large: offset = FONT14_SPACE; break;
+        if(character < font.size() && font[character])
+            return dynamic_cast<const libsiedler2::ArchivItem_BitmapBase&>(*font[character]);
     }
-    return offset + getIndexForChar(c) * NUM_FONT_COLORS + static_cast<unsigned>(color);
+    throw std::runtime_error("The font has no question mark");
 }
 
-unsigned getCharWidth(uint8_t c, FontSize fontsize, FontColor color)
+int getPaletteColor(FontColor color)
 {
-    // NOTE: there is a bug in the ansi 236 'ì' at fontsize 9, the width is 39, this is not useable, we will use the
-    // width of ansi 237 'í' instead
-    if(fontsize == FontSize::Small && c == 236)
-        c = 109;
-    return global::bmpArray[getIndexForChar(c, fontsize, color)].w;
+    switch(color)
+    {
+        case FontColor::Blue: return PLAYER_BLUE;
+        case FontColor::Red: return PLAYER_RED;
+        case FontColor::Orange: return PLAYER_ORANGE;
+        case FontColor::Green: return PLAYER_GREEN;
+        case FontColor::MintGreen: return PLAYER_MINTGREEN;
+        case FontColor::Yellow: return PLAYER_YELLOW;
+        case FontColor::BrightRed: return PLAYER_RED_BRIGHT;
+    }
+    return PLAYER_YELLOW;
+}
+
+/// The fonts contain thousands of characters, so only those that are used get converted
+Glyph& getGlyph(char32_t c, FontSize fontsize, FontColor color)
+{
+    Glyph& glyph = glyphs[std::make_tuple(fontsize, color, c)];
+    if(!glyph.surface)
+        glyph.surface = makeSurface(getPicture(c, fontsize), global::palArray[PAL_RESOURCE], getPaletteColor(color));
+    return glyph;
+}
+
+const Texture& getGlyphTexture(char32_t c, FontSize fontsize, FontColor color)
+{
+    Glyph& glyph = getGlyph(c, fontsize, color);
+    if(!glyph.texture.isValid())
+        glyph.texture.load(glyph.surface.get());
+    return glyph.texture;
+}
+
+std::u32string getCharacters(const std::string& text)
+{
+    // File names aren't always valid UTF-8 on Linux
+    return s25util::utf8to32(s25util::ansiToUTF8(text));
 }
 } // namespace
+
+unsigned getFontHeight(FontSize size)
+{
+    return getPicture(U'A', size).getHeight();
+}
+
+unsigned getLineHeight(FontSize size)
+{
+    switch(size)
+    {
+        case FontSize::Small: return getFontHeight(size) + 1;
+        case FontSize::Medium: return getFontHeight(size) + 2;
+        case FontSize::Large: break;
+    }
+    return getFontHeight(size) + 3;
+}
+
+bool CFont::loadFonts()
+{
+    glyphs.clear();
+    if(!loadArchive(RTTRCONFIG.expandPath(s25::folders::assetsBase) / "fonts.lst", fonts))
+        return false;
+    for(const FontSize size : {FontSize::Small, FontSize::Medium, FontSize::Large})
+    {
+        if(!dynamic_cast<const libsiedler2::ArchivItem_Font*>(fonts.get(static_cast<unsigned>(size))))
+            return false;
+    }
+    return true;
+}
 
 void CFont::draw(Position parentOrigin) const
 {
@@ -201,11 +160,7 @@ void CFont::draw(const std::string& string, Position pos, FontSize fontsize, Fon
     if(string.empty())
         return;
 
-    // Measure text width for alignment
-    unsigned totalWidth = 0;
-    for(unsigned char c : string)
-        totalWidth += getCharWidth(c, fontsize, color);
-
+    const unsigned totalWidth = getTextWidth(string, fontsize);
     // Apply alignment
     switch(align)
     {
@@ -216,91 +171,31 @@ void CFont::draw(const std::string& string, Position pos, FontSize fontsize, Fon
 
     // Draw each character as a textured quad
     Position curPos = pos;
-    for(unsigned char c : string)
+    for(const char32_t c : getCharacters(string))
     {
-        auto& tex = getBmpTexture(getIndexForChar(c, fontsize, color));
-        tex.draw(Rect(curPos, tex.getSize()));
-        curPos.x += tex.getSize().x;
+        const Texture& tex = getGlyphTexture(c, fontsize, color);
+        tex.draw(curPos);
+        curPos.x += static_cast<int>(tex.getSize().x);
     }
 }
 
-bool CFont::writeText(SDL_Surface* Surf_Dest, const std::string& string, unsigned x, unsigned y, FontSize fontsize,
-                      FontColor color, FontAlign align)
+void CFont::writeText(SDL_Surface* destination, const std::string& string, Position pos, FontSize fontsize,
+                      FontColor color)
 {
-    // data for necessary counting pixels depending on alignment
-    unsigned pixel_ctr_w = 0;
-    // counter for the drawed pixels (cause we dont want to draw outside of the surface)
-    unsigned pos_x = x;
-    unsigned pos_y = y;
-
-    if(!Surf_Dest || string.empty())
-        return false;
-
-    // are there enough vertical pixels to draw the chiffres?
-    if(Surf_Dest->h < static_cast<int>(y + static_cast<unsigned>(fontsize)))
-        return false;
-
-    // in case of right or middle alignment we must count the pixels first
-    auto pixel_count_loop = (align == FontAlign::Middle) || (align == FontAlign::Right);
-
-    // now lets draw the chiffres
-    auto chiffre = string.begin();
-    while(chiffre != string.end())
+    for(const char32_t c : getCharacters(string))
     {
-        const auto charW = getCharWidth(*chiffre, fontsize, color);
-        // if we only count pixels in this round
-        if(pixel_count_loop)
-        {
-            pixel_ctr_w += charW;
-
-            // if text is to long to go further left, stop loop and begin writing at x=0
-            if((align == FontAlign::Middle && pixel_ctr_w / 2 > x) || static_cast<int>(pixel_ctr_w) >= Surf_Dest->w)
-            {
-                pos_x = 0;
-                chiffre = string.begin();
-                pixel_count_loop = false;
-                continue;
-            }
-
-            ++chiffre;
-
-            // if this was the last chiffre go in normal mode and write the text to the specified position
-            if(chiffre == string.end())
-            {
-                chiffre = string.begin();
-
-                if(align == FontAlign::Middle)
-                    pos_x = x - pixel_ctr_w / 2;
-                else if(align == FontAlign::Right)
-                    pos_x = Surf_Dest->w - pixel_ctr_w;
-
-                pixel_count_loop = false;
-            }
-            continue;
-        }
-
-        // if right end of surface is reached, stop drawing chiffres
-        if(Surf_Dest->w < static_cast<int>(pos_x + charW))
-            break;
-
-        // draw the chiffre to the destination
-        CSurface::Draw(Surf_Dest, global::bmpArray[getIndexForChar(*chiffre, fontsize, color)].surface, pos_x, pos_y);
-
-        // set position for next chiffre
-        pos_x += charW;
-
-        // go to next chiffre
-        ++chiffre;
+        SDL_Surface* picture = getGlyph(c, fontsize, color).surface.get();
+        if(!picture || pos.x + picture->w > destination->w || pos.y + picture->h > destination->h)
+            return;
+        CSurface::Draw(destination, picture, pos.x, pos.y);
+        pos.x += picture->w;
     }
-
-    return true;
 }
 
 unsigned CFont::getTextWidth(const std::string& string, FontSize fontsize)
 {
-    unsigned w = 0;
-    for(unsigned char c : string)
-        w += getCharWidth(c, fontsize, FontColor::Yellow); // width is same for all colors
-
-    return w;
+    unsigned width = 0;
+    for(const char32_t c : getCharacters(string))
+        width += getPicture(c, fontsize).getWidth();
+    return width;
 }

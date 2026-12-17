@@ -20,6 +20,7 @@
 #include "MapFile.h"
 #include "globals.h"
 #include "helpers/format.hpp"
+#include "s25util/fileFuncs.h"
 #include "s25util/strAlgos.h"
 #include <glad/glad.h>
 #include <boost/filesystem.hpp>
@@ -140,6 +141,12 @@ void callback::ShowStatus(int Param)
             txt->setColor(FontColor::BrightRed);
             break;
 
+        case SHOW_INVALID_FILENAME:
+            assert(txt);
+            txt->setText("Invalid filename!");
+            txt->setColor(FontColor::BrightRed);
+            break;
+
         case SHOW_HQS_REMOVED:
             assert(txt);
             txt->setText("HQs removed!");
@@ -243,8 +250,10 @@ void callback::submenuOptions(int Param)
             if(TextResolution)
                 SubMenu->delText(TextResolution);
             TextResolution = SubMenu->addText(
-              helpers::format("Game Resolution: %d*%d / %s", global::s2->GameResolution.x, global::s2->GameResolution.y,
-                              (global::s2->fullscreen ? "Fullscreen" : "Window")),
+              // helpers::format would add separators for thousands
+              "Game Resolution: " + std::to_string(global::s2->GameResolution.x) + "*"
+                + std::to_string(global::s2->GameResolution.y) + " / "
+                + (global::s2->fullscreen ? "Fullscreen" : "Window"),
               Position(global::s2->GameResolution.x / 2 - 110, 50), FontSize::Medium);
             if(ButtonFullscreen)
                 SubMenu->delButton(ButtonFullscreen);
@@ -293,7 +302,7 @@ void callback::submenuOptions(int Param)
                     if(res.first < 800 && res.second < 600)
                         continue;
                     auto ratio = getAspectRatio(res.first, res.second);
-                    std::string label = helpers::format("%dx%d", res.first, res.second);
+                    std::string label = std::to_string(res.first) + "x" + std::to_string(res.second);
                     // Pad to 9 chars (4+1+4 = "1234x5678") for alignment
                     int padding = 9 - static_cast<int>(label.size());
                     if(padding > 0)
@@ -364,6 +373,7 @@ void callback::EditorHelpMenu(int Param)
     switch(Param)
     {
         case INITIALIZING_CALL:
+        {
             if(WNDHelp)
                 break;
             WNDHelp = global::s2->RegisterWindow(
@@ -374,79 +384,47 @@ void callback::EditorHelpMenu(int Param)
                                                   FontSize::Medium, FontColor::Yellow, BUTTON_GREEN1);
             SelectBoxHelp->addOption("User map path: " + global::userMapsPath.string());
             SelectBoxHelp->addOption("");
-            SelectBoxHelp->addOption("Help-Menu........................................................................"
-                                     "..............................F1");
-            SelectBoxHelp->addOption(
-              "Window/"
-              "Fullscreen...................................................................................Alt+Enter");
-            SelectBoxHelp->addOption(
-              "Zoom in/normal/out......................................................................F5/F6/"
-              "F7");
-            SelectBoxHelp->addOption(
-              "Scroll..........................................................................................."
-              "..................Arrow keys");
-            SelectBoxHelp->addOption(
-              "Cursor size 1-9 (of "
-              "11)....................................................................................1-9");
-            SelectBoxHelp->addOption(
-              "Make Cursor bigger/smaller........................................................................+/-");
-            SelectBoxHelp->addOption("Scissors-Mode...................................................................."
-                                     "...........................Ctrl");
-            SelectBoxHelp->addOption("Invert "
-                                     "mode............................................................................."
-                                     ".......................Shift");
+            const auto addLine = [SelectBoxHelp](std::string text, const std::string& keys) {
+                constexpr unsigned keysPos = 470;
+                while(CFont::getTextWidth(text, FontSize::Medium) < keysPos)
+                    text += '.';
+                SelectBoxHelp->addOption(text + keys);
+            };
+            addLine("Help-Menu", "F1");
+            addLine("Window/Fullscreen", "Alt+Enter");
+            addLine("Zoom in/normal/out", "F5/F6/F7");
+            addLine("Scroll", "Arrow keys");
+            addLine("Cursor size 1-9 (of 11)", "1-9");
+            addLine("Make Cursor bigger/smaller", "+/-");
+            addLine("Scissors-Mode", "Ctrl");
+            addLine("Invert mode", "Shift");
             SelectBoxHelp->addOption("(e.g. Lower altitude, remove player, lower resources)");
-            SelectBoxHelp->addOption("Plane "
-                                     "mode............................................................................."
-                                     "........................Alt");
-            SelectBoxHelp->addOption(
-              "Reduce/default/enlarge maximum height.....................................................Ins/Pos1/"
-              "PageUp");
+            addLine("Plane mode", "Alt");
+            addLine("Reduce/default/enlarge maximum height", "Ins/Home/PageUp");
             SelectBoxHelp->addOption("(can't increase beyond this)");
-            SelectBoxHelp->addOption("Reduce/default/enlarge minimum "
-                                     "height......................................................Del/End/"
-                                     "PageDown");
+            addLine("Reduce/default/enlarge minimum height", "Del/End/PageDown");
             SelectBoxHelp->addOption("(can't decrease below this)");
-            SelectBoxHelp->addOption(
-              "Undo............................................................................................."
-              ".......................Q");
-            SelectBoxHelp->addOption(
-              "Redo............................................................................................."
-              ".................SHIFT+Q");
+            addLine("Undo", "Q");
+            addLine("Redo", "Shift+Q");
             SelectBoxHelp->addOption("(just actions made with the cursor)");
-            SelectBoxHelp->addOption(
-              "Build help "
-              "on/"
-              "off.............................................................................................Space");
-            SelectBoxHelp->addOption("Castle-Mode......................................................................"
-                                     "..............................B");
+            addLine("Build help on/off", "Space");
+            addLine("Castle-Mode", "B");
             SelectBoxHelp->addOption("(planes the surrounding terrain");
             SelectBoxHelp->addOption(" so a castle can be build)");
-            SelectBoxHelp->addOption("Harbour-Mode....................................................................."
-                                     "...........................H");
+            addLine("Harbour-Mode", "H");
             SelectBoxHelp->addOption("(changes the surrounding terrain,");
             SelectBoxHelp->addOption(" so that a harbour can be build)");
-            SelectBoxHelp->addOption("Turn map by 180 "
-                                     "degrees.........................................................................."
-                                     ".....R");
-            SelectBoxHelp->addOption("Mirror upper half of map onto lower "
-                                     "half.....................................................X");
-            SelectBoxHelp->addOption("Mirror left half of map onto right "
-                                     "half..........................................................Y");
+            addLine("Turn map by 180 degrees", "R");
+            addLine("Mirror upper half of map onto lower half", "X");
+            addLine("Mirror left half of map onto right half", "Y");
             SelectBoxHelp->addOption("(overwrites the other half, can't be undone)");
-            SelectBoxHelp->addOption(
-              "Convert map \"on-the-fly\"  (Greenland/Winterworld/Wasteland).................G/W/O");
-            SelectBoxHelp->addOption(
-              "New/Original shadows (experimental)..........................................................P");
-            SelectBoxHelp->addOption(
-              "Lock/Unlock horizontal movement................................................................F9");
-            SelectBoxHelp->addOption(
-              "Lock/Unlock vertical movement....................................................................F10");
-            SelectBoxHelp->addOption(
-              "Turn borders "
-              "on/off......................................................................................F11");
-
+            addLine("Convert map \"on-the-fly\"  (Greenland/Winterworld/Wasteland)", "G/W/O");
+            addLine("New/Original shadows (experimental)", "P");
+            addLine("Lock/Unlock horizontal movement", "F9");
+            addLine("Lock/Unlock vertical movement", "F10");
+            addLine("Turn borders on/off", "F11");
             break;
+        }
 
         case CALL_FROM_GAMELOOP: break;
 
@@ -693,14 +671,14 @@ void callback::EditorSaveMenu(int Param)
                 MapObj = global::s2->getMapObj();
 
                 WNDSave->addText("Filename", Position(100, 2), FontSize::Small);
-                TXTF_Filename = WNDSave->addTextfield(Position(10, 13), 21, 1);
+                TXTF_Filename = WNDSave->addTextfield(Position(10, 13), 21, 200);
                 const bfs::path filePath = MapObj->getFilepath().empty() ? "MyMap" : MapObj->getFilepath();
                 TXTF_Filename->setText(filePath.filename().string());
                 WNDSave->addText("Mapname", Position(100, 38), FontSize::Small);
-                TXTF_Mapname = WNDSave->addTextfield(Position(10, 50), 21, 1);
+                TXTF_Mapname = WNDSave->addTextfield(Position(10, 50), 21, MAX_MAP_TEXT_LENGTH);
                 TXTF_Mapname->setText(MapObj->getMapname());
                 WNDSave->addText("Author", Position(100, 75), FontSize::Small);
-                TXTF_Author = WNDSave->addTextfield(Position(10, 87), 21, 1);
+                TXTF_Author = WNDSave->addTextfield(Position(10, 87), 21, MAX_MAP_TEXT_LENGTH);
                 TXTF_Author->setText(MapObj->getAuthor());
                 WNDSave->addButton(EditorSaveMenu, SAVEMAP, Position(170, 120), Extent(90, 20), BUTTON_GREY, "Save");
                 WNDSave->addButton(EditorSaveMenu, WINDOWQUIT, Position(170, 145), Extent(90, 20), BUTTON_RED1,
@@ -721,13 +699,29 @@ void callback::EditorSaveMenu(int Param)
 
         case SAVEMAP:
         {
+            bfs::path filename = MapObj->getFilepath().filename();
+            if(TXTF_Filename->isTextChanged() || filename.empty())
+            {
+                filename = TXTF_Filename->getText();
+                // Only files with these extensions can be loaded
+                const std::string extension = s25util::toLower(filename.extension().string());
+                if(extension != ".swd" && extension != ".wld")
+                    filename += ".SWD";
+                if(TXTF_Filename->getText().empty() || !isValidFileName(filename.string()))
+                {
+                    ShowStatus(INITIALIZING_CALL);
+                    ShowStatus(SHOW_INVALID_FILENAME);
+                    break;
+                }
+            }
             PleaseWait(INITIALIZING_CALL);
 
-            MapObj->setMapname(TXTF_Mapname->getText());
-            MapObj->setAuthor(TXTF_Author->getText());
-            bfs::path filepath = global::userMapsPath / TXTF_Filename->getText();
-            if(!filepath.has_extension())
-                filepath.replace_extension("SWD");
+            // The fields don't show everything if the map contains longer texts than the original editor allows
+            if(TXTF_Mapname->isTextChanged())
+                MapObj->setMapname(TXTF_Mapname->getText());
+            if(TXTF_Author->isTextChanged())
+                MapObj->setAuthor(TXTF_Author->getText());
+            const bfs::path filepath = global::userMapsPath / filename;
             MapObj->setFilepath(filepath);
             const MapSaveResult result = saveMapFile(filepath, *MapObj->getMap());
             playersWithoutSpaceInS2 = result.playersWithoutSpaceInS2;
@@ -1680,7 +1674,7 @@ void callback::EditorCursorMenu(int Param)
     static CMap* MapObj = nullptr;
     static int trianglePictureArrowUp = -1;
     static int trianglePictureArrowDown = -1;
-    static int trianglePictureRandom = -1;
+    static CFont* triangleTextRandom = nullptr;
     static CButton* CursorModeButton = nullptr;
     static CButton* CursorRandomButton = nullptr;
     static Position Pos{0, 0};
@@ -1734,13 +1728,12 @@ void callback::EditorCursorMenu(int Param)
                 WNDCursor->delStaticPicture(trianglePictureArrowDown);
                 trianglePictureArrowDown = -1;
                 // add random if necessary
-                if(trianglePictureRandom == -1)
-                    trianglePictureRandom =
-                      WNDCursor->addStaticPicture(Position(14, 76), FONT14_SPACE + 31 * 7 + 5); // Interrogation point
+                if(!triangleTextRandom)
+                    triangleTextRandom = WNDCursor->addText("?", Position(14, 76), FontSize::Large);
                 MapObj->setVertexFillRSU(false);
                 MapObj->setVertexFillUSD(false);
                 MapObj->setVertexFillRandom(true);
-            } else if(trianglePictureArrowUp == -1 && trianglePictureRandom == -1)
+            } else if(trianglePictureArrowUp == -1 && !triangleTextRandom)
             {
                 // only arrow down is shown, so upgrade to both arrows
                 // add arrow up
@@ -1751,7 +1744,7 @@ void callback::EditorCursorMenu(int Param)
                 MapObj->setVertexFillRSU(true);
                 MapObj->setVertexFillUSD(true);
                 MapObj->setVertexFillRandom(false);
-            } else if(trianglePictureArrowDown == -1 && trianglePictureRandom == -1)
+            } else if(trianglePictureArrowDown == -1 && !triangleTextRandom)
             {
                 // only arrow up is shown, so delete arrow up and add arrow down
                 // delete arrow up if necessary
@@ -1767,8 +1760,8 @@ void callback::EditorCursorMenu(int Param)
             } else
             {
                 // the interrogation point is shown, so set to arrow up
-                WNDCursor->delStaticPicture(trianglePictureRandom);
-                trianglePictureRandom = -1;
+                WNDCursor->delText(triangleTextRandom);
+                triangleTextRandom = nullptr;
                 // add arrow up if necessary
                 if(trianglePictureArrowUp == -1)
                     trianglePictureArrowUp = WNDCursor->addStaticPicture(Position(8, 74), CURSOR_SYMBOL_ARROW_UP);
@@ -1835,7 +1828,7 @@ void callback::EditorCursorMenu(int Param)
             MapObj = nullptr;
             trianglePictureArrowUp = -1;
             trianglePictureArrowDown = -1;
-            trianglePictureRandom = -1;
+            triangleTextRandom = nullptr;
             CursorModeButton = nullptr;
             CursorRandomButton = nullptr;
             break;
@@ -2874,7 +2867,7 @@ void callback::submenu1(int Param)
             picObject = SubMenu->addPicture(submenu1, PICOBJECT, Position(200, 30), MIS0BOBS_SHIP);
             picObject->setMotionParams(PICOBJECTENTRY, PICOBJECTLEAVE);
             SubMenu->addText("Textblock", Position(400, 200), FontSize::Large);
-            testTextfield = SubMenu->addTextfield(Position(400, 300), 10, 3);
+            testTextfield = SubMenu->addTextfield(Position(400, 300), 10, 30);
             testSelectBox = SubMenu->addSelectBox(Position(500, 500), Extent(300, 200));
             testSelectBox->addOption("Erste Option", submenu1, SELECTBOX_OPTION1);
             testSelectBox->addOption("Zweite Option", submenu1, SELECTBOX_OPTION2);
@@ -2938,7 +2931,7 @@ void callback::submenu1(int Param)
                 testWindowPicture =
                   testWindow->addPicture(submenu1, TESTWINDOWPICTURE, Position(10, 60), MIS2BOBS_FORTRESS);
                 testWindowPicture->setMotionParams(TESTWINDOWPICTUREENTRY, TESTWINDOWPICTURELEAVE);
-                testTextfield_testWindow = testWindow->addTextfield(Position(130, 30), 10, 3, FontSize::Large,
+                testTextfield_testWindow = testWindow->addTextfield(Position(130, 30), 10, 30, FontSize::Large,
                                                                     FontColor::Red, BUTTON_GREY, true);
                 testTextfield_testWindow->setText(
                   "This is a very long test text in order to destroy the text field completely once and for all");
