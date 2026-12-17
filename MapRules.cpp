@@ -9,9 +9,9 @@
 
 namespace {
 /// Return the 6 triangles that touch a point
-/// @param points Result of getPointsAround
-std::array<const TerrainDesc*, 6> getTerrainsAround(const MapData& map, const std::array<Position, 19>& points)
+std::array<const TerrainDesc*, 6> getTerrainsAround(const MapData& map, Position pos)
 {
+    const auto points = getPointsAround(map, pos);
     const MapNode& node = map.getVertex(points[0]);
     const MapNode& upperLeft = map.getVertex(points[1]);
     return {map.getTerrain(upperLeft.rsuTexture),
@@ -22,8 +22,9 @@ std::array<const TerrainDesc*, 6> getTerrainsAround(const MapData& map, const st
             map.getTerrain(map.getVertex(points[3]).usdTexture)};
 }
 
-BuildingPlace getPlaceFromTerrain(const std::array<const TerrainDesc*, 6>& terrains)
+BuildingPlace getPlaceFromTerrain(const MapData& map, Position pos)
 {
+    const auto terrains = getTerrainsAround(map, pos);
     unsigned numBuilding = 0, numMine = 0, numFlag = 0;
     for(const TerrainDesc* terrain : terrains)
     {
@@ -147,7 +148,10 @@ BuildingPlace limitByHeadquarters(const MapData& map, const std::array<Position,
 BuildingPlace getBuildingPlace(const MapData& map, Position pos)
 {
     const auto points = getPointsAround(map, pos);
-    BuildingPlace result = getPlaceFromTerrain(getTerrainsAround(map, points));
+    BuildingPlace result = getPlaceFromTerrain(map, pos);
+    // A building needs a flag at the lower right
+    if(result > BuildingPlace::Flag && getPlaceFromTerrain(map, points[6]) == BuildingPlace::Nothing)
+        result = BuildingPlace::Flag;
     result = limitByHeight(map, points, result);
     result = limitByObjects(map, points, result);
     return limitByHeadquarters(map, points, result);
@@ -169,7 +173,7 @@ bool isCoveredByCastleRuin(const MapData& map, Position pos)
 ResourceKind getPossibleResource(const MapData& map, Position pos)
 {
     const auto points = getPointsAround(map, pos);
-    const auto terrains = getTerrainsAround(map, points);
+    const auto terrains = getTerrainsAround(map, pos);
     const auto areAll = [&](ETerrain property) {
         return std::all_of(terrains.begin(), terrains.end(),
                            [property](const TerrainDesc* terrain) { return terrain && terrain->is(property); });
