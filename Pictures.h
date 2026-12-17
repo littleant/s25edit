@@ -18,7 +18,8 @@ class ArchivItem_Palette;
 /// Load a file with pictures. They only contain color numbers, so they don't get a useful palette
 bool loadArchive(const boost::filesystem::path& file, libsiedler2::Archiv& archive);
 
-/// Convert a picture. The parts in the color of the player start with the given color number of the palette
+/// Convert a picture. The parts in the color of the player start with the given color number of the palette.
+/// Shadows get the same darkness as in the game.
 libsiedler2::PixelBufferBGRA makePixels(const libsiedler2::ArchivItem_BitmapBase& picture,
                                         const libsiedler2::ArchivItem_Palette& palette, int playerColor);
 

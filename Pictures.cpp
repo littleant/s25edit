@@ -8,7 +8,6 @@
 #include <libsiedler2/Archiv.h>
 #include <libsiedler2/ArchivItem_BitmapBase.h>
 #include <libsiedler2/ArchivItem_Bitmap_Player.h>
-#include <libsiedler2/ArchivItem_Bitmap_Shadow.h>
 #include <libsiedler2/ArchivItem_Palette.h>
 #include <libsiedler2/ErrorCodes.h>
 #include <libsiedler2/libsiedler2.h>
@@ -22,6 +21,7 @@ using libsiedler2::ArchivItem_Bitmap_Player;
 using libsiedler2::ArchivItem_BitmapBase;
 using libsiedler2::ArchivItem_Palette;
 using libsiedler2::BobType;
+using libsiedler2::ColorBGRA;
 using libsiedler2::PixelBufferBGRA;
 
 bool loadArchive(const boost::filesystem::path& file, Archiv& archive)
@@ -42,7 +42,8 @@ bool loadArchive(const boost::filesystem::path& file, Archiv& archive)
 PixelBufferBGRA makePixels(const ArchivItem_BitmapBase& picture, const ArchivItem_Palette& palette, int playerColor)
 {
     const BobType type = picture.getBobType();
-    const bool hasTransparency = type == BobType::BitmapRLE || type == BobType::BitmapPlayer;
+    const bool isShadow = type == BobType::BitmapShadow;
+    const bool hasTransparency = type == BobType::BitmapRLE || type == BobType::BitmapPlayer || isShadow;
     const auto* playerPicture = dynamic_cast<const ArchivItem_Bitmap_Player*>(&picture);
     PixelBufferBGRA result(picture.getWidth(), picture.getHeight());
     for(unsigned y = 0; y < picture.getHeight(); y++)
@@ -53,7 +54,7 @@ PixelBufferBGRA makePixels(const ArchivItem_BitmapBase& picture, const ArchivIte
             if(playerPicture && playerPicture->isPlayerColor(x, y))
                 color = static_cast<Uint8>(playerColor + playerPicture->getPlayerColorIdx(x, y));
             if(color != ArchivItem_Palette::DEFAULT_TRANSPARENT_IDX || !hasTransparency)
-                result.set(x, y, palette.get(color));
+                result.set(x, y, isShadow ? ColorBGRA(0, 0, 0, 0x40) : ColorBGRA(palette.get(color)));
         }
     }
     return result;
@@ -111,7 +112,7 @@ bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, Pal
     for(unsigned i = 0; i < archive.size(); i++)
     {
         const auto* item = dynamic_cast<const ArchivItem_BitmapBase*>(archive[i]);
-        if(!item || item->getBobType() == BobType::BitmapShadow)
+        if(!item)
             continue;
         Picture& picture = pictures[file][i];
         picture.nx = item->getNx();
