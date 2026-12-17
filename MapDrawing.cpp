@@ -192,6 +192,14 @@ int getObjectPicture(const MapNode& node)
     }
 }
 
+/// Return the shadow of a picture that is shown for an object
+int getShadowPicture(int objectPicture)
+{
+    if(objectPicture / MAX_PICTURES_PER_FILE != FILE_MAP)
+        return objectPicture + 1;
+    return objectPicture + (objectPicture < MAPPIC_MUSHROOM1 ? 150 : 100);
+}
+
 /// Return the picture for a resource or 0 if it is not shown
 int getResourcePicture(Uint8 resource)
 {
@@ -470,7 +478,11 @@ void drawObjects(const bobMAP& map, const DisplayRectangle& view, bool showBuild
                 continue;
 
             if(const int picture = getObjectPicture(node))
+            {
+                if(node.objectInfo != 0x80) // The flag of a headquarters has no shadow
+                    drawOnPoint(getShadowPicture(picture), pos);
                 drawOnPoint(picture, pos);
+            }
             if(const int picture = getResourcePicture(node.resource))
             {
                 for(int i = 1; i <= node.resource % 8; i++)
