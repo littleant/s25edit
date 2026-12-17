@@ -6,8 +6,8 @@
 
 #include "Texture.h"
 #include "defines.h"
-#include <boost/filesystem/path.hpp>
 #include <libsiedler2/PixelBufferBGRA.h>
+#include <boost/filesystem/path.hpp>
 
 namespace libsiedler2 {
 class Archiv;
@@ -26,9 +26,9 @@ libsiedler2::PixelBufferBGRA makePixels(const libsiedler2::ArchivItem_BitmapBase
 /// A picture of the original game
 struct Picture
 {
-    /// Position in the picture that is placed on the point of the map
-    Uint16 nx = 0;
-    Uint16 ny = 0;
+    /// Position in the picture that is placed on the point of the map. It may lie outside of the picture
+    Sint16 nx = 0;
+    Sint16 ny = 0;
     Uint16 w = 0;
     Uint16 h = 0;
     Extent16 getSize() const { return {w, h}; }
@@ -47,6 +47,10 @@ Texture& getTexture(int picture, bool filterLinear = false);
 /// Pictures use the palette of their file. If it has none, the default palette is used.
 /// @param filepath Path relative to the folder of the original game
 bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, PaletteId defaultPalette);
+
+/// Load the pictures of a landscape
+/// @param filepath Path relative to the folder of the original game
+bool loadMapPictures(const boost::filesystem::path& filepath);
 
 /// Load the (first) palette of a file of the original game
 bool loadPalette(const boost::filesystem::path& file, PaletteId id);
