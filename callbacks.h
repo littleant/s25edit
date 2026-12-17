@@ -22,7 +22,8 @@ enum
     SHOW_SAVED = 1,
     SHOW_SAVING_FAILED,
     SHOW_LOADING_FAILED,
-    SHOW_INVALID_FILENAME
+    SHOW_INVALID_FILENAME,
+    SHOW_HQS_REMOVED
 };
 void ShowStatus(int Param);
 void mainmenu(int Param);
