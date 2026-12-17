@@ -100,6 +100,28 @@ Texture& getTexture(int picture, bool filterLinear)
     return result.texture;
 }
 
+static Picture convertPicture(const ArchivItem_BitmapBase& item, const ArchivItem_Palette& palette)
+{
+    Picture result;
+    result.nx = item.getNx();
+    result.ny = item.getNy();
+    result.w = item.getWidth();
+    result.h = item.getHeight();
+    result.pixels = makePixels(item, palette, PLAYER_BLUE);
+    return result;
+}
+
+static void convertPictures(PictureFile file, const Archiv& archive, const ArchivItem_Palette& palette)
+{
+    pictures[file].clear();
+    pictures[file].resize(archive.size());
+    for(unsigned i = 0; i < archive.size(); i++)
+    {
+        if(const auto* item = dynamic_cast<const ArchivItem_BitmapBase*>(archive[i]))
+            pictures[file][i] = convertPicture(*item, palette);
+    }
+}
+
 bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, PaletteId defaultPalette)
 {
     pictures[file].clear();
@@ -107,19 +129,39 @@ bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, Pal
     if(!loadArchive(global::gameDataFilePath / filepath, archive))
         return false;
     const ArchivItem_Palette* ownPalette = findPalette(filepath, archive);
-    const ArchivItem_Palette& palette = ownPalette ? *ownPalette : palettes[defaultPalette];
-    pictures[file].resize(archive.size());
-    for(unsigned i = 0; i < archive.size(); i++)
+    convertPictures(file, archive, ownPalette ? *ownPalette : palettes[defaultPalette]);
+    return true;
+}
+
+bool loadMapPictures(const boost::filesystem::path& filepath)
+{
+    pictures[FILE_MAP].clear();
+    pictures[FILE_OPEN_GATE].clear();
+    Archiv archive, paletteArchive;
+    if(!loadArchive(global::gameDataFilePath / filepath, archive))
+        return false;
+    const ArchivItem_Palette* palette = findPalette(filepath, archive);
+    if(!palette)
+        return false;
+    convertPictures(FILE_MAP, archive, *palette);
+
+    // The light in the gate uses 4 neighboring colors, which move by one color with each step. The palettes of the
+    // landscapes contain the moving water there.
+    const boost::filesystem::path gatePaletteFile = "GFX/PALETTE/PAL5.BBM";
+    const auto* gate =
+      dynamic_cast<const ArchivItem_BitmapBase*>(archive.get(MAPPIC_DOOR_OPEN % MAX_PICTURES_PER_FILE));
+    if(!gate || !loadArchive(global::gameDataFilePath / gatePaletteFile, paletteArchive))
+        return false;
+    palette = findPalette(gatePaletteFile, paletteArchive);
+    if(!palette)
+        return false;
+    for(int step = 0; step < NUM_OPEN_GATES; step++)
     {
-        const auto* item = dynamic_cast<const ArchivItem_BitmapBase*>(archive[i]);
-        if(!item)
-            continue;
-        Picture& picture = pictures[file][i];
-        picture.nx = item->getNx();
-        picture.ny = item->getNy();
-        picture.w = item->getWidth();
-        picture.h = item->getHeight();
-        picture.pixels = makePixels(*item, palette, PLAYER_BLUE);
+        constexpr int firstColor = 248;
+        ArchivItem_Palette stepPalette = *palette;
+        for(int i = 0; i < NUM_OPEN_GATES; i++)
+            stepPalette.set(firstColor + i, palette->get(firstColor + (i + step) % NUM_OPEN_GATES));
+        pictures[FILE_OPEN_GATE].push_back(convertPicture(*gate, stepPalette));
     }
     return true;
 }

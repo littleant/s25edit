@@ -126,6 +126,8 @@ enum PictureFile : int
     FILE_MIS5BOBS,
     // MAP00, MAP01 or MAP02, depending on the landscape of the map
     FILE_MAP,
+    // Not a file, but the glowing steps of the open gate from FILE_MAP
+    FILE_OPEN_GATE,
     NUM_PICTURE_FILES
 };
 constexpr int MAX_PICTURES_PER_FILE = 10000;
@@ -474,6 +476,10 @@ enum
     MAPPIC_SHRUB7,
     MAPPIC_SNOWMAN,
     MAPPIC_DOOR,
+    MAPPIC_DOOR_OPEN,
+
+    OPEN_GATE = makePicture(FILE_OPEN_GATE, 0),
+    NUM_OPEN_GATES = 4,
 };
 
 /// Palettes for pictures in files without an own palette
@@ -481,7 +487,6 @@ enum PaletteId
 {
     PAL_RESOURCE,
     PAL_EDITBOB,
-    PAL_MAPxx,
     NUM_PALETTES
 };
 

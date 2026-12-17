@@ -136,9 +136,7 @@ void CMap::undoOrRedo(void (MapHistory::*action)(MapData&))
 
 void CMap::loadMapPics()
 {
-    const std::string picFile = "DATA/MAP0" + std::to_string(map_.type) + ".LST";
-    loadPalette(picFile, PAL_MAPxx);
-    loadPictures(FILE_MAP, picFile, PAL_MAPxx);
+    loadMapPictures("DATA/MAP0" + std::to_string(map_.type) + ".LST");
 }
 
 void CMap::startScrolling(Position pos)
