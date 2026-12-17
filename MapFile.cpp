@@ -85,9 +85,10 @@ std::optional<MapData> loadMapFile(const bfs::path& filepath)
         }
 
         const ArchivItem_Map_Header& header = fileMap.getHeader();
+        const auto isValidSize = [](int size) { return size >= MIN_MAP_SIZE && size <= MAX_MAP_SIZE; };
         // Maps repeat in all directions. Every other row is shifted, so the last row only fits to the first one if the
         // height is even. The game doesn't support other maps either.
-        if(header.getGfxSet() > MAP_WINTERLAND || header.getWidth() == 0 || header.getHeight() == 0
+        if(header.getGfxSet() > MAP_WINTERLAND || !isValidSize(header.getWidth()) || !isValidSize(header.getHeight())
            || header.getHeight() % 2 != 0)
         {
             std::cerr << "Invalid landscape or size in " << filepath << std::endl;

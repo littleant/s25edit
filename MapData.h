@@ -25,9 +25,9 @@ constexpr int PIXELS_PER_HEIGHT = 5;
 
 // maximum players for a map
 constexpr auto MAXPLAYERS = 16;
-// maximum map size
-constexpr auto MAXMAPWIDTH = 1024;
-constexpr auto MAXMAPHEIGHT = 1024;
+/// Limits for the width and the height of a map. The game rejects larger maps
+constexpr int MIN_MAP_SIZE = 32;
+constexpr int MAX_MAP_SIZE = 2048;
 
 enum TriangleTerrainType
 {

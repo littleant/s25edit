@@ -95,6 +95,17 @@ BOOST_AUTO_TEST_CASE(UnusualFiles)
     BOOST_TEST(!!loadMapFile(file.filePath));
     BOOST_TEST_REQUIRE(saveMapFile(file.filePath, makeMap(32, 33)).success);
     BOOST_TEST(!loadMapFile(file.filePath));
+
+    const auto canBeLoaded = [&file](unsigned width, unsigned height) {
+        BOOST_TEST_REQUIRE(saveMapFile(file.filePath, makeMap(width, height)).success);
+        return !!loadMapFile(file.filePath);
+    };
+    BOOST_TEST(canBeLoaded(32, 2048));
+    BOOST_TEST(canBeLoaded(2048, 32));
+    BOOST_TEST(!canBeLoaded(31, 32));
+    BOOST_TEST(!canBeLoaded(32, 30));
+    BOOST_TEST(!canBeLoaded(2049, 32));
+    BOOST_TEST(!canBeLoaded(32, 2050));
 }
 
 BOOST_AUTO_TEST_CASE(NewMapHasNoOwner)
