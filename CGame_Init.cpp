@@ -4,15 +4,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CGame.h"
-#include "CIO/CFile.h"
 #include "CIO/CMenu.h"
 #include "CIO/CWindow.h"
 #include "CMap.h"
+#include "Pictures.h"
 #include "callbacks.h"
 #include "globals.h"
 #include "lua/GameDataLoader.h"
 #include <glad/glad.h>
+#include <boost/nowide/fstream.hpp>
 #include <iostream>
+#include <string>
 
 bool CGame::CreateWindowAndGLContext()
 {
@@ -142,32 +144,19 @@ bool CGame::Init()
         std::cout << "failure";
         return false;
     }
-    CFile::init();
+    // The position in the list must match the order in the enumeration of the pictures
+    unsigned nextPicture = 0;
+    const auto load = [&nextPicture](const std::string& file, unsigned palette = PAL_RESOURCE) {
+        return loadPictures(file, nextPicture, palette);
+    };
+    // Only Gold contains all pictures. Use a similar one in other versions
+    const auto loadOneOf = [&load](const std::string& file, const std::string& alternativeFile) {
+        return load(file) || load(alternativeFile);
+    };
 
-    /*NOTE: its important to load a palette at first,
-     *      otherwise all images will be black (in exception of the LBM-Files, they have their own palette).
-     *      if its necessary to load pictures from a
-     *      specified file with a special palette, so
-     *      load this palette from a file and set
-     *      CFile::palActual = CFile::palArray - 1 (--> last loaden palette)
-     *      and after loading the images set
-     *      CFile::palActual = CFile::palArray (--> first palette)
-     */
-
-    // load some pictures (after all the splash-screens)
-    // at first GFX/PICS/SETUP997.LBM, cause this is the S2-loading picture
-    std::cout << "\nLoading file: GFX/PICS/SETUP997.LBM...";
-    if(!CFile::open_file(global::gameDataFilePath / "GFX/PICS/SETUP997.LBM", LBM))
-    {
-        std::cout << "failure";
-        // if SETUP997.LBM doesn't exist, it's probably settlers2+mission cd and there we have SETUP998.LBM instead
-        std::cout << "\nTry to load file: GFX/PICS/SETUP998.LBM instead...";
-        if(!CFile::open_file(global::gameDataFilePath / "GFX/PICS/SETUP998.LBM", LBM))
-        {
-            std::cout << "failure";
-            return false;
-        }
-    }
+    // Shown while loading
+    if(!loadOneOf("GFX/PICS/SETUP997.LBM", "GFX/PICS/SETUP998.LBM"))
+        return false;
 
     // Create texture for splash background
     splashBg_.load(global::bmpArray[SPLASHSCREEN_LOADING_S2SCREEN].surface.get(), true);
@@ -185,147 +174,61 @@ bool CGame::Init()
         return false;
     }
 
-    // continue loading pictures
     for(const std::string file :
         {"GFX/PICS/SETUP000.LBM", "GFX/PICS/SETUP010.LBM", "GFX/PICS/SETUP011.LBM", "GFX/PICS/SETUP012.LBM",
          "GFX/PICS/SETUP013.LBM", "GFX/PICS/SETUP014.LBM", "GFX/PICS/SETUP015.LBM"})
     {
-        std::cout << "\nLoading file: " << file << "...";
-        if(!CFile::open_file(global::gameDataFilePath / file, LBM))
-        {
-            std::cout << "failure";
-            // if it doesn't exist, it's probably settlers2+missioncd and we simply load SETUP010.LBM instead
-            std::cout << "\nLoading file: GFX/PICS/SETUP010.LBM instead...";
-            if(!CFile::open_file(global::gameDataFilePath / "GFX/PICS/SETUP010.LBM", LBM))
-            {
-                std::cout << "failure";
-                return false;
-            }
-        }
+        if(!loadOneOf(file, "GFX/PICS/SETUP010.LBM"))
+            return false;
     }
-
     for(const std::string file :
         {"GFX/PICS/SETUP666.LBM", "GFX/PICS/SETUP667.LBM", "GFX/PICS/SETUP801.LBM", "GFX/PICS/SETUP802.LBM",
          "GFX/PICS/SETUP803.LBM", "GFX/PICS/SETUP804.LBM", "GFX/PICS/SETUP805.LBM", "GFX/PICS/SETUP806.LBM",
          "GFX/PICS/SETUP810.LBM", "GFX/PICS/SETUP811.LBM", "GFX/PICS/SETUP895.LBM", "GFX/PICS/SETUP896.LBM"})
     {
-        std::cout << "\nLoading file: " << file << "...";
-        if(!CFile::open_file(global::gameDataFilePath / file, LBM))
-        {
-            std::cout << "failure";
+        if(!load(file))
             return false;
-        }
     }
-
     for(const std::string file : {"GFX/PICS/SETUP897.LBM", "GFX/PICS/SETUP898.LBM"})
     {
-        std::cout << "\nLoading file: " << file << "...";
-        if(!CFile::open_file(global::gameDataFilePath / file, LBM))
-        {
-            std::cout << "failure";
-            // if it doesn't exist, it's probably settlers2+missioncd and we simply load SETUP896.LBM instead
-            std::cout << "\nLoading file: GFX/PICS/SETUP896.LBM instead...";
-            if(!CFile::open_file(global::gameDataFilePath / "GFX/PICS/SETUP896.LBM", LBM))
-            {
-                std::cout << "failure";
-                return false;
-            }
-        }
+        if(!loadOneOf(file, "GFX/PICS/SETUP896.LBM"))
+            return false;
     }
-
     for(const std::string file :
         {"GFX/PICS/SETUP899.LBM", "GFX/PICS/SETUP990.LBM", "GFX/PICS/WORLD.LBM", "GFX/PICS/WORLDMSK.LBM"})
     {
-        std::cout << "\nLoading file: " << file << "...";
-        if(!CFile::open_file(global::gameDataFilePath / file, LBM))
+        if(!load(file))
+            return false;
+    }
+
+    // Tables with the shades of all colors, only used for drawing with 8 bits per pixel
+    for(unsigned i = 0; i < 3; i++)
+    {
+        const std::string file = "DATA/TEXTURES/GOU" + std::to_string(i + 5) + ".DAT";
+        boost::nowide::ifstream stream(global::gameDataFilePath / file, std::ios::binary);
+        if(!stream.read(reinterpret_cast<char*>(gouData[i]), sizeof(gouData[i])))
         {
-            std::cout << "failure";
+            std::cerr << "Could not read " << file << std::endl;
             return false;
         }
     }
 
-    // load gouraud data
-    for(const std::string file : {"DATA/TEXTURES/GOU5.DAT", "DATA/TEXTURES/GOU6.DAT", "DATA/TEXTURES/GOU7.DAT"})
-    {
-        std::cout << "\nLoading file: " << file << "...";
-        if(!CFile::open_file(global::gameDataFilePath / file, GOU))
-        {
-            std::cout << "failure";
-            return false;
-        }
-    }
+    // Pictures in files without a palette use the one of an earlier file
+    if(!loadPalette("DATA/EDITRES.IDX", PAL_RESOURCE) || !load("DATA/EDITRES.IDX") || !load("DATA/IO/EDITIO.IDX")
+       || !loadPalette("DATA/EDITBOB.LST", PAL_EDITBOB) || !load("DATA/EDITBOB.LST"))
+        return false;
 
-    // load only the palette at this time from editres.idx
-    std::cout << "\nLoading palette from file: DATA/EDITRES.IDX...";
-    if(!CFile::open_file(global::gameDataFilePath / "DATA/EDITRES.IDX", IDX, true))
-    {
-        std::cout << "failure";
-        return false;
-    }
-    // set the right palette
-    CFile::set_palActual(CFile::get_palArray() - 1);
-    std::cout << "\nLoading file: DATA/EDITRES.IDX...";
-    if(!CFile::open_file(global::gameDataFilePath / "DATA/EDITRES.IDX", IDX))
-    {
-        std::cout << "failure";
-        return false;
-    }
-    // set back palette
-    CFile::set_palActual(CFile::get_palArray());
-    // load only the palette at this time from editio.idx
-    std::cout << "\nLoading palette from file: DATA/IO/EDITIO.IDX...";
-    if(!CFile::open_file(global::gameDataFilePath / "DATA/IO/EDITIO.IDX", IDX, true))
-    {
-        std::cout << "failure";
-        return false;
-    }
-    // set the right palette
-    CFile::set_palActual(CFile::get_palArray() - 1);
-    std::cout << "\nLoading file: DATA/IO/EDITIO.IDX...";
-    if(!CFile::open_file(global::gameDataFilePath / "DATA/IO/EDITIO.IDX", IDX))
-    {
-        std::cout << "failure";
-        return false;
-    }
-    // set back palette
-    CFile::set_palActual(CFile::get_palArray());
-    std::cout << "\nLoading file: DATA/EDITBOB.LST...";
-    if(!CFile::open_file(global::gameDataFilePath / "DATA/EDITBOB.LST", LST))
-    {
-        std::cout << "failure";
-        return false;
-    }
-
-    // texture tilesets
     for(const std::string file : {"GFX/TEXTURES/TEX5.LBM", "GFX/TEXTURES/TEX6.LBM", "GFX/TEXTURES/TEX7.LBM"})
     {
-        std::cout << "\nLoading file: " << file << "...";
-        if(!CFile::open_file(global::gameDataFilePath / file, LBM))
-        {
-            std::cout << "failure";
+        if(!loadTerrainPicture(file, nextPicture))
             return false;
-        }
     }
 
-    /*
-    std::cout << "\nLoading palette from file: GFX/PALETTE/PAL5.BBM...";
-    if ( !CFile::open_file(global::gameDataFilePath / "GFX/PALETTE/PAL5.BBM", BBM, true) )
-    {
-        std::cout << "failure";
-        return false;
-    }
-    */
-
-    // EVERY MISSION-FILE SHOULD BE LOADED SEPARATLY IF THE SPECIFIED MISSION GOES ON -- SO THIS IS TEMPORARY
     for(const std::string file : {"DATA/MIS0BOBS.LST", "DATA/MIS1BOBS.LST", "DATA/MIS2BOBS.LST", "DATA/MIS3BOBS.LST",
                                   "DATA/MIS4BOBS.LST", "DATA/MIS5BOBS.LST"})
     {
-        std::cout << "\nLoading file: " << file << "...";
-        if(!CFile::open_file(global::gameDataFilePath / file, LST))
-        {
-            std::cout << "failure";
+        if(!load(file, PAL_EDITBOB))
             return false;
-        }
     }
 
     // create the mainmenu

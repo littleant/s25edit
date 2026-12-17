@@ -5,11 +5,11 @@
 
 #include "CMap.h"
 #include "CGame.h"
-#include "CIO/CFile.h"
 #include "CIO/CFont.h"
 #include "CSurface.h"
 #include "MapEditing.h"
 #include "MapFile.h"
+#include "Pictures.h"
 #include "callbacks.h"
 #include "globals.h"
 #include "gameData/LandscapeDesc.h"
@@ -331,15 +331,11 @@ void CMap::loadMapPics()
     std::string picFile, palFile;
     switch(map->type)
     {
-        case 0:
-            picFile = "DATA/MAP00.LST";
-            palFile = "GFX/PALETTE/PAL5.BBM";
-            break;
-        case 1:
+        case MAP_WASTELAND:
             picFile = "DATA/MAP01.LST";
             palFile = "GFX/PALETTE/PAL6.BBM";
             break;
-        case 2:
+        case MAP_WINTERLAND:
             picFile = "DATA/MAP02.LST";
             palFile = "GFX/PALETTE/PAL7.BBM";
             break;
@@ -348,49 +344,17 @@ void CMap::loadMapPics()
             palFile = "GFX/PALETTE/PAL5.BBM";
             break;
     }
-    CFile::set_palArray(&global::palArray[PAL_MAPxx]);
-    // load only the palette at this time from MAP0x.LST
-    std::cout << "\nLoading palette from file: " << picFile << "...";
-    if(!CFile::open_file(global::gameDataFilePath / picFile, LST, true))
-    {
-        std::cout << "failure";
-    }
-    // set the right palette
-    CFile::set_palActual(CFile::get_palArray() - 1);
-    std::cout << "\nLoading file: " << picFile << "...";
-    if(!CFile::open_file(global::gameDataFilePath / picFile, LST))
-    {
-        std::cout << "failure";
-    }
-    // set back palette
-    // CFile::set_palActual(CFile::get_palArray());
-    // std::cout << "\nLoading file: DATA/MBOB/ROM_BOBS.LST...";
-    // if ( !CFile::open_file(global::gameDataFilePath + "DATA/MBOB/ROM_BOBS.LST", LST) )
-    //{
-    //    std::cout << "failure";
-    //}
-    // set back palette
-    CFile::set_palActual(CFile::get_palArray());
-    CFile::set_palArray(&global::palArray[PAL_xBBM]);
-    // load palette file for the map (for precalculated shading)
-    std::cout << "\nLoading palette from file: " << palFile << "...";
-    if(!CFile::open_file(global::gameDataFilePath / palFile, BBM, true))
-    {
-        std::cout << "failure";
-    }
+    loadPalette(picFile, PAL_MAPxx);
+    unsigned nextPicture = MAPPIC_ARROWCROSS_YELLOW;
+    loadPictures(picFile, nextPicture, PAL_MAPxx);
+    // Contains the shades for drawing with 8 bits per pixel
+    loadPalette(palFile, PAL_xBBM);
 }
 
 void CMap::unloadMapPics()
 {
     for(int i = MAPPIC_ARROWCROSS_YELLOW; i <= MAPPIC_LAST_ENTRY; i++)
-    {
         global::bmpArray[i].surface.reset();
-    }
-    // set back bmpArray-pointer, cause MAP0x.LST is no longer needed
-    CFile::set_bmpArray(&global::bmpArray[MAPPIC_ARROWCROSS_YELLOW]);
-    // set back palArray-pointer, cause PALx.BBM is no longer needed
-    CFile::set_palActual(&global::palArray[PAL_IO]);
-    CFile::set_palArray(&global::palArray[PAL_IO + 1]);
 }
 
 void CMap::moveMap(Position offset)

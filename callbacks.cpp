@@ -7,7 +7,6 @@
 #include "CDebug.h"
 #include "CGame.h"
 #include "CIO/CButton.h"
-#include "CIO/CFile.h"
 #include "CIO/CFont.h"
 #include "CIO/CMenu.h"
 #include "CIO/CMinimapWindow.h"
