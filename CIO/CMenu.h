@@ -7,16 +7,18 @@
 
 #include "CControlContainer.h"
 
-class CMenu final : public CControlContainer
+class CGame;
+
+/// Menu that fills the whole screen. It is shown while no map is open
+class CMenu : public CControlContainer
 {
-    // if active is false, the menu will not be render within the game loop
-    bool active = true;
-
 public:
-    CMenu(int pic_background);
-    void setActive() { active = true; }
-    void setInactive() { active = false; }
-    bool isActive() const { return active; }
+    CMenu(CGame& game, int background) : CControlContainer(background), game_(game) {}
+    void draw();
 
-    void draw(Position parentOrigin) override;
+protected:
+    CGame& getGame() const { return game_; }
+
+private:
+    CGame& game_;
 };

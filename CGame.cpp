@@ -5,35 +5,44 @@
 
 #include "CGame.h"
 #include "CIO/CMenu.h"
-#include "CIO/CWindow.h"
 #include "CMap.h"
-#include "Pictures.h"
+#include "CollisionDetection.h"
+#include "MapFile.h"
 #include "RttrConfig.h"
-#include "callbacks.h"
+#include "dialogs/MainMenu.h"
+#include "dialogs/MessageWindow.h"
 #include "globals.h"
+#include "helpers/containerUtils.h"
 #include <libsiedler2/ArchivItem_Ini.h>
 #include <libsiedler2/ErrorCodes.h>
 #include <libsiedler2/libsiedler2.h>
-#include <glad/glad.h>
 #include <boost/filesystem.hpp>
+#include <algorithm>
 #include <iostream>
 
 namespace bfs = boost::filesystem;
 
-CGame::CGame(Extent GameResolution_, bool fullscreen_)
-    : GameResolution(GameResolution_), fullscreen(fullscreen_), Running(true), showLoadScreen(true)
+namespace {
+/// Return a text like "1, 4" for zero-based player numbers
+std::string getPlayerList(const std::vector<unsigned>& players)
 {
-    global::s2 = this;
+    std::string result;
+    for(const unsigned player : players)
+    {
+        if(!result.empty())
+            result += ", ";
+        result += std::to_string(player + 1);
+    }
+    return result;
 }
+} // namespace
+
+CGame::CGame(Extent GameResolution_, bool fullscreen_) : GameResolution(GameResolution_), fullscreen(fullscreen_) {}
 
 CGame::~CGame()
 {
     if(glContext_)
-    {
         SDL_GL_DeleteContext(glContext_);
-        glContext_ = nullptr;
-    }
-    global::s2 = nullptr;
 }
 
 int CGame::Execute()
@@ -41,7 +50,7 @@ int CGame::Execute()
     if(!Init())
         return -1;
 
-    while(Running)
+    while(isRunning_)
     {
         // Every input can change the picture, so draw it at once
         SDL_Event event;
@@ -49,11 +58,11 @@ int CGame::Execute()
         {
             do
             {
-                EventHandling(&event);
+                EventHandling(event);
+                removeClosedWindows();
             } while(SDL_PollEvent(&event));
         }
 
-        GameLoop();
         Render();
         limitFrameRate();
     }
@@ -61,15 +70,19 @@ int CGame::Execute()
     return 0;
 }
 
+void CGame::quit()
+{
+    isRunning_ = false;
+}
+
 int CGame::getTimeUntilNextFrame() const
 {
-    const bool isMapShown = MapObj && MapObj->isActive();
     // The map changes continuously while a mouse button is pressed
-    if(isMapShown && MapObj->isModifying())
+    if(map_ && map_->isModifying())
         return 0;
     // Often enough for the trees, which are the fastest animations. Without a map, only the cursor in text fields
     // blinks
-    return isMapShown ? 50 : 250;
+    return map_ ? 50 : 250;
 }
 
 void CGame::limitFrameRate()
@@ -82,91 +95,141 @@ void CGame::limitFrameRate()
     lastFrameTime = SDL_GetTicks();
 }
 
-void CGame::RenderPresent()
+void CGame::openMap(MapData map, const bfs::path& filepath)
 {
-    const auto& cursorImg = getTexture(Cursor.clicked ? (Cursor.button.right ? CROSS : CURSOR_CLICKED) : CURSOR);
-    cursorImg.draw(Cursor.pos);
-
-    SDL_GL_SwapWindow(window_.get());
-}
-
-CMenu* CGame::RegisterMenu(std::unique_ptr<CMenu> Menu)
-{
-    for(auto& i : Menus)
-        i->setInactive();
-
-    Menu->setActive();
-    Menus.emplace_back(std::move(Menu));
-
-    return Menus.back().get();
-}
-
-bool CGame::UnregisterMenu(CMenu* Menu)
-{
-    auto it = std::find_if(Menus.begin(), Menus.end(), [Menu](const auto& cur) { return cur.get() == Menu; });
-    if(it == Menus.end())
-        return false;
-    if(it != Menus.begin())
-        it[-1]->setActive();
-    Menus.erase(it);
-    return true;
-}
-
-CWindow* CGame::RegisterWindow(std::unique_ptr<CWindow> Window)
-{
-    // first find the highest priority
-    const auto itHighestPriority =
-      std::max_element(Windows.cbegin(), Windows.cend(),
-                       [](const auto& lhs, const auto& rhs) { return lhs->getPriority() < rhs->getPriority(); });
-    const int highestPriority = itHighestPriority == Windows.cend() ? 0 : (*itHighestPriority)->getPriority();
-
-    for(auto& i : Windows)
-        i->setInactive();
-
-    Window->setActive();
-    Window->setPriority(highestPriority + 1);
-    Windows.emplace_back(std::move(Window));
-
-    return Windows.back().get();
-}
-
-bool CGame::UnregisterWindow(CWindow* Window)
-{
-    auto it = std::find_if(Windows.begin(), Windows.end(), [Window](const auto& cur) { return cur.get() == Window; });
-    if(it == Windows.end())
-        return false;
-    if(it != Windows.begin())
-        it[-1]->setActive();
-    Windows.erase(it);
-    return true;
-}
-
-void CGame::setMapObj(std::unique_ptr<CMap> MapObj)
-{
-    this->MapObj = std::move(MapObj);
-}
-
-CMap* CGame::getMapObj()
-{
-    return MapObj.get();
-}
-
-void CGame::delMapObj()
-{
-    MapObj.reset();
-}
-
-void CGame::enterEditor(MapData newMap, const boost::filesystem::path& filepath)
-{
-    for(auto& menu : Menus)
-        menu->setWaste();
-    callback::ShowStatus(MAP_QUIT);
-    setMapObj(std::make_unique<CMap>(std::move(newMap), filepath));
-    if(!getMapObj()->getPlayersWithRemovedHQs().empty())
+    closeWindows();
+    map_ = std::make_unique<CMap>(*this, std::move(map), filepath);
+    showMenu(nullptr);
+    const std::vector<unsigned>& players = map_->getPlayersWithRemovedHQs();
+    if(!players.empty())
     {
-        callback::ShowStatus(INITIALIZING_CALL);
-        callback::ShowStatus(callback::SHOW_HQS_REMOVED);
+        showMessage("HQs removed!", FontColor::Yellow,
+                    {"More than one HQ for player " + getPlayerList(players), "Only the last one was kept"});
     }
+}
+
+void CGame::openMapFile(const bfs::path& filepath)
+{
+    if(std::optional<MapData> map = loadMapFile(filepath))
+        openMap(std::move(*map), filepath);
+    else
+        showMessage("Loading failed!", FontColor::BrightRed);
+}
+
+void CGame::closeMap()
+{
+    closeWindows();
+    map_.reset();
+    showMenu(std::make_unique<MainMenu>(*this));
+}
+
+void CGame::saveMap(const bfs::path& filepath)
+{
+    map_->setFilepath(filepath);
+    const MapSaveResult result = saveMapFile(filepath, map_->getMap());
+    if(!result.success)
+        showMessage("Saving failed!", FontColor::BrightRed);
+    else if(result.playersWithoutSpaceInS2.empty())
+        showMessage("Map saved!", FontColor::Green);
+    else
+    {
+        showMessage("Map saved!", FontColor::Green,
+                    {"Not playable in the original game:",
+                     "No space for the HQ of player " + getPlayerList(result.playersWithoutSpaceInS2)});
+    }
+}
+
+void CGame::quickSave()
+{
+    if(!saveMapFile(global::userMapsPath / "quicksave.swd", map_->getMap()).success)
+        showMessage("Saving failed!", FontColor::BrightRed);
+}
+
+void CGame::showMenu(std::unique_ptr<CMenu> menu)
+{
+    if(menu_)
+        oldMenus_.push_back(std::move(menu_));
+    menu_ = std::move(menu);
+}
+
+void CGame::showMessage(const std::string& text, FontColor color, const std::vector<std::string>& details)
+{
+    if(CWindow* oldMessage = findWindow(WindowId::Message))
+        oldMessage->close();
+    addWindow(std::make_unique<MessageWindow>(*this, text, color, details));
+}
+
+CWindow* CGame::findWindow(WindowId id) const
+{
+    const auto it =
+      helpers::findIf(windows_, [id](const auto& window) { return window->getId() == id && !window->isClosed(); });
+    return it == windows_.end() ? nullptr : it->get();
+}
+
+CWindow* CGame::getWindowAt(Position pos) const
+{
+    const auto it = std::find_if(windows_.rbegin(), windows_.rend(), [pos](const auto& window) {
+        return !window->isClosed() && isPointInRect(pos, window->getRect());
+    });
+    return it == windows_.rend() ? nullptr : it->get();
+}
+
+CWindow* CGame::getWindowWithTextfield() const
+{
+    const auto it = helpers::findIf(windows_, [](const auto& window) {
+        return window->isActive() && !window->isClosed() && window->hasActiveTextfield();
+    });
+    return it == windows_.end() ? nullptr : it->get();
+}
+
+void CGame::addWindow(std::unique_ptr<CWindow> window)
+{
+    const auto pos = windowPositions_.find(window->getId());
+    if(pos != windowPositions_.end())
+        window->setPos(pos->second);
+    windows_.push_back(std::move(window));
+    activateWindow(windows_.back().get());
+}
+
+void CGame::activateWindow(const CWindow* window)
+{
+    deactivateWindows();
+    const auto it = helpers::findIf(windows_, [window](const auto& other) { return other.get() == window; });
+    std::rotate(it, it + 1, windows_.end());
+    windows_.back()->setActive(true);
+}
+
+void CGame::deactivateWindows()
+{
+    for(const auto& window : windows_)
+        window->setActive(false);
+}
+
+void CGame::closeWindows()
+{
+    for(const auto& window : windows_)
+        window->close();
+}
+
+void CGame::removeClosedWindows()
+{
+    oldMenus_.clear();
+    const bool wasActiveClosed =
+      helpers::containsIf(windows_, [](const auto& window) { return window->isActive() && window->isClosed(); });
+    for(const auto& window : windows_)
+    {
+        if(!window->isClosed())
+            continue;
+        if(window->wasMovedByUser())
+            windowPositions_[window->getId()] = window->getRect().getOrigin();
+        if(pressedWindow_ == window.get())
+            pressedWindow_ = nullptr;
+        if(hoveredWindow_ == window.get())
+            hoveredWindow_ = nullptr;
+    }
+    helpers::eraseIf(windows_, [](const auto& window) { return window->isClosed(); });
+    if(wasActiveClosed && !windows_.empty())
+        windows_.back()->setActive(true);
 }
 
 void CGame::LoadSettings()
@@ -206,22 +269,5 @@ void CGame::SaveSettings() const
     {
         std::cerr << "Could not save settings to " << settingsPath << ": " << libsiedler2::getErrorString(result)
                   << std::endl;
-    }
-}
-
-void CGame::GameLoop()
-{
-    const auto isWaste = [](const auto& p) { return p->isWaste(); };
-    auto itMenu = std::find_if(Menus.begin(), Menus.end(), isWaste);
-    while(itMenu != Menus.end())
-    {
-        UnregisterMenu(itMenu->get());
-        itMenu = std::find_if(Menus.begin(), Menus.end(), isWaste);
-    }
-    auto itWnd = std::find_if(Windows.begin(), Windows.end(), isWaste);
-    while(itWnd != Windows.end())
-    {
-        UnregisterWindow(itWnd->get());
-        itWnd = std::find_if(Windows.begin(), Windows.end(), isWaste);
     }
 }

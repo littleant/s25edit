@@ -30,37 +30,7 @@ constexpr int floorDiv(int value, int divisor)
     return (value - positiveModulo(value, divisor)) / divisor;
 }
 
-// callback parameters
-enum
-{
-    // NOTE: we don't have a global WINDOW_QUIT_MESSAGE, cause if there were more than one window created by a callback
-    // function
-    //      we wouldn't know which window was closed by the user. so we need a specified quit-message for each window.
-
-    // first call of a callback function
-    INITIALIZING_CALL = -1,
-    // if user goes to main menu, all menubar callbacks will be called with MAP_QUIT
-    MAP_QUIT = -3,
-    // this will happen every time the user clicks anywhere on the window
-    WINDOW_CLICKED_CALL = -5,
-    // this window quit message is ONLY usable to call a callback function explicit with this value
-    WINDOW_QUIT_MESSAGE = -6,
-    // this will happen every time the window is resized
-    WINDOW_RESIZED_CALL = -7
-};
-
-// IMPORTANT: for enumerating the contents of loaded files put the constants in the right order here.
-//           if the order of file loading changes, so change the constants in the same way!
-//           (these are the array-indices for an array of BobtypeBMP-Structures)
-
-// enumeration for BobtypePAL (palettes)
-enum
-{
-    RESOURCE_PALETTE = 0,
-    IO_PALETTE
-};
-
-// font alignment (after all used by CFont and other objects using CFont)
+/// Alignment of texts
 enum class FontAlign
 {
     Left = 0,
@@ -491,57 +461,16 @@ enum
     BUTTON_STONE = BUTTON_STONE_BRIGHT
 };
 
-// some necessary data for CWindow
-// background color
-enum
-{
-    WINDOW_NOTHING = -1,
-    WINDOW_GREEN1 = WINDOW_BACKGROUND,
-    WINDOW_GREEN2 = BUTTON_GREEN1_DARK,
-    WINDOW_GREEN3 = BUTTON_GREEN1_BRIGHT,
-    WINDOW_GREEN4 = BUTTON_GREEN1_BACKGROUND,
-    WINDOW_GREEN5 = BUTTON_GREEN2_DARK,
-    WINDOW_GREEN6 = BUTTON_GREEN2_BRIGHT,
-    WINDOW_GREEN7 = BUTTON_GREEN2_BACKGROUND,
-    WINDOW_GREY1 = BUTTON_GREY_DARK,
-    WINDOW_GREY2 = BUTTON_GREY_BRIGHT,
-    WINDOW_GREY3 = BUTTON_GREY_BACKGROUND,
-    WINDOW_RED1 = BUTTON_RED1_DARK,
-    WINDOW_RED2 = BUTTON_RED1_BRIGHT,
-    WINDOW_RED3 = BUTTON_RED1_BACKGROUND,
-    WINDOW_RED4 = BUTTON_RED2_DARK,
-    WINDOW_RED5 = BUTTON_RED2_BRIGHT,
-    WINDOW_RED6 = BUTTON_RED2_BACKGROUND,
-    WINDOW_STONE1 = BUTTON_STONE_DARK,
-    WINDOW_STONE2 = BUTTON_STONE_BRIGHT,
-    WINDOW_STONE3 = BUTTON_STONE_BACKGROUND
-};
-// flags
+/// Background of a window that draws everything itself
+constexpr int WINDOW_NOTHING = -1;
+
+/// What the user can do with a window
 enum
 {
     WINDOW_MOVE = 1,
     WINDOW_CLOSE = 2,
     WINDOW_MINIMIZE = 4,
     WINDOW_RESIZE = 8
-};
-
-// modes for editor (what will happen if user clicks somewhere on the map in editor mode)
-enum
-{
-    EDITOR_MODE_CUT = 0,
-    EDITOR_MODE_TREE,
-    EDITOR_MODE_HEIGHT_RAISE,
-    EDITOR_MODE_HEIGHT_REDUCE,
-    EDITOR_MODE_HEIGHT_PLANE,
-    EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE,
-    EDITOR_MODE_TEXTURE,
-    EDITOR_MODE_TEXTURE_MAKE_HARBOUR,
-    EDITOR_MODE_LANDSCAPE,
-    EDITOR_MODE_FLAG,
-    EDITOR_MODE_FLAG_DELETE,
-    EDITOR_MODE_RESOURCE_RAISE,
-    EDITOR_MODE_RESOURCE_REDUCE,
-    EDITOR_MODE_ANIMAL
 };
 
 // maximum range for the cursor in editor mode (user can increase or decrease by pressing '+' or '-') --> Must be >= 0.

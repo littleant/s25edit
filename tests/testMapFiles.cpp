@@ -31,7 +31,7 @@ BOOST_AUTO_TEST_CASE(OpeningAndSavingKeepsTheMap)
         {
             auto loadedMap = loadMapFile(filepath);
             BOOST_TEST_REQUIRE(!!loadedMap);
-            CMap editorMap(std::move(*loadedMap), filepath);
+            OpenedMap editorMap(std::move(*loadedMap), filepath);
             TmpFile savedFile(".swd");
             savedFile.close();
             BOOST_TEST_REQUIRE(saveMapFile(savedFile.filePath, editorMap.getMap()).success);
@@ -99,7 +99,7 @@ BOOST_AUTO_TEST_CASE(NewMapHasNoOwner)
 {
     TmpFile file(".swd");
     file.close();
-    CMap map(makeMap(64, 48), "");
+    OpenedMap map(makeMap(64, 48));
     BOOST_TEST_REQUIRE(saveMapFile(file.filePath, map.getMap()).success);
     libsiedler2::Archiv archiv;
     const ArchivItem_Map& saved = readMap(file.filePath, archiv);
@@ -112,7 +112,7 @@ BOOST_AUTO_TEST_CASE(NewMapHasNoOwner)
 
 BOOST_AUTO_TEST_CASE(LongNamesAreCut)
 {
-    CMap map(makeMap(), "");
+    OpenedMap map(makeMap());
     map.setMapname("A name with 23 letters.");
     BOOST_TEST(map.getMapname() == "A name with 23 lett");
     map.setAuthor("An author with 26 letters.");
@@ -121,7 +121,7 @@ BOOST_AUTO_TEST_CASE(LongNamesAreCut)
 
 BOOST_AUTO_TEST_CASE(NamesWithUmlauts)
 {
-    CMap map(makeMap(), "");
+    OpenedMap map(makeMap());
     // 19 characters, but 25 bytes
     const std::string name = u8"\u00C4\u00D6\u00DC\u00DF\u00E9 Gro\u00DFe Inseln!";
     map.setMapname(name);
@@ -139,7 +139,7 @@ BOOST_AUTO_TEST_CASE(NamesWithUmlauts)
                   "e Inseln!");
     BOOST_TEST(std::string(&header[36]) == "J\x94rg ?");
 
-    CMap loaded(loadMapFile(file.filePath).value(), "");
+    OpenedMap loaded(loadMapFile(file.filePath).value());
     BOOST_TEST(loaded.getMapname() == name);
     BOOST_TEST(loaded.getAuthor() == u8"J\u00F6rg ?");
 }

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "helpers.h"
+#include "CGame.h"
 #include "MapEditing.h"
 #include "RttrConfig.h"
 #include <libsiedler2/Archiv.h>
@@ -39,3 +40,11 @@ MapData makeMap(unsigned width, unsigned height)
 {
     return createMap(Extent(width, height), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 4, TRIANGLE_TEXTURE_WATER);
 }
+
+static CGame& getGame()
+{
+    static CGame game(Extent(800, 600), false);
+    return game;
+}
+
+OpenedMap::OpenedMap(MapData map, const bfs::path& filepath) : CMap(getGame(), std::move(map), filepath) {}

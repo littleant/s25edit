@@ -28,6 +28,9 @@ namespace bfs = boost::filesystem;
 
 namespace {
 
+/// Used by the signal handlers
+CGame* game = nullptr;
+
 #ifdef _WIN32
 BOOL WINAPI ConsoleSignalHandler(DWORD dwCtrlType)
 {
@@ -37,8 +40,8 @@ BOOL WINAPI ConsoleSignalHandler(DWORD dwCtrlType)
         case CTRL_CLOSE_EVENT:
         case CTRL_C_EVENT:
         {
-            if(global::s2)
-                global::s2->Running = false;
+            if(game)
+                game->quit();
             return TRUE;
         }
         break;
@@ -61,8 +64,8 @@ void ConsoleSignalHandler(int /*sig*/)
             exit(1);
 
         killme = true;
-        if(global::s2)
-            global::s2->Running = false;
+        if(game)
+            game->quit();
     }
 }
 #endif
@@ -207,11 +210,12 @@ int main(int argc, char* argv[])
     int result = 0;
     try
     {
-        auto s2 = std::make_unique<CGame>(
-          Extent(programOptions["width"].as<unsigned>(), programOptions["height"].as<unsigned>()),
-          programOptions["fullscreen"].as<bool>());
-        s2->LoadSettings();
-        result = s2->Execute();
+        CGame s2(Extent(programOptions["width"].as<unsigned>(), programOptions["height"].as<unsigned>()),
+                 programOptions["fullscreen"].as<bool>());
+        s2.LoadSettings();
+        game = &s2;
+        result = s2.Execute();
+        game = nullptr;
     } catch(...)
     {
         std::cerr << "Unhandled Exception" << std::endl;

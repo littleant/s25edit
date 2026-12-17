@@ -6,7 +6,9 @@
 #pragma once
 
 #include "defines.h"
+#include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 class CButton;
@@ -24,77 +26,46 @@ struct BorderSizes
     int bottom = 0;
 };
 
+/// Contains buttons, texts etc. Their positions are relative to the area inside the border
 class CControlContainer
 {
-private:
-    struct Picture
-    {
-        Position pos;
-        int pic;
-        unsigned id;
-    };
-
-    // if waste is true, the menu will be delete within the game loop
-    BorderSizes border;
-    bool waste = false;
-    int pic_background;
-    std::vector<std::unique_ptr<CButton>> buttons;
-    std::vector<std::unique_ptr<CFont>> texts;
-    std::vector<std::unique_ptr<CPicture>> pictures;
-    std::vector<std::unique_ptr<CTextfield>> textfields;
-    std::vector<std::unique_ptr<CSelectBox>> selectboxes;
-    std::vector<Picture> static_pictures;
-
-    template<class T, class U>
-    bool eraseElement(T& collection, const U* element);
-
-protected:
-    /// Picture that was clicked last or selected by default
-    const CPicture* selectedPicture_ = nullptr;
-
-    /// Draw the container's background and child elements
-    /// @param parentOrigin  Absolute position of the parent container.
-    virtual void draw(Position parentOrigin) = 0;
-    /// Draw children at the given origin (calls each child's Draw).
-    void drawChildren(Position origin);
-
-    auto& getTextFields() { return textfields; }
-    const auto& getTextFields() const { return textfields; }
-    const auto& getPictures() const { return pictures; }
-    int getBackground() const { return pic_background; }
-
 public:
-    CControlContainer(int pic_background);
-    CControlContainer(int pic_background, BorderSizes border);
+    explicit CControlContainer(int background, BorderSizes border = {});
     virtual ~CControlContainer() noexcept;
-    // Access
-    BorderSizes getBorderSizes() const { return border; }
-    Extent getBorderSize() const
-    {
-        return {static_cast<unsigned>(border.left + border.right), static_cast<unsigned>(border.top + border.bottom)};
-    }
-    void setBackgroundPicture(int pic_background);
+    CControlContainer(const CControlContainer&) = delete;
+    CControlContainer& operator=(const CControlContainer&) = delete;
+
     virtual void setMouseData(SDL_MouseMotionEvent motion);
     virtual void setMouseData(SDL_MouseButtonEvent button);
+    virtual void setMouseWheel(const SDL_MouseWheelEvent& wheel, Position mousePos);
     void setKeyboardData(const SDL_KeyboardEvent& key);
     void setTextInput(const SDL_TextInputEvent& input);
-    virtual void setMouseWheel(const SDL_MouseWheelEvent& wheel, Position mousePos);
-    void setWaste() { waste = true; }
-    bool isWaste() const { return waste; }
-    // Methods
-    CButton* addButton(void callback(int), int clickedParam, Position pos = {0, 0}, Extent size = {20, 20},
-                       int color = BUTTON_GREY, const char* text = nullptr, int picture = -1);
-    bool delButton(CButton* ButtonToDelete);
-    CFont* addText(std::string string, Position pos, FontSize fontsize, FontColor color = FontColor::Yellow);
-    bool delText(CFont* TextToDelete);
-    CPicture* addPicture(void callback(int), int clickedParam, Position pos, int picture);
-    bool delPicture(CPicture* PictureToDelete);
-    int addStaticPicture(Position pos, int picture);
-    bool delStaticPicture(int picId);
-    CTextfield* addTextfield(Position pos, unsigned cols, unsigned maxLength, FontSize fontsize = FontSize::Large,
-                             FontColor text_color = FontColor::Yellow, int bg_color = -1);
-    bool delTextfield(CTextfield* TextfieldToDelete);
-    CSelectBox* addSelectBox(Position pos, Extent size, FontSize fontsize = FontSize::Large,
-                             FontColor text_color = FontColor::Yellow, int bg_color = -1);
-    bool delSelectBox(CSelectBox* SelectBoxToDelete);
+    /// Whether the user is typing in a text field
+    bool hasActiveTextfield() const;
+
+protected:
+    CButton& addButton(std::function<void()> onClick, Position pos, Extent size, int color, std::string text = "",
+                       int picture = -1);
+    CFont& addText(std::string text, Position pos, FontSize fontsize, FontColor color = FontColor::Yellow);
+    CPicture& addPicture(Position pos, int picture, Extent maxSize = {0, 0});
+    CTextfield& addTextfield(Position pos, unsigned cols, unsigned maxLength);
+    CSelectBox& addSelectBox(Position pos, Extent size, FontSize fontsize = FontSize::Large, int background = -1);
+    void removePictures();
+    void deactivateTextfields();
+
+    /// @param origin Position of the container on the screen
+    void drawChildren(Position origin);
+    int getBackground() const { return background_; }
+    BorderSizes getBorderSizes() const { return border_; }
+    Position getBorderOffset() const { return Position(border_.left, border_.top); }
+    Extent getBorderSize() const { return Extent(border_.left + border_.right, border_.top + border_.bottom); }
+
+private:
+    int background_;
+    BorderSizes border_;
+    std::vector<std::unique_ptr<CButton>> buttons_;
+    std::vector<std::unique_ptr<CFont>> texts_;
+    std::vector<std::unique_ptr<CPicture>> pictures_;
+    std::vector<std::unique_ptr<CTextfield>> textfields_;
+    std::vector<std::unique_ptr<CSelectBox>> selectboxes_;
 };

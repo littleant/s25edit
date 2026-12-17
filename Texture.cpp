@@ -6,6 +6,8 @@
 #include "Pictures.h"
 #include <glad/glad.h>
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <utility>
 
 Texture::~Texture()
@@ -78,6 +80,19 @@ void Texture::draw(const Rect& destRect) const
     glTexCoord2f(0, 1);
     glVertex2i(destRect.left, destRect.bottom);
     glEnd();
+}
+
+void Texture::drawSmooth(const Rect& destRect) const
+{
+    if(!texture_)
+        return;
+
+    glBindTexture(GL_TEXTURE_2D, texture_);
+    GLint oldFilter;
+    glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, &oldFilter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    draw(destRect);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, oldFilter);
 }
 
 void Texture::draw(Position pos) const
@@ -168,6 +183,56 @@ void Texture::drawTiled(const Rect& destRect) const
         }
     }
     glEnd();
+}
+
+namespace {
+/// Convert an area to the coordinates of OpenGL, which start at the bottom of the window and may have another scale
+Rect toWindowArea(const Rect& area)
+{
+    std::array<float, 16> modelView, projection;
+    std::array<GLint, 4> viewport;
+    glGetFloatv(GL_MODELVIEW_MATRIX, modelView.data());
+    glGetFloatv(GL_PROJECTION_MATRIX, projection.data());
+    glGetIntegerv(GL_VIEWPORT, viewport.data());
+    const auto convert = [&](int value, unsigned axis) {
+        const float pos = value * modelView[axis * 5] + modelView[12 + axis];
+        const float normalized = pos * projection[axis * 5] + projection[12 + axis];
+        return viewport[axis] + static_cast<int>(std::lround((normalized + 1) / 2 * viewport[2 + axis]));
+    };
+    const Position start(convert(area.left, 0), convert(area.bottom, 1));
+    const Position end(convert(area.right, 0), convert(area.top, 1));
+    return Rect(start, Extent(elMax(end - start, Position(0, 0))));
+}
+
+void setScissor(const Rect& area)
+{
+    const Extent size = area.getSize();
+    glScissor(area.left, area.top, size.x, size.y);
+}
+} // namespace
+
+DrawingArea::DrawingArea(const Rect& area)
+{
+    Rect newArea = toWindowArea(area);
+    if(glIsEnabled(GL_SCISSOR_TEST))
+    {
+        std::array<GLint, 4> outer;
+        glGetIntegerv(GL_SCISSOR_BOX, outer.data());
+        outerArea_ = Rect(Position(outer[0], outer[1]), Extent(outer[2], outer[3]));
+        const Position start = elMax(newArea.getOrigin(), outerArea_->getOrigin());
+        const Position end = elMin(newArea.getEndPt(), outerArea_->getEndPt());
+        newArea = Rect(start, Extent(elMax(end - start, Position(0, 0))));
+    }
+    glEnable(GL_SCISSOR_TEST);
+    setScissor(newArea);
+}
+
+DrawingArea::~DrawingArea()
+{
+    if(outerArea_)
+        setScissor(*outerArea_);
+    else
+        glDisable(GL_SCISSOR_TEST);
 }
 
 void drawRect(const Rect& rect, unsigned color)

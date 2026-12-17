@@ -4,8 +4,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CControlContainer.h"
-#include "../Pictures.h"
-#include "../globals.h"
 #include "CButton.h"
 #include "CFont.h"
 #include "CPicture.h"
@@ -13,196 +11,102 @@
 #include "CTextfield.h"
 #include "helpers/containerUtils.h"
 
-CControlContainer::CControlContainer(int pic_background) : CControlContainer(pic_background, BorderSizes{}) {}
-CControlContainer::CControlContainer(int pic_background, BorderSizes border)
-    : border(border), pic_background(pic_background)
-{}
+CControlContainer::CControlContainer(int background, BorderSizes border) : background_(background), border_(border) {}
 
 CControlContainer::~CControlContainer() noexcept = default;
 
-void CControlContainer::setBackgroundPicture(int pic_background)
-{
-    this->pic_background = pic_background;
-}
-
 void CControlContainer::setMouseData(const SDL_MouseMotionEvent motion)
 {
-    for(const auto& picture : pictures)
-    {
-        picture->setMouseData(motion);
-    }
-    for(const auto& button : buttons)
-    {
+    for(const auto& button : buttons_)
         button->setMouseData(motion);
-    }
-    for(const auto& selectbox : selectboxes)
-    {
+    for(const auto& selectbox : selectboxes_)
         selectbox->setMouseData(motion);
-    }
 }
 
 void CControlContainer::setMouseData(const SDL_MouseButtonEvent button)
 {
-    for(const auto& picture : pictures)
-    {
-        if(picture->setMouseData(button))
-            selectedPicture_ = picture.get();
-    }
-    for(const auto& i : buttons)
-    {
+    for(const auto& picture : pictures_)
+        picture->setMouseData(button);
+    for(const auto& i : buttons_)
         i->setMouseData(button);
-    }
-    for(const auto& textfield : textfields)
-    {
+    for(const auto& textfield : textfields_)
         textfield->setMouseData(button);
-    }
-    for(const auto& selectbox : selectboxes)
-    {
+    for(const auto& selectbox : selectboxes_)
         selectbox->setMouseData(button);
-    }
 }
 
 void CControlContainer::setMouseWheel(const SDL_MouseWheelEvent& wheel, Position mousePos)
 {
-    for(const auto& selectbox : selectboxes)
+    for(const auto& selectbox : selectboxes_)
         selectbox->setMouseWheel(wheel, mousePos);
 }
 
 void CControlContainer::setKeyboardData(const SDL_KeyboardEvent& key)
 {
-    for(const auto& textfield : textfields)
-    {
+    for(const auto& textfield : textfields_)
         textfield->setKeyboardData(key);
-    }
 }
 
 void CControlContainer::setTextInput(const SDL_TextInputEvent& input)
 {
-    for(const auto& textfield : textfields)
+    for(const auto& textfield : textfields_)
         textfield->setTextInput(input);
 }
 
-template<class T, class U>
-bool CControlContainer::eraseElement(T& collection, const U* element)
+bool CControlContainer::hasActiveTextfield() const
 {
-    const auto it = helpers::findIf(collection, [element](const auto& cur) { return cur.get() == element; });
-    if(it != collection.end())
-    {
-        collection.erase(it);
-        return true;
-    }
-    return false;
+    return helpers::containsIf(textfields_, [](const auto& textfield) { return textfield->isActive(); });
 }
 
-CButton* CControlContainer::addButton(void callback(int), int clickedParam, Position pos, Extent size, int color,
-                                      const char* text, int picture)
+void CControlContainer::deactivateTextfields()
 {
-    pos = pos + Position(border.left, border.top);
-
-    buttons.emplace_back(std::make_unique<CButton>(callback, clickedParam, pos, size, color, text, picture));
-    return buttons.back().get();
+    for(const auto& textfield : textfields_)
+        textfield->setInactive();
 }
 
-bool CControlContainer::delButton(CButton* ButtonToDelete)
+CButton& CControlContainer::addButton(std::function<void()> onClick, Position pos, Extent size, int color,
+                                      std::string text, int picture)
 {
-    return eraseElement(buttons, ButtonToDelete);
+    return *buttons_.emplace_back(
+      std::make_unique<CButton>(std::move(onClick), pos + getBorderOffset(), size, color, std::move(text), picture));
 }
 
-CFont* CControlContainer::addText(std::string string, Position pos, FontSize fontsize, FontColor color)
+CFont& CControlContainer::addText(std::string text, Position pos, FontSize fontsize, FontColor color)
 {
-    pos = pos + Position(border.left, border.top);
-
-    texts.emplace_back(std::make_unique<CFont>(std::move(string), pos, fontsize, color));
-    return texts.back().get();
+    return *texts_.emplace_back(std::make_unique<CFont>(std::move(text), pos + getBorderOffset(), fontsize, color));
 }
 
-bool CControlContainer::delText(CFont* TextToDelete)
+CPicture& CControlContainer::addPicture(Position pos, int picture, Extent maxSize)
 {
-    return eraseElement(texts, TextToDelete);
+    return *pictures_.emplace_back(std::make_unique<CPicture>(pos + getBorderOffset(), picture, maxSize));
 }
 
-CPicture* CControlContainer::addPicture(void callback(int), int clickedParam, Position pos, int picture)
+void CControlContainer::removePictures()
 {
-    pos = pos + Position(border.left, border.top);
-
-    pictures.emplace_back(std::make_unique<CPicture>(callback, clickedParam, pos, picture));
-    return pictures.back().get();
+    pictures_.clear();
 }
 
-bool CControlContainer::delPicture(CPicture* PictureToDelete)
+CTextfield& CControlContainer::addTextfield(Position pos, unsigned cols, unsigned maxLength)
 {
-    if(selectedPicture_ == PictureToDelete)
-        selectedPicture_ = nullptr;
-    return eraseElement(pictures, PictureToDelete);
+    return *textfields_.emplace_back(std::make_unique<CTextfield>(pos + getBorderOffset(), cols, maxLength));
 }
 
-int CControlContainer::addStaticPicture(Position pos, int picture)
+CSelectBox& CControlContainer::addSelectBox(Position pos, Extent size, FontSize fontsize, int background)
 {
-    if(picture < 0)
-        return -1;
-    pos = pos + Position(border.left, border.top);
-
-    unsigned id = static_pictures.empty() ? 0u : static_pictures.back().id + 1u;
-    static_pictures.emplace_back(Picture{pos, picture, id});
-    return id;
-}
-
-bool CControlContainer::delStaticPicture(int picId)
-{
-    if(picId < 0)
-        return false;
-    const auto it =
-      helpers::findIf(static_pictures, [picId](const auto& pic) { return static_cast<unsigned>(picId) == pic.id; });
-    if(it != static_pictures.end())
-    {
-        static_pictures.erase(it);
-        return true;
-    }
-    return false;
-}
-
-CTextfield* CControlContainer::addTextfield(Position pos, unsigned cols, unsigned maxLength, FontSize fontsize,
-                                            FontColor text_color, int bg_color)
-{
-    pos = pos + Position(border.left, border.top);
-
-    textfields.emplace_back(std::make_unique<CTextfield>(pos, cols, maxLength, fontsize, text_color, bg_color));
-    return textfields.back().get();
-}
-
-bool CControlContainer::delTextfield(CTextfield* TextfieldToDelete)
-{
-    return eraseElement(textfields, TextfieldToDelete);
-}
-
-CSelectBox* CControlContainer::addSelectBox(Position pos, Extent size, FontSize fontsize, FontColor text_color,
-                                            int bg_color)
-{
-    pos += Position(border.left, border.top);
-
-    selectboxes.emplace_back(std::make_unique<CSelectBox>(pos, size, fontsize, text_color, bg_color));
-    return selectboxes.back().get();
-}
-
-bool CControlContainer::delSelectBox(CSelectBox* SelectBoxToDelete)
-{
-    return eraseElement(selectboxes, SelectBoxToDelete);
+    return *selectboxes_.emplace_back(
+      std::make_unique<CSelectBox>(pos + getBorderOffset(), size, fontsize, background));
 }
 
 void CControlContainer::drawChildren(Position origin)
 {
-    for(const auto& picture : pictures)
-        picture->draw(origin);
-    for(const auto& text : texts)
-        text->draw(origin);
-    for(const auto& textfield : textfields)
-        textfield->draw(origin);
-    for(const auto& selectbox : selectboxes)
-        selectbox->draw(origin);
-    for(const auto& button : buttons)
+    for(const auto& button : buttons_)
         button->draw(origin);
-    for(const auto& static_picture : static_pictures)
-    {
-        getTexture(static_picture.pic).draw(origin + static_picture.pos);
-    }
+    for(const auto& picture : pictures_)
+        picture->draw(origin);
+    for(const auto& text : texts_)
+        text->draw(origin);
+    for(const auto& textfield : textfields_)
+        textfield->draw(origin);
+    for(const auto& selectbox : selectboxes_)
+        selectbox->draw(origin);
 }

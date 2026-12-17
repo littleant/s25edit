@@ -21,70 +21,16 @@ static unsigned getAverageWidth(unsigned numCharacters, FontSize fontsize)
     return numCharacters * CFont::getTextWidth(letters, fontsize) / static_cast<unsigned>(letters.size());
 }
 
-CTextfield::CTextfield(Position pos, unsigned cols, unsigned maxLength, FontSize fontsize, FontColor text_color,
-                       int bg_color)
+CTextfield::CTextfield(Position pos, unsigned cols, unsigned maxLength, FontSize fontsize, FontColor text_color)
     : textObj(std::make_unique<CFont>("", pos, fontsize, text_color)),
       // One more character for the cursor
       size_(getAverageWidth(cols + 1, fontsize) + 2 * padding, getLineHeight(fontsize) + 2 * padding),
       maxLength_(maxLength), active(false)
-{
-    setColor(bg_color);
-}
+{}
 
 Position CTextfield::getPos() const
 {
     return textObj->getPos();
-}
-
-void CTextfield::setPos(Position pos)
-{
-    textObj->setPos(pos);
-}
-
-void CTextfield::setColor(int color)
-{
-    switch(color)
-    {
-        case BUTTON_GREY:
-            pic_foreground = BUTTON_GREY_DARK;
-            pic_background = BUTTON_GREY_BACKGROUND;
-            break;
-
-        case BUTTON_RED1:
-            pic_foreground = BUTTON_RED1_DARK;
-            pic_background = BUTTON_RED1_BACKGROUND;
-            break;
-
-        case BUTTON_GREEN1:
-            pic_foreground = BUTTON_GREEN1_DARK;
-            pic_background = BUTTON_GREEN1_BACKGROUND;
-            break;
-
-        case BUTTON_GREEN2:
-            pic_foreground = BUTTON_GREEN2_DARK;
-            pic_background = BUTTON_GREEN2_BACKGROUND;
-            break;
-
-        case BUTTON_RED2:
-            pic_foreground = BUTTON_RED2_DARK;
-            pic_background = BUTTON_RED2_BACKGROUND;
-            break;
-
-        case BUTTON_STONE:
-            pic_foreground = BUTTON_STONE_DARK;
-            pic_background = BUTTON_STONE_BACKGROUND;
-            break;
-
-        default:
-            pic_foreground = -1;
-            pic_background = -1;
-            break;
-    }
-}
-
-void CTextfield::setTextColor(FontColor color)
-{
-    textObj->setColor(color);
 }
 
 void CTextfield::setText(const std::string& text)
@@ -153,14 +99,7 @@ void CTextfield::draw(Position parentOrigin)
         blinking_chiffre = false;
     }
 
-    // Draw the background / foreground
-    if(pic_background >= 0 && pic_foreground >= 0)
-        getTexture(pic_foreground).drawTiled(area);
-    else
-    {
-        // Fill with black
-        drawRect(area, 0xFF000000);
-    }
+    drawRect(area, 0xFF000000);
 
     std::u32string displayText = text_;
     if(blinking_chiffre && active)

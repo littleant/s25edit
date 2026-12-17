@@ -5,35 +5,33 @@
 
 #pragma once
 
-#include "Point.h"
 #include "Rect.h"
 #include "defines.h"
+#include <SDL.h>
+#include <functional>
 
+/// Picture that can react to clicks
 class CPicture
 {
+public:
+    /// @param maxSize If given, the picture is centered in this area and reduced if it is larger
+    CPicture(Position pos, int picture, Extent maxSize = {0, 0});
+
+    void setPicture(int picture);
+    void setVisible(bool isVisible) { isVisible_ = isVisible; }
+    /// @param mouseArea Area in which the picture reacts to the mouse. It can be larger than the picture
+    void setOnClick(std::function<void()> onClick, const Rect& mouseArea);
+    void setMouseData(const SDL_MouseButtonEvent& button);
+    void draw(Position parentOrigin) const;
+
 private:
     Position pos_;
-    Extent size_;
-    /// Area in which the picture reacts to the mouse, can be larger than the picture
+    Extent maxSize_;
+    int picture_ = -1;
+    /// Where the picture is drawn
+    Rect area_;
+    std::function<void()> onClick_;
     Rect mouseArea_;
-    int picture_;
-    bool marked;
-    bool clicked;
-    void (*callback)(int);
-    int clickedParam;
-
-public:
-    CPicture(void callback(int), int clickedParam, Position pos = {0, 0}, int picture = -1);
-    // Access
-    int getClickedParam() const { return clickedParam; }
-    int getX() const { return pos_.x; };
-    int getY() const { return pos_.y; };
-    Position getPos() const { return pos_; }
-    Extent getSize() const { return size_; };
-    const Rect& getMouseArea() const { return mouseArea_; }
-    void setMouseArea(const Rect& area) { mouseArea_ = area; }
-    void setMouseData(const SDL_MouseMotionEvent& motion);
-    /// Return true if the picture was clicked
-    bool setMouseData(const SDL_MouseButtonEvent& button);
-    void draw(Position parentOrigin) const;
+    bool isPressed_ = false;
+    bool isVisible_ = true;
 };

@@ -6,39 +6,35 @@
 #pragma once
 
 #include "defines.h"
+#include <SDL.h>
+#include <functional>
+#include <string>
 
 class CButton
 {
-private:
-    Position pos_;
-    Extent size_;
-    int pic_normal;
-    int pic_marked;
-    int pic_background;
-    int button_picture;
-    const char* button_text;
-    FontColor button_text_color;
-    bool marked;
-    bool clicked;
-    void (*callback_)(int);
-    int clickedParam;
-
 public:
-    CButton(void callback(int), int clickedParam, Position pos = {0, 0}, Extent size = {20, 20},
-            int color = BUTTON_GREY, const char* text = nullptr, int button_picture = -1);
-    // Access
-    int getX() const { return pos_.x; };
-    int getY() const { return pos_.y; };
+    /// @param color One of BUTTON_GREY etc.
+    /// @param picture Shown instead of the text
+    CButton(std::function<void()> onClick, Position pos, Extent size, int color, std::string text = "",
+            int picture = -1);
+
     Position getPos() const { return pos_; }
-    Extent getSize() const { return size_; };
-    Rect getRect() const { return Rect(pos_, size_); }
-    void setX(int x) { pos_.x = x; };
-    void setY(int y) { pos_.y = y; };
-    void setButtonPicture(int picture);
-    void setButtonText(const char* text);
+    void setPos(Position pos) { pos_ = pos; }
+    Extent getSize() const { return size_; }
+    void setText(std::string text) { text_ = std::move(text); }
     void setMouseData(const SDL_MouseMotionEvent& motion);
     void setMouseData(const SDL_MouseButtonEvent& button);
     void draw(Position parentOrigin) const;
-    void setColor(int color);
-    void setTextColor(FontColor color) { button_text_color = color; };
+
+private:
+    Rect getRect() const { return Rect(pos_, size_); }
+
+    Position pos_;
+    Extent size_;
+    int color_;
+    std::string text_;
+    int picture_;
+    std::function<void()> onClick_;
+    bool isHovered_ = false;
+    bool isPressed_ = false;
 };

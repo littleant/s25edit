@@ -1,0 +1,53 @@
+// Copyright (C) 2026 Settlers Freaks <sf-team at siedler25.org>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "LoadWindow.h"
+#include "CGame.h"
+#include "CIO/CButton.h"
+#include "CIO/CSelectBox.h"
+#include "globals.h"
+#include "s25util/strAlgos.h"
+#include <boost/filesystem.hpp>
+#include <map>
+
+namespace bfs = boost::filesystem;
+
+LoadWindow::LoadWindow(CGame& game)
+    : CWindow(game, WindowId::Load, std::nullopt, Extent(280, 320), "Load", WINDOW_CLOSE | WINDOW_MOVE | WINDOW_RESIZE),
+      files_(addSelectBox(Position(10, 5), Extent(0, 0), FontSize::Medium)),
+      loadButton_(addButton(
+        [this] {
+            if(!selectedFile_.empty())
+                getGame().openMapFile(global::userMapsPath / selectedFile_);
+        },
+        Position(0, 0), Extent(90, 20), BUTTON_GREY, "Load")),
+      abortButton_(addButton([this] { close(); }, Position(0, 0), Extent(90, 20), BUTTON_RED1, "Abort"))
+{
+    // Sorted without regard to upper and lower case
+    std::multimap<std::string, std::string> files;
+    for(const auto& file : bfs::directory_iterator(global::userMapsPath))
+    {
+        const std::string extension = s25util::toLower(file.path().extension().string());
+        if(is_regular_file(file.status()) && (extension == ".swd" || extension == ".wld"))
+        {
+            const std::string name = file.path().filename().string();
+            files.emplace(s25util::toLower(name), name);
+        }
+    }
+    for(const auto& [sortedName, name] : files)
+        files_.addOption(name, [this, name = name] { selectedFile_ = name; });
+    placeControls();
+}
+
+void LoadWindow::placeControls()
+{
+    constexpr int distance = 5;
+    const Extent buttonSize = loadButton_.getSize();
+    const Position end(getContentArea().getSize());
+    files_.setSize(Extent(end - Position(buttonSize.x + 10 + 3 * distance, 2 * distance)));
+    // Positions of the controls include the frame
+    const Position buttonPos = getBorderOffset() + Position(end.x - distance - buttonSize.x, 140);
+    loadButton_.setPos(buttonPos);
+    abortButton_.setPos(buttonPos + Position(0, 25));
+}

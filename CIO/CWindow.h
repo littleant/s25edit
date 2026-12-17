@@ -6,84 +6,110 @@
 #pragma once
 
 #include "CControlContainer.h"
-#include <array>
+#include <optional>
+#include <string>
 
-enum class WindowPos
+class CGame;
+
+/// Each window can only be open once
+enum class WindowId
 {
-    Center
+    Help,
+    EditorMenu,
+    Load,
+    Save,
+    Quit,
+    Message,
+    CreateWorld,
+    Cursor,
+    Terrain,
+    Trees,
+    Resources,
+    Landscape,
+    Animals,
+    Players,
+    Overview
 };
 
 class CWindow : public CControlContainer
 {
-    // if active is false, the window will be render behind the active windows within the game loop
-    bool active = true;
-
-protected:
-    Position pos_;
-    Extent size_;
-
-private:
-    const char* title;
-    bool marked = true;
-    bool clicked = false;
-    bool canMove;
-    bool canClose;
-    bool canClose_marked = false;
-    bool canClose_clicked = false;
-    bool canMinimize;
-    bool canMinimize_marked = false;
-    bool canMinimize_clicked = false;
-    bool canResize;
-    bool canResize_marked = false;
-    bool canResize_clicked = false;
-    bool minimized = false;
-    bool moving = false;
-    bool resizing = false;
-    int priority = 0; // for register, blit, event
-    void (*callback_)(int);
-    int callbackQuitMessage;
-    /// Tool of the map editor that belongs to the selected picture
-    std::array<int, 3> selectedTool_{};
-
-    /// Draw a frame around the selected picture if its tool is currently used
-    void drawSelection() const;
-
 public:
-    /// Draw the window (frame and children).
-    void draw(Position parentOrigin) override;
+    /// @param pos Upper left corner. Without it, the window is shown in the middle of the screen
+    /// @param flags Combination of WINDOW_MOVE etc.
+    /// @param background Picture that fills the window, WINDOW_NOTHING if it draws everything itself
+    CWindow(CGame& game, WindowId id, std::optional<Position> pos, Extent size, std::string title, unsigned flags,
+            int background = WINDOW_BACKGROUND);
 
-    CWindow(void callback(int), int callbackQuitMessage, Position pos, Extent size, const char* title = nullptr,
-            int color = WINDOW_GREEN1, Uint8 flags = 0);
-    CWindow(void callback(int), int callbackQuitMessage, WindowPos pos, Extent size, const char* title = nullptr,
-            int color = WINDOW_GREEN1, Uint8 flags = 0);
-    /// Let each picture react to the mouse in the whole cell of the grid that contains its center. This avoids gaps
-    /// between small pictures. Each cell must contain only one picture.
-    /// Also select the picture with the given parameter. Its tool must already be active.
-    void initToolPictures(Extent cellSize, int selectedParam);
-    // Access
-    Position getPos() const { return pos_; }
-    Extent getSize() const { return size_; }
+    WindowId getId() const { return id_; }
     Rect getRect() const { return Rect(pos_, size_); }
-    int getPriority() const { return priority; }
-    void setPriority(int priority) { this->priority = priority; }
-    void setTitle(const char* title);
+    /// Move the window, but keep it on the screen
+    void setPos(Position pos);
+    bool wasMovedByUser() const { return wasMovedByUser_; }
+    /// The active window is the one that the user clicked last, unless the map was clicked afterwards
+    void setActive(bool isActive);
+    bool isActive() const { return isActive_; }
+
+    /// The window is removed later, because it may be closed by a click on one of its own buttons
+    void close();
+    bool isClosed() const { return isClosed_; }
+
     void setMouseData(SDL_MouseMotionEvent motion) final;
     void setMouseData(SDL_MouseButtonEvent button) final;
     void setMouseWheel(const SDL_MouseWheelEvent& wheel, Position mousePos) final;
-    void setActive()
+    /// Called when the mouse is no longer over the window
+    void onMouseLeave();
+    void draw();
+
+    /// Called after a click anywhere in the window and if the user tried to open it again
+    virtual void onActivate() {}
+
+protected:
+    CGame& getGame() const { return game_; }
+    void setSize(Extent size);
+    /// Area of the screen inside the frame
+    Rect getContentArea() const { return Rect(pos_ + getBorderOffset(), size_ - getBorderSize()); }
+    /// Draw the buttons, texts etc.
+    virtual void drawContent();
+    virtual void onClose() {}
+    virtual void onResize() {}
+    /// Called when the left button is pressed inside the frame and for each movement until it is released
+    /// @param pos Position relative to the content area, which the mouse can leave meanwhile
+    virtual void onDrag(Position /*pos*/) {}
+
+private:
+    enum class FrameButton
     {
-        active = true;
-        marked = true;
-    }
-    void setInactive();
-    bool isActive() const { return active; }
-    bool isMoving() const { return moving; }
-    bool isResizing() const { return resizing; }
-    bool isMarked() const { return marked; }
-    void setDirty() {}
-    // we can not trust this information, cause if minimized is false, it is possible, that we still have the old
-    // minimized surface bool isMinimized() { return minimized; }; we need an information if a input-element (textfield
-    // etc.) is active to not deliver the input to other gui-element in the event system
-    bool hasActiveInputElement();
-    void setColor(int color);
+        Close,
+        Minimize,
+        Resize
+    };
+
+    bool hasFrameButton(FrameButton button) const;
+    Rect getFrameButtonRect(FrameButton button) const;
+    std::optional<FrameButton> getFrameButtonAt(Position mousePos) const;
+    /// The part of the frame that moves the window
+    Rect getTitleRect() const;
+    void resize(Extent size);
+    void toggleMinimized();
+    void drawFrame() const;
+
+    CGame& game_;
+    WindowId id_;
+    Position pos_;
+    Extent size_;
+    Extent minSize_;
+    std::string title_;
+    unsigned flags_;
+    bool isActive_ = true;
+    bool isClosed_ = false;
+    bool wasMovedByUser_ = false;
+    /// Height before the window was minimized
+    std::optional<unsigned> maximizedHeight_;
+    std::optional<FrameButton> hoveredButton_, pressedButton_;
+    /// Whether the left button was pressed inside the frame
+    bool isDraggingContent_ = false;
+    /// Distance of the mouse from the corner of the window while moving it
+    std::optional<Position> moveOffset_;
+    /// Same for the opposite corner while resizing it
+    std::optional<Position> resizeOffset_;
 };

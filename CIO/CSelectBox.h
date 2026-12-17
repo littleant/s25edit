@@ -5,17 +5,36 @@
 
 #pragma once
 
+#include "CButton.h"
 #include "defines.h"
 #include <functional>
-#include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
-class CFont;
-class CButton;
-
+/// List of texts, which may be selectable
 class CSelectBox
 {
+public:
+    /// @param background Picture that fills the box, -1 for black
+    CSelectBox(Position pos, Extent size, FontSize fontsize = FontSize::Large, int background = -1);
+
+    /// @param onSelect Called when the text is clicked. Without it, the text can't be selected
+    void addOption(std::string text, std::function<void()> onSelect = nullptr);
+    void setPos(Position pos) { pos_ = pos; }
+    void setSize(Extent size);
+    void setMouseData(SDL_MouseButtonEvent button);
+    void setMouseData(SDL_MouseMotionEvent motion);
+    void setMouseWheel(const SDL_MouseWheelEvent& wheel, Position mousePos);
+    void draw(Position parentOrigin) const;
+
 private:
+    struct Entry
+    {
+        std::string text;
+        std::function<void()> onSelect;
+    };
+
     /// Width and height of the scroll buttons, also the width of the scrollbar
     static constexpr int scrollButtonSize = 20;
     /// Distance of the entries from the left and top border
@@ -23,31 +42,16 @@ private:
     /// Minimum height of the scrollbar slider, so it stays grabbable with many entries
     static constexpr int minSliderHeight = scrollButtonSize;
 
-    std::vector<std::unique_ptr<CFont>> Entries;
-    Position pos_;
-    Extent size_;
-    FontSize fontsize;
-    int pic_background;
-    int pic_foreground;
-    FontColor text_color;
-    std::unique_ptr<CButton> ScrollUpButton;
-    std::unique_ptr<CButton> ScrollDownButton;
-    bool scrollUpButtonPressed_ = false;
-    bool scrollDownButtonPressed_ = false;
-    int scrollPos_ = 0; ///< Index of the first visible entry
-    // Scrollbar slider between the scroll buttons
-    bool sliderDragging_ = false;
-    int sliderPos_ = 0; ///< Position of the slider in the track while dragging
-    int dragStartSliderPos_ = 0;
-    int dragStartScrollPos_ = 0;
-    int dragStartMouseY_ = 0;
-
+    /// Scroll by lineDelta entries (negative = up), clamped to the valid range
+    void scrollBy(int lineDelta);
     /// Number of fully visible entries
     int getPageSize() const;
-    bool isEntryVisible(int index) const;
     /// Largest valid scroll position, i.e. the index of the first visible entry when scrolled to the bottom
     int getMaxScrollPos() const;
     bool hasScrollbar() const;
+    /// Return the visible entry at a position relative to the select box
+    std::optional<int> getEntryAt(Position pos) const;
+    void placeScrollButtons();
     /// Area between the scroll buttons, relative to the select box
     Rect getScrollTrack() const;
     /// Height of the slider: Proportional to the visible part of the entries, but at least minSliderHeight
@@ -56,25 +60,20 @@ private:
     int getMaxSliderPos() const;
     /// Slider offset (from the track top) for the current scroll position.
     int getSliderPosFromScroll() const;
-    /// Clamp a slider offset (from the track top) so the slider stays within the track
-    int clampSliderPos(int sliderPos) const;
-    /// Pass the event (relative to the select box) to the entries, only the visible ones are clickable
-    void setEntriesMouseData(const SDL_MouseButtonEvent& button);
 
-public:
-    CSelectBox(Position pos, Extent size, FontSize fontsize = FontSize::Large, FontColor text_color = FontColor::Yellow,
-               int bg_color = -1);
-    Position getPos() const { return pos_; }
-    Extent getSize() const { return size_; }
-    void setMouseData(SDL_MouseButtonEvent button);
-    void setMouseData(SDL_MouseMotionEvent motion);
-    void setMouseWheel(const SDL_MouseWheelEvent& wheel, Position mousePos);
-    /// Scroll by lineDelta entries (negative = up), clamped to the valid range
-    void scrollBy(int lineDelta);
-    void draw(Position parentOrigin);
-    void setColor(int color);
-    void setTextColor(FontColor color) { text_color = color; }
-    void addOption(const std::string& string, std::function<void(int)> callback = nullptr, int param = 0);
-    void setSize(Extent size);
-    void setPos(Position pos);
+    Position pos_;
+    Extent size_;
+    FontSize fontsize_;
+    int background_;
+    std::vector<Entry> entries_;
+    std::optional<int> selectedEntry_;
+    std::optional<int> pressedEntry_;
+    CButton scrollUpButton_, scrollDownButton_;
+    int scrollPos_ = 0; ///< Index of the first visible entry
+    // Scrollbar slider between the scroll buttons
+    bool sliderDragging_ = false;
+    int sliderPos_ = 0; ///< Position of the slider in the track while dragging
+    int dragStartSliderPos_ = 0;
+    int dragStartScrollPos_ = 0;
+    int dragStartMouseY_ = 0;
 };

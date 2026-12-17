@@ -256,96 +256,6 @@ int getBuildHelpPicture(const MapData& map, Position point)
         default: return 0;
     }
 }
-
-void drawFrame(const Extent& screenSize)
-{
-    const Position size(screenSize);
-    if(screenSize == Extent(800, 600))
-        getTexture(MAINFRAME_800_600).draw(Position(0, 0));
-    else if(screenSize == Extent(1024, 768))
-        getTexture(MAINFRAME_1024_768).draw(Position(0, 0));
-    else if(screenSize == Extent(1280, 1024))
-    {
-        getTexture(MAINFRAME_LEFT_1280_1024).draw(Position(0, 0));
-        getTexture(MAINFRAME_RIGHT_1280_1024).draw(Position(640, 0));
-    } else
-    {
-        const Texture& frame = getTexture(MAINFRAME_640_480);
-        const Position frameSize(640, 480);
-        constexpr int cornerSize = 150;
-        constexpr int edgeWidth = 12;
-        // Repeat the edges between the corners
-        for(int x = cornerSize; x < size.x - cornerSize; x += cornerSize)
-        {
-            const Extent partSize(std::min(cornerSize, size.x - cornerSize - x), edgeWidth);
-            frame.draw(Position(x, 0), Rect(Position(cornerSize, 0), partSize));
-            frame.draw(Position(x, size.y - edgeWidth), Rect(Position(cornerSize, 0), partSize));
-        }
-        for(int y = cornerSize; y < size.y - cornerSize; y += cornerSize)
-        {
-            const Extent partSize(edgeWidth, std::min(cornerSize, size.y - cornerSize - y));
-            frame.draw(Position(0, y), Rect(Position(0, cornerSize), partSize));
-            frame.draw(Position(size.x - edgeWidth, y), Rect(Position(0, cornerSize), partSize));
-        }
-        const Extent corner = Extent::all(cornerSize);
-        for(const Position side : {Position(0, 0), Position(1, 0), Position(0, 1), Position(1, 1)})
-        {
-            frame.draw(side * (size - Position(corner)), Rect(side * (frameSize - Position(corner)), corner));
-        }
-    }
-
-    // Statues in the corners of the frame
-    for(const auto& [picture, side] :
-        {std::pair{STATUE_UP_LEFT, Position(0, 0)}, std::pair{STATUE_UP_RIGHT, Position(1, 0)},
-         std::pair{STATUE_DOWN_LEFT, Position(0, 1)}, std::pair{STATUE_DOWN_RIGHT, Position(1, 1)}})
-    {
-        const Texture& statue = getTexture(picture);
-        const Position distance(12, 12);
-        statue.draw(distance + side * (size - distance * 2 - Position(statue.getSize())));
-    }
-}
-
-void drawLowerMenuBar(const Position& bottomCenter)
-{
-    const Texture& bar = getTexture(MENUBAR);
-    bar.draw(bottomCenter - Position(bar.getSize().x / 2, bar.getSize().y));
-
-    for(const int x : {-236, -199, -162, -125, -88, -51, -14, 92, 129, 166, 203})
-        getTexture(BUTTON_GREEN1_DARK).drawTiled(Rect(bottomCenter + Position(x, -36), Extent(37, 32)));
-
-    getTexture(MENUBAR_HEIGHT).draw(bottomCenter + Position(-232, -35));
-    getTexture(MENUBAR_TEXTURE).draw(bottomCenter + Position(-195, -35));
-    getTexture(MENUBAR_TREE).draw(bottomCenter + Position(-158, -37));
-    getTexture(MENUBAR_RESOURCE).draw(bottomCenter + Position(-121, -32));
-    getTexture(MENUBAR_LANDSCAPE).draw(bottomCenter + Position(-84, -37));
-    getTexture(MENUBAR_ANIMAL).draw(bottomCenter + Position(-48, -36));
-    getTexture(MENUBAR_PLAYER).draw(bottomCenter + Position(-10, -34));
-
-    getTexture(MENUBAR_BUILDHELP).draw(bottomCenter + Position(96, -35));
-    getTexture(MENUBAR_MINIMAP).draw(bottomCenter + Position(131, -37));
-    getTexture(MENUBAR_NEWWORLD).draw(bottomCenter + Position(166, -37));
-    getTexture(MENUBAR_COMPUTER).draw(bottomCenter + Position(207, -35));
-}
-
-void drawRightMenuBar(const Position& rightCenter)
-{
-    const Texture& bar = getTexture(MENUBAR);
-    bar.drawTurnedLeft(rightCenter - Position(bar.getSize().y, bar.getSize().x / 2));
-
-    for(const int y : {-239, -202, -165, -128, -22, 15, 52, 89, 126, 163, 200})
-        getTexture(BUTTON_GREEN1_DARK).drawTiled(Rect(rightCenter + Position(-36, y), Extent(32, 37)));
-
-    // Cursor menu
-    getTexture(CURSOR_SYMBOL_ARROW_UP).draw(rightCenter + Position(-33, -237));
-    getTexture(CURSOR_SYMBOL_ARROW_DOWN).draw(rightCenter + Position(-20, -235));
-    getTexture(CURSOR_SYMBOL_ARROW_DOWN).draw(rightCenter + Position(-33, -220));
-    getTexture(CURSOR_SYMBOL_ARROW_UP).draw(rightCenter + Position(-20, -220));
-    // Quickload and quicksave
-    getTexture(MENUBAR_BUGKILL).draw(rightCenter + Position(-37, 162));
-    CFont::draw("Load", rightCenter + Position(-35, 193));
-    getTexture(MENUBAR_BUGKILL).draw(rightCenter + Position(-37, 200));
-    CFont::draw("Save", rightCenter + Position(-35, 231));
-}
 } // namespace
 
 bool loadTerrainTextures()
@@ -531,7 +441,48 @@ void drawObjects(const MapData& map, const DisplayRectangle& view, bool showBuil
 
 void drawMapFrame(const Extent& screenSize)
 {
-    drawFrame(screenSize);
-    drawLowerMenuBar(Position(screenSize.x / 2, screenSize.y));
-    drawRightMenuBar(Position(screenSize.x, screenSize.y / 2));
+    const Position size(screenSize);
+    if(screenSize == Extent(800, 600))
+        getTexture(MAINFRAME_800_600).draw(Position(0, 0));
+    else if(screenSize == Extent(1024, 768))
+        getTexture(MAINFRAME_1024_768).draw(Position(0, 0));
+    else if(screenSize == Extent(1280, 1024))
+    {
+        getTexture(MAINFRAME_LEFT_1280_1024).draw(Position(0, 0));
+        getTexture(MAINFRAME_RIGHT_1280_1024).draw(Position(640, 0));
+    } else
+    {
+        const Texture& frame = getTexture(MAINFRAME_640_480);
+        const Position frameSize(640, 480);
+        constexpr int cornerSize = 150;
+        constexpr int edgeWidth = 12;
+        // Repeat the edges between the corners
+        for(int x = cornerSize; x < size.x - cornerSize; x += cornerSize)
+        {
+            const Extent partSize(std::min(cornerSize, size.x - cornerSize - x), edgeWidth);
+            frame.draw(Position(x, 0), Rect(Position(cornerSize, 0), partSize));
+            frame.draw(Position(x, size.y - edgeWidth), Rect(Position(cornerSize, 0), partSize));
+        }
+        for(int y = cornerSize; y < size.y - cornerSize; y += cornerSize)
+        {
+            const Extent partSize(edgeWidth, std::min(cornerSize, size.y - cornerSize - y));
+            frame.draw(Position(0, y), Rect(Position(0, cornerSize), partSize));
+            frame.draw(Position(size.x - edgeWidth, y), Rect(Position(0, cornerSize), partSize));
+        }
+        const Extent corner = Extent::all(cornerSize);
+        for(const Position side : {Position(0, 0), Position(1, 0), Position(0, 1), Position(1, 1)})
+        {
+            frame.draw(side * (size - Position(corner)), Rect(side * (frameSize - Position(corner)), corner));
+        }
+    }
+
+    // Statues in the corners of the frame
+    for(const auto& [picture, side] :
+        {std::pair{STATUE_UP_LEFT, Position(0, 0)}, std::pair{STATUE_UP_RIGHT, Position(1, 0)},
+         std::pair{STATUE_DOWN_LEFT, Position(0, 1)}, std::pair{STATUE_DOWN_RIGHT, Position(1, 1)}})
+    {
+        const Texture& statue = getTexture(picture);
+        const Position distance(12, 12);
+        statue.draw(distance + side * (size - distance * 2 - Position(statue.getSize())));
+    }
 }

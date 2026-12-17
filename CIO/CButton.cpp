@@ -5,132 +5,66 @@
 
 #include "CButton.h"
 #include "../Pictures.h"
-#include "../globals.h"
 #include "CFont.h"
 #include "CollisionDetection.h"
+#include <stdexcept>
+#include <utility>
 
-CButton::CButton(void callback(int), int clickedParam, Position pos, Extent size, int color, const char* text,
-                 int button_picture)
-    : pos_(pos), size_(size)
+namespace {
+struct ButtonPictures
 {
-    marked = false;
-    clicked = false;
-    setColor(color);
-    this->button_picture = button_picture;
-    button_text = text;
-    button_text_color = FontColor::Yellow;
-    this->callback_ = callback;
-    this->clickedParam = clickedParam;
-}
+    int normal, hovered, background;
+};
 
-void CButton::setButtonPicture(int picture)
-{
-    this->button_picture = picture;
-}
-
-void CButton::setButtonText(const char* text)
-{
-    button_text = text;
-}
-
-void CButton::setColor(int color)
+ButtonPictures getButtonPictures(int color)
 {
     switch(color)
     {
-        case BUTTON_GREY:
-            pic_normal = BUTTON_GREY_DARK;
-            pic_marked = BUTTON_GREY_BRIGHT;
-            pic_background = BUTTON_GREY_BACKGROUND;
-            break;
-
-        case BUTTON_RED1:
-            pic_normal = BUTTON_RED1_DARK;
-            pic_marked = BUTTON_RED1_BRIGHT;
-            pic_background = BUTTON_RED1_BACKGROUND;
-            break;
-
-        case BUTTON_GREEN1:
-            pic_normal = BUTTON_GREEN1_DARK;
-            pic_marked = BUTTON_GREEN1_BRIGHT;
-            pic_background = BUTTON_GREEN1_BACKGROUND;
-            break;
-
-        case BUTTON_GREEN2:
-            pic_normal = BUTTON_GREEN2_DARK;
-            pic_marked = BUTTON_GREEN2_BRIGHT;
-            pic_background = BUTTON_GREEN2_BACKGROUND;
-            break;
-
-        case BUTTON_RED2:
-            pic_normal = BUTTON_RED2_DARK;
-            pic_marked = BUTTON_RED2_BRIGHT;
-            pic_background = BUTTON_RED2_BACKGROUND;
-            break;
-
-        case BUTTON_STONE:
-            pic_normal = BUTTON_STONE_DARK;
-            pic_marked = BUTTON_STONE_BRIGHT;
-            pic_background = BUTTON_STONE_BACKGROUND;
-            break;
-
-        default:
-            pic_normal = BUTTON_GREY_DARK;
-            pic_marked = BUTTON_GREY_BRIGHT;
-            pic_background = BUTTON_GREY_BACKGROUND;
-            break;
+        case BUTTON_GREY: return {BUTTON_GREY_DARK, BUTTON_GREY_BRIGHT, BUTTON_GREY_BACKGROUND};
+        case BUTTON_RED1: return {BUTTON_RED1_DARK, BUTTON_RED1_BRIGHT, BUTTON_RED1_BACKGROUND};
+        case BUTTON_GREEN1: return {BUTTON_GREEN1_DARK, BUTTON_GREEN1_BRIGHT, BUTTON_GREEN1_BACKGROUND};
+        case BUTTON_GREEN2: return {BUTTON_GREEN2_DARK, BUTTON_GREEN2_BRIGHT, BUTTON_GREEN2_BACKGROUND};
+        case BUTTON_RED2: return {BUTTON_RED2_DARK, BUTTON_RED2_BRIGHT, BUTTON_RED2_BACKGROUND};
+        case BUTTON_STONE: return {BUTTON_STONE_DARK, BUTTON_STONE_BRIGHT, BUTTON_STONE_BACKGROUND};
+        default: throw std::invalid_argument("Invalid color of a button");
     }
 }
+} // namespace
+
+CButton::CButton(std::function<void()> onClick, Position pos, Extent size, int color, std::string text, int picture)
+    : pos_(pos), size_(size), color_(color), text_(std::move(text)), picture_(picture), onClick_(std::move(onClick))
+{}
 
 void CButton::setMouseData(const SDL_MouseMotionEvent& motion)
 {
-    // cursor is on the button (and mouse button not pressed while moving on the button)
-    if(isPointInRect(motion.x, motion.y, Rect(pos_, size_)))
-    {
-        if(motion.state == SDL_RELEASED)
-            marked = true;
-    } else
-        marked = false;
+    isHovered_ = isPointInRect(motion.x, motion.y, getRect());
 }
 
 void CButton::setMouseData(const SDL_MouseButtonEvent& button)
 {
-    // left button is pressed
-    if(button.button == SDL_BUTTON_LEFT)
-    {
-        // if mouse button is pressed ON the button, set marked=true
-        if(button.state == SDL_PRESSED && isPointInRect(button.x, button.y, Rect(pos_, size_)))
-        {
-            marked = true;
-            clicked = true;
-        } else if(button.state == SDL_RELEASED)
-        {
-            clicked = false;
-            // if mouse button is released ON the BUTTON (marked = true), then do the callback
-            if(marked && callback_)
-                callback_(clickedParam);
-        }
-    }
+    if(button.button != SDL_BUTTON_LEFT)
+        return;
+    const bool isOnButton = isPointInRect(button.x, button.y, getRect());
+    if(button.state == SDL_PRESSED)
+        isPressed_ = isOnButton;
+    else if(std::exchange(isPressed_, false) && isOnButton && onClick_)
+        onClick_();
 }
 
 void CButton::draw(Position parentOrigin) const
 {
     const Position absPos = parentOrigin + pos_;
+    const ButtonPictures pictures = getButtonPictures(color_);
+    drawButtonBox(Rect(absPos, size_), isPressed_, pictures.background,
+                  (isHovered_ && !isPressed_) ? pictures.hovered : pictures.normal);
 
-    // Draw 3D button box
-    const int foreground = (marked && !clicked) ? pic_marked : pic_normal;
-    drawButtonBox(Rect(absPos, size_), clicked, pic_background, foreground);
-
-    // 4. Draw picture or text centered inside the button
-    if(button_picture >= 0)
+    if(picture_ >= 0)
     {
-        auto& picTex = getTexture(button_picture);
-        const Position picPos = absPos + size_ / 2 - Position(picTex.getSize()) / 2;
-        picTex.draw(picPos);
-    } else if(button_text)
+        const Texture& texture = getTexture(picture_);
+        texture.draw(absPos + size_ / 2 - Position(texture.getSize()) / 2);
+    } else
     {
-        // Draw text centered (using native-size texture drawing for each character)
-        const Extent textSize(CFont::getTextWidth(button_text, FontSize::Medium), getFontHeight(FontSize::Medium));
-        const Position textPos = absPos + (Position(size_) - textSize) / 2;
-        CFont::draw(button_text, textPos, FontSize::Medium, button_text_color, FontAlign::Left);
+        const Extent textSize(CFont::getTextWidth(text_, FontSize::Medium), getFontHeight(FontSize::Medium));
+        CFont::draw(text_, absPos + (Position(size_) - textSize) / 2, FontSize::Medium);
     }
 }

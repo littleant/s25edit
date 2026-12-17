@@ -5,13 +5,17 @@
 
 #pragma once
 
+#include "CIO/CWindow.h"
 #include "SdlWindow.h"
+#include "defines.h"
 #include <boost/filesystem/path.hpp>
 #include <Point.h>
+#include <map>
 #include <memory>
+#include <string>
+#include <utility>
 #include <vector>
 
-class CWindow;
 class CMap;
 class CMenu;
 struct MapData;
@@ -24,77 +28,110 @@ public:
     /// Scroll the map by dragging it with the cursor instead of keeping the cursor in place
     bool dragScrolling = false;
 
-    bool Running;
-    bool showLoadScreen;
-    SDL_GLContext glContext_ = nullptr;
-    SdlWindow window_;
+    CGame(Extent GameResolution_, bool fullscreen_);
+    ~CGame();
+    CGame(const CGame&) = delete;
+    CGame& operator=(const CGame&) = delete;
+
+    int Execute();
+    /// Make Execute return
+    void quit();
+
+    /// Apply current GameResolution and fullscreen settings to the window/display.
+    void ApplyWindowChanges();
+    Extent getScreenSize() const { return GameResolution; }
+    void LoadSettings();
+    void SaveSettings() const;
+
+    /// The opened map or nullptr while the menu is shown
+    CMap* getMap() const { return map_.get(); }
+    /// Close the current map and all windows and show this one
+    /// @param filepath Empty for a new map
+    void openMap(MapData map, const boost::filesystem::path& filepath = {});
+    void openMapFile(const boost::filesystem::path& filepath);
+    /// Return to the main menu
+    void closeMap();
+    void saveMap(const boost::filesystem::path& filepath);
+    void quickSave();
+
+    void showMenu(std::unique_ptr<CMenu> menu);
+    /// Show a message to the user. It replaces an earlier one, which could be hidden behind other windows.
+    /// @param details Further lines in a smaller font
+    void showMessage(const std::string& text, FontColor color, const std::vector<std::string>& details = {});
+    /// Bring the window to the front. Open it first if necessary
+    /// @param args Arguments for the constructor of the window in addition to the game
+    template<class T_Window, class... T_Args>
+    void showWindow(WindowId id, T_Args&&... args)
+    {
+        if(CWindow* window = findWindow(id))
+        {
+            activateWindow(window);
+            window->onActivate();
+        } else
+            addWindow(std::make_unique<T_Window>(*this, std::forward<T_Args>(args)...));
+    }
 
 private:
-    Uint32 lastFrameTime = 0;
-    Extent appliedResolution_ = Extent{0, 0}; ///< Last resolution we applied to the window/display
-    bool appliedFullscreen_ = false;          ///< Last fullscreen state we applied
-
-    // structure for mouse cursor
-    struct
-    {
-        Position pos = {0, 0};
-        bool clicked = false;
-        struct
-        {
-            bool left = false;
-            bool right = false;
-        } button;
-    } Cursor;
-
-    // Object for Menu Screens
-    std::vector<std::unique_ptr<CMenu>> Menus;
-    // Object for Windows
-    std::vector<std::unique_ptr<CWindow>> Windows;
-    // Object for the Map
-    std::unique_ptr<CMap> MapObj;
-
     void SetAppIcon();
     void setGLViewport();
     bool CreateWindowAndGLContext();
-    /// The window on top, if the user is typing in one of its text fields
-    CWindow* getWindowWithTextfield() const;
+    bool Init();
+    void UpdateDisplaySize(const Extent& newSize);
+
+    void EventHandling(const SDL_Event& event);
+    void onKeyDown(const SDL_KeyboardEvent& key);
+    void onMouseMotion(const SDL_MouseMotionEvent& motion);
+    void onMouseButtonDown(SDL_MouseButtonEvent button);
+    void onMouseButtonUp(SDL_MouseButtonEvent button);
+    void onMouseWheel(const SDL_MouseWheelEvent& wheel);
+    void onWindowEvent(const SDL_WindowEvent& event);
     bool isMapCursorFrozen() const;
     /// The position of button events may differ slightly from the frozen cursor
     void useFrozenCursorPos(SDL_MouseButtonEvent& button) const;
 
-public:
-    // Apply current GameResolution and fullscreen settings to the window/display.
-    void ApplyWindowChanges();
+    /// Return the window with this id if it is open
+    CWindow* findWindow(WindowId id) const;
+    CWindow* getWindowAt(Position pos) const;
+    /// The active window, if the user is typing in one of its text fields
+    CWindow* getWindowWithTextfield() const;
+    void addWindow(std::unique_ptr<CWindow> window);
+    /// Bring the window to the front and make it the only active one
+    void activateWindow(const CWindow* window);
+    void deactivateWindows();
+    void closeWindows();
+    /// Delete what was closed since the last call
+    void removeClosedWindows();
 
-    void LoadSettings();
-    void SaveSettings() const;
-
-    CGame(Extent GameResolution_, bool fullscreen_);
-    ~CGame();
-
-    int Execute();
-
-    bool Init();
-    void UpdateDisplaySize(const Extent& newSize);
-
-    void EventHandling(SDL_Event* Event);
-
-    void GameLoop();
     /// Maximum number of milliseconds to wait for an input before the picture is drawn again
     int getTimeUntilNextFrame() const;
     void limitFrameRate();
-
     void Render();
 
-    void RenderPresent();
+    SDL_GLContext glContext_ = nullptr;
+    SdlWindow window_;
+    bool isRunning_ = true;
+    bool showLoadScreen = true;
+    Uint32 lastFrameTime = 0;
+    Extent appliedResolution_ = Extent{0, 0}; ///< Last resolution we applied to the window/display
 
-    CMenu* RegisterMenu(std::unique_ptr<CMenu> Menu);
-    bool UnregisterMenu(CMenu* Menu);
-    CWindow* RegisterWindow(std::unique_ptr<CWindow> Window);
-    bool UnregisterWindow(CWindow* Window);
-    void setMapObj(std::unique_ptr<CMap> MapObj);
-    CMap* getMapObj();
-    void delMapObj();
-    void enterEditor(MapData newMap, const boost::filesystem::path& filepath = {});
-    auto getRes() const { return GameResolution; }
+    struct
+    {
+        Position pos = {0, 0};
+        bool isClicked = false;
+        bool isRightButton = false;
+    } cursor_;
+
+    /// Either a map or a menu is shown
+    std::unique_ptr<CMap> map_;
+    std::unique_ptr<CMenu> menu_;
+    /// Menus that are no longer shown, but may still be handling the click that replaced them
+    std::vector<std::unique_ptr<CMenu>> oldMenus_;
+    /// The last one is on top
+    std::vector<std::unique_ptr<CWindow>> windows_;
+    /// Where the user moved the windows to
+    std::map<WindowId, Position> windowPositions_;
+    /// The window in which the left mouse button was pressed. It is used until the button is released, so windows can
+    /// be moved and resized although the mouse leaves them.
+    CWindow* pressedWindow_ = nullptr;
+    CWindow* hoveredWindow_ = nullptr;
 };

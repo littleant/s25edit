@@ -5,10 +5,9 @@
 
 #include "CGame.h"
 #include "CIO/CMenu.h"
-#include "CIO/CWindow.h"
 #include "CMap.h"
+#include "MenuBars.h"
 #include "Pictures.h"
-#include "globals.h"
 #include <glad/glad.h>
 #ifdef _WIN32
 #    include "s25editResource.h"
@@ -53,34 +52,21 @@ void CGame::Render()
         return;
     }
 
-    // render the map if active
-    if(MapObj && MapObj->isActive())
-        MapObj->draw();
-
-    // render active menus
-    for(auto& Menu : Menus)
+    if(map_)
     {
-        if(Menu->isActive())
-            Menu->draw(Position(0, 0));
+        map_->draw();
+        drawMenuBars(getScreenSize());
+    } else if(menu_)
+        menu_->draw();
+
+    for(const auto& window : windows_)
+    {
+        if(!window->isClosed())
+            window->draw();
     }
 
-    // render windows ordered by priority
-    int highestPriority = 0;
-    // first find the highest priority
-    for(auto& Window : Windows)
-    {
-        if(Window->getPriority() > highestPriority)
-            highestPriority = Window->getPriority();
-    }
-    // render from lowest priority to highest
-    for(int actualPriority = 0; actualPriority <= highestPriority; actualPriority++)
-    {
-        for(auto& Window : Windows)
-        {
-            if(Window->getPriority() == actualPriority)
-                Window->draw(Position(0, 0));
-        }
-    }
+    const int cursor = !cursor_.isClicked ? CURSOR : cursor_.isRightButton ? CROSS : CURSOR_CLICKED;
+    getTexture(cursor).draw(cursor_.pos);
 
-    RenderPresent();
+    SDL_GL_SwapWindow(window_.get());
 }

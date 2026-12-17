@@ -6,15 +6,9 @@
 #include "CMenu.h"
 #include "../CGame.h"
 #include "../Pictures.h"
-#include "../globals.h"
 
-CMenu::CMenu(int pic_background) : CControlContainer(pic_background) {}
-
-void CMenu::draw(Position /*parentOrigin*/)
+void CMenu::draw()
 {
-    // Draw full-screen background texture
-    const auto res = global::s2->getRes();
-    getTexture(getBackground(), true).draw(Rect(0, 0, res.x, res.y));
-
+    getTexture(getBackground(), true).draw(Rect(Position(0, 0), getGame().getScreenSize()));
     drawChildren(Position(0, 0));
 }

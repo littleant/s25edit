@@ -43,45 +43,59 @@ Headquarters getCheckedHQs(CMap& map)
     return getHeadquarters(map.getMap());
 }
 
-struct Tool
+struct ToolUse
 {
-    int mode, content = 0, content2 = 0;
+    Tool tool;
+    /// Key that is held while using the tool
+    SDL_Keycode key = SDLK_UNKNOWN;
 };
-const std::vector<Tool> tools = {{EDITOR_MODE_HEIGHT_RAISE},
-                                 {EDITOR_MODE_HEIGHT_REDUCE},
-                                 {EDITOR_MODE_HEIGHT_PLANE},
-                                 {EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE},
-                                 {EDITOR_MODE_TEXTURE_MAKE_HARBOUR},
-                                 {EDITOR_MODE_TEXTURE, TRIANGLE_TEXTURE_MINING1},
-                                 {EDITOR_MODE_TEXTURE, TRIANGLE_TEXTURE_WATER},
-                                 {EDITOR_MODE_TREE, 0xFF, 0xC4},
-                                 {EDITOR_MODE_LANDSCAPE, 0x01, 0xCC},
-                                 {EDITOR_MODE_LANDSCAPE, 0x05, 0xC8},
-                                 {EDITOR_MODE_CUT},
-                                 {EDITOR_MODE_RESOURCE_RAISE, 0x51},
-                                 {EDITOR_MODE_ANIMAL, 0x01},
-                                 {EDITOR_MODE_FLAG, 3},
-                                 {EDITOR_MODE_FLAG_DELETE}};
+const Tool animalTool{ToolKind::Animal, {{0x01}}};
+const std::vector<ToolUse> toolUses = {
+  {{}},
+  {{}, SDLK_LSHIFT},
+  {{}, SDLK_LALT},
+  {{}, SDLK_b},
+  {{}, SDLK_h},
+  {{}, SDLK_LCTRL},
+  {{ToolKind::Terrain, {{TRIANGLE_TEXTURE_MINING1}}}},
+  {{ToolKind::Terrain, {{TRIANGLE_TEXTURE_WATER}}}},
+  {{ToolKind::Object, {{0x30, 0xC4}, {0x70, 0xC4}, {0xB0, 0xC4}}}},
+  {{ToolKind::Object, {{0x01, 0xCC}, {0x02, 0xCD}}}},
+  {{ToolKind::Object, {{0x05, 0xC8}}}},
+  {{ToolKind::Resource, {{0x51}}}},
+  {{ToolKind::Resource, {{0x51}}}, SDLK_LSHIFT},
+  {animalTool},
+  {{ToolKind::Headquarters, {{3}}, true}},
+  {{ToolKind::Headquarters, {{3}}, true}, SDLK_LSHIFT},
+};
 
-void selectTool(CMap& map, const Tool& tool)
+void setKey(CMap& map, SDL_Keycode key, bool isPressed)
 {
-    map.setMode(tool.mode);
-    map.setModeContent(tool.content);
-    map.setModeContent2(tool.content2);
+    SDL_KeyboardEvent event{};
+    event.type = isPressed ? SDL_KEYDOWN : SDL_KEYUP;
+    event.keysym.sym = key;
+    map.setKeyboardData(event);
 }
 
-void click(CMap& map, const Tool& tool, Position pos)
+void click(CMap& map, const ToolUse& toolUse, Position pos)
 {
-    selectTool(map, tool);
+    map.setTool(toolUse.tool);
+    setKey(map, toolUse.key, true);
     map.setCursorPoint(pos);
     map.startModifying();
     map.useTool();
     map.stopModifying();
+    setKey(map, toolUse.key, false);
 }
 
-void placeHQ(CMap& map, int player, Position pos)
+Tool makeHQTool(unsigned player)
 {
-    click(map, {EDITOR_MODE_FLAG, player}, pos);
+    return {ToolKind::Headquarters, {{static_cast<Uint8>(player)}}, true};
+}
+
+void placeHQ(CMap& map, unsigned player, Position pos)
+{
+    click(map, {makeHQTool(player)}, pos);
 }
 
 /// Save the map and read the file
@@ -115,7 +129,7 @@ BOOST_AUTO_TEST_CASE(TurnRttrMaps)
     {
         BOOST_TEST_CONTEXT("Map " << filepath)
         {
-            CMap map(loadMapFile(filepath).value(), filepath);
+            OpenedMap map(loadMapFile(filepath).value(), filepath);
             const Content content = getContent(map.getMap());
             libsiedler2::Archiv archiv, turnedArchiv;
             const ArchivItem_Map& original = saveAndRead(map, archiv);
@@ -148,7 +162,7 @@ BOOST_AUTO_TEST_CASE(MirroringCorrectsResourcesOnlyOnTheMirrorLines)
         for(int x = 0; x < 16; x++)
             setTerrain(newMap, {x, y}, TRIANGLE_TEXTURE_MINING1, true, true);
     }
-    CMap map(std::move(newMap), "");
+    OpenedMap map(std::move(newMap));
     for(MapNode& node : map.getMap().vertex)
     {
         if(node.resource == 0x40)
@@ -185,7 +199,7 @@ BOOST_AUTO_TEST_CASE(MirroringCorrectsResourcesOnlyOnTheMirrorLines)
 
 BOOST_AUTO_TEST_CASE(UndoOfMovedHeadquarters)
 {
-    CMap map(createMap(Extent(128, 128), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1), "");
+    OpenedMap map(createMap(Extent(128, 128), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1));
     std::vector<Content> contents = {getContent(map.getMap())};
     std::vector<Headquarters> positions = {getCheckedHQs(map)};
     const auto save = [&] {
@@ -200,7 +214,7 @@ BOOST_AUTO_TEST_CASE(UndoOfMovedHeadquarters)
     placeHQ(map, 0, {100, 100});
     save();
     // Dragged away from the clicked point
-    selectTool(map, {EDITOR_MODE_FLAG, 1});
+    map.setTool(makeHQTool(1));
     map.startModifying();
     for(int x = 40; x < 120; x += 10)
     {
@@ -214,7 +228,7 @@ BOOST_AUTO_TEST_CASE(UndoOfMovedHeadquarters)
     map.stopModifying();
     save();
     BOOST_TEST(getHeadquarters(map.getMap())[1]->x == 110);
-    click(map, {EDITOR_MODE_FLAG_DELETE}, {100, 100});
+    click(map, {makeHQTool(0), SDLK_LSHIFT}, {100, 100});
     save();
     BOOST_TEST(!getHeadquarters(map.getMap())[0]);
 
@@ -239,7 +253,7 @@ BOOST_AUTO_TEST_CASE(UndoOfMovedHeadquarters)
 BOOST_AUTO_TEST_CASE(RandomChanges)
 {
     std::mt19937 rng(1);
-    CMap map(makeMap(64, 64), "");
+    OpenedMap map(makeMap(64, 64));
     std::vector<Content> contents = {getContent(map.getMap())};
     size_t current = 0;
     const auto saveChange = [&] {
@@ -256,10 +270,9 @@ BOOST_AUTO_TEST_CASE(RandomChanges)
         for(unsigned i = 0; i < 40; i++)
         {
             // Place many headquarters
-            Tool tool = (rng() % 3 == 0) ? Tool{EDITOR_MODE_FLAG} : tools[rng() % tools.size()];
-            if(tool.mode == EDITOR_MODE_FLAG)
-                tool.content = rng() % 3;
-            click(map, tool, Position(rng() % 64, rng() % 64));
+            const ToolUse toolUse =
+              (rng() % 3 == 0) ? ToolUse{makeHQTool(rng() % 3)} : toolUses[rng() % toolUses.size()];
+            click(map, toolUse, Position(rng() % 64, rng() % 64));
             saveChange();
         }
         for(unsigned i = 0; i < 200; i++)
@@ -306,21 +319,21 @@ BOOST_AUTO_TEST_CASE(SameResultAtTheMapEdge)
         // An even number of rows, because odd rows are shifted
         const Position offset(size / 2, size / 2);
         const Position middle = Position((corner.x + offset.x) % size, (corner.y + offset.y) % size);
-        CMap edgeMap(
-          createMap(Extent(size, size), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1), "");
-        CMap middleMap(
-          createMap(Extent(size, size), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1), "");
-        for(unsigned i = 0; i < tools.size(); i++)
+        OpenedMap edgeMap(
+          createMap(Extent(size, size), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1));
+        OpenedMap middleMap(
+          createMap(Extent(size, size), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1));
+        for(unsigned i = 0; i < toolUses.size(); i++)
         {
             BOOST_TEST_CONTEXT("Tool " << i << " at " << corner.x << "," << corner.y)
             {
                 // Some tools use random objects
                 std::srand(i);
                 for(unsigned k = 0; k < 8; k++)
-                    click(edgeMap, tools[i], corner);
+                    click(edgeMap, toolUses[i], corner);
                 std::srand(i);
                 for(unsigned k = 0; k < 8; k++)
-                    click(middleMap, tools[i], middle);
+                    click(middleMap, toolUses[i], middle);
                 const Content edge = getContent(edgeMap.getMap()), center = getContent(middleMap.getMap());
                 bool isEqual = true;
                 for(int y = 0; y < size; y++)
@@ -339,8 +352,8 @@ BOOST_AUTO_TEST_CASE(SameResultAtTheMapEdge)
 BOOST_AUTO_TEST_CASE(ChangeLandscape)
 {
     // A mountain meadow in Greenland, but snow in the winter world
-    CMap map(
-      createMap(Extent(32, 32), MAP_GREENLAND, TRIANGLE_TEXTURE_MINING_MEADOW, 0, TRIANGLE_TEXTURE_MINING_MEADOW), "");
+    OpenedMap map(
+      createMap(Extent(32, 32), MAP_GREENLAND, TRIANGLE_TEXTURE_MINING_MEADOW, 0, TRIANGLE_TEXTURE_MINING_MEADOW));
     const Content oldContent = getContent(map.getMap());
     const auto getKind = [&] { return map.getMap().getTerrain(TRIANGLE_TEXTURE_MINING_MEADOW)->kind; };
     BOOST_TEST((getKind() == TerrainKind::Mountain));
@@ -363,13 +376,66 @@ BOOST_AUTO_TEST_CASE(OpenMapWithSeveralHeadquarters)
         newMap.getVertex(x, 20).objectInfo = 0x80;
         newMap.getVertex(x, 20).objectType = 1;
     }
-    CMap map(std::move(newMap), "map.swd");
+    OpenedMap map(std::move(newMap), "map.swd");
     BOOST_TEST((map.getPlayersWithRemovedHQs() == std::vector<unsigned>{1}));
     getCheckedHQs(map);
     BOOST_TEST(getHeadquarters(map.getMap())[1]->x == 40);
     // There is space for another one at the position of the removed one
     placeHQ(map, 0, {20, 20});
     BOOST_TEST(getHeadquarters(map.getMap())[0]->x == 20);
+}
+
+BOOST_AUTO_TEST_CASE(HeldKeysReplaceTheSelectedTool)
+{
+    OpenedMap map(makeMap());
+    const Tool terrainTool{ToolKind::Terrain, {{TRIANGLE_TEXTURE_WATER}}};
+    map.setTool(animalTool);
+    const auto getKind = [&map] { return map.getActiveTool().kind; };
+
+    // Released in a different order than pressed
+    setKey(map, SDLK_LCTRL, true);
+    BOOST_TEST((getKind() == ToolKind::Cut));
+    setKey(map, SDLK_b, true);
+    BOOST_TEST((getKind() == ToolKind::Cut));
+    setKey(map, SDLK_LCTRL, false);
+    BOOST_TEST((getKind() == ToolKind::Castle));
+    setKey(map, SDLK_h, true);
+    setKey(map, SDLK_b, false);
+    BOOST_TEST((getKind() == ToolKind::Harbor));
+    // Another tool is selected while the key is pressed
+    map.setTool(terrainTool);
+    BOOST_TEST((getKind() == ToolKind::Harbor));
+    BOOST_TEST((map.getTool() == terrainTool));
+    setKey(map, SDLK_h, false);
+    BOOST_TEST((map.getActiveTool() == terrainTool));
+}
+
+BOOST_AUTO_TEST_CASE(ShiftAndAltKeysChangeTheHeightTool)
+{
+    OpenedMap map(makeMap());
+    const Position pos(16, 16);
+    const auto getHeight = [&] { return int(map.getMap().getVertex(pos).h); };
+    const auto use = [&] {
+        map.startModifying();
+        map.stopModifying();
+    };
+    map.setBrush({});
+    map.setCursorPoint(pos);
+    const int height = getHeight();
+    use();
+    BOOST_TEST(getHeight() == height + 1);
+    setKey(map, SDLK_LSHIFT, true);
+    setKey(map, SDLK_LCTRL, true);
+    use();
+    BOOST_TEST(getHeight() == height + 1);
+    setKey(map, SDLK_LCTRL, false);
+    use();
+    use();
+    use();
+    BOOST_TEST(getHeight() == height - 2);
+    setKey(map, SDLK_LSHIFT, false);
+    use();
+    BOOST_TEST(getHeight() == height - 1);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

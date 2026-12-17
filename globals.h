@@ -8,11 +8,7 @@
 #include "gameData/WorldDescription.h"
 #include <boost/filesystem/path.hpp>
 
-class CGame;
-
 namespace global {
-// the game object
-extern CGame* s2;
 // Path to game data (must not be empty!)
 extern boost::filesystem::path gameDataFilePath;
 // Path where maps will be stored (must not be empty!)
