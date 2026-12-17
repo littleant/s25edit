@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CControlContainer.h"
-#include "../Texture.h"
+#include "../Pictures.h"
 #include "../globals.h"
 #include "CButton.h"
 #include "CFont.h"
@@ -204,6 +204,6 @@ void CControlContainer::drawChildren(Position origin)
         button->draw(origin);
     for(const auto& static_picture : static_pictures)
     {
-        getBmpTexture(static_picture.pic).draw(origin + static_picture.pos);
+        getTexture(static_picture.pic).draw(origin + static_picture.pos);
     }
 }

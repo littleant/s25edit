@@ -125,7 +125,6 @@ public:
     static std::unique_ptr<bobMAP> loadMap(const boost::filesystem::path& filepath);
     void destructMap();
     void loadMapPics();
-    static void unloadMapPics();
 
     void moveMap(Position offset);
     bool isScrolling() const { return startScrollPos.has_value(); }

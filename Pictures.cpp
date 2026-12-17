@@ -13,8 +13,10 @@
 #include <libsiedler2/ArchivItem_Palette.h>
 #include <libsiedler2/ErrorCodes.h>
 #include <libsiedler2/libsiedler2.h>
+#include <array>
 #include <iostream>
 #include <utility>
+#include <vector>
 
 using libsiedler2::Archiv;
 using libsiedler2::ArchivItem_Bitmap_Player;
@@ -85,40 +87,50 @@ bobPAL convertPalette(const ArchivItem_Palette& palette)
     return result;
 }
 
-bool addPicture(const ArchivItem_BitmapBase& picture, const bobPAL& palette, unsigned& index)
-{
-    if(index >= global::bmpArray.size())
-        return false;
-    bobBMP& result = global::bmpArray[index];
-    result.nx = picture.getNx();
-    result.ny = picture.getNy();
-    result.w = picture.getWidth();
-    result.h = picture.getHeight();
-    result.surface = makeSurface(picture, palette, PLAYER_BLUE);
-    if(!result.surface)
-        return false;
-    index++;
-    return true;
-}
+/// The pictures of each file, in the same order as in the file
+std::array<std::vector<Picture>, NUM_PICTURE_FILES> pictures;
 } // namespace
 
-bool loadPictures(const boost::filesystem::path& file, unsigned& index, unsigned defaultPalette)
+Picture& getPicture(int picture)
 {
+    static Picture emptyPicture;
+    const int file = picture / MAX_PICTURES_PER_FILE;
+    const int number = picture % MAX_PICTURES_PER_FILE;
+    if(picture < 0 || file >= NUM_PICTURE_FILES || number >= static_cast<int>(pictures[file].size()))
+        return emptyPicture;
+    return pictures[file][number];
+}
+
+Texture& getTexture(int picture, bool filterLinear)
+{
+    Picture& result = getPicture(picture);
+    if(!result.texture.isValid() && result.surface)
+        result.texture.load(result.surface.get(), filterLinear);
+    return result.texture;
+}
+
+bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, unsigned defaultPalette)
+{
+    pictures[file].clear();
     Archiv archive;
-    if(!loadArchive(global::gameDataFilePath / file, archive))
+    if(!loadArchive(global::gameDataFilePath / filepath, archive))
         return false;
-    const ArchivItem_Palette* ownPalette = findPalette(file, archive);
+    const ArchivItem_Palette* ownPalette = findPalette(filepath, archive);
     const bobPAL palette = ownPalette ? convertPalette(*ownPalette) : global::palArray[defaultPalette];
+    pictures[file].resize(archive.size());
     for(unsigned i = 0; i < archive.size(); i++)
     {
-        const auto* item = archive[i];
+        const auto* item = dynamic_cast<const ArchivItem_BitmapBase*>(archive[i]);
         if(!item || item->getBobType() == BobType::BitmapShadow)
             continue;
-        if(const auto* picture = dynamic_cast<const ArchivItem_BitmapBase*>(item))
-        {
-            if(!addPicture(*picture, palette, index))
-                return false;
-        }
+        Picture& picture = pictures[file][i];
+        picture.nx = item->getNx();
+        picture.ny = item->getNy();
+        picture.w = item->getWidth();
+        picture.h = item->getHeight();
+        picture.surface = makeSurface(*item, palette, PLAYER_BLUE);
+        if(!picture.surface)
+            return false;
     }
     return true;
 }
@@ -135,13 +147,13 @@ bool loadPalette(const boost::filesystem::path& file, unsigned index)
     return true;
 }
 
-bool loadTerrainPicture(const boost::filesystem::path& file, unsigned& index)
+bool loadTerrainPicture(PictureFile file, const boost::filesystem::path& filepath)
 {
-    const unsigned first = index;
-    if(!loadPictures(file, index, PAL_RESOURCE) || index >= global::bmpArray.size())
+    if(!loadPictures(file, filepath, PAL_RESOURCE))
         return false;
-    bobBMP& picture = global::bmpArray[first];
-    bobBMP& rgbPicture = global::bmpArray[index];
+    pictures[file].resize(2);
+    const Picture& picture = pictures[file][0];
+    Picture& rgbPicture = pictures[file][1];
     rgbPicture.w = picture.w;
     rgbPicture.h = picture.h;
     rgbPicture.surface = makeRGBSurface(picture.w, picture.h);
@@ -149,7 +161,6 @@ bool loadTerrainPicture(const boost::filesystem::path& file, unsigned& index)
         return false;
     for(SDL_Surface* surface : {picture.surface.get(), rgbPicture.surface.get()})
         SDL_SetColorKey(surface, SDL_TRUE, SDL_MapRGB(surface->format, 0, 0, 0));
-    CSurface::Draw(rgbPicture.surface, picture.surface);
-    index++;
+    CSurface::Draw(rgbPicture.surface.get(), picture.surface.get(), 0, 0);
     return true;
 }

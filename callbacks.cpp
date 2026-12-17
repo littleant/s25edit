@@ -18,6 +18,7 @@
 #include "CSurface.h"
 #include "CollisionDetection.h"
 #include "MapFile.h"
+#include "Pictures.h"
 #include "globals.h"
 #include "helpers/format.hpp"
 #include "s25util/fileFuncs.h"
@@ -552,10 +553,10 @@ void callback::EditorLoadMenu(int Param)
             if(!WNDLoad || !CB_Filename || !BtnLoad || !BtnAbort)
                 break;
 
-            int borderL = global::bmpArray[WINDOW_LEFT_FRAME].w;
-            int borderR = global::bmpArray[WINDOW_RIGHT_FRAME].w;
-            int borderT = global::bmpArray[WINDOW_UPPER_FRAME].h;
-            int borderB = global::bmpArray[WINDOW_LOWER_FRAME].h;
+            int borderL = getPicture(WINDOW_LEFT_FRAME).w;
+            int borderR = getPicture(WINDOW_RIGHT_FRAME).w;
+            int borderT = getPicture(WINDOW_UPPER_FRAME).h;
+            int borderB = getPicture(WINDOW_LOWER_FRAME).h;
 
             int window_w = static_cast<int>(WNDLoad->getSize().x);
             int window_h = static_cast<int>(WNDLoad->getSize().y);
@@ -2638,10 +2639,10 @@ void callback::MinimapMenu(int Param)
                          mouse, Rect(WNDMinimap->getPos() + Position(6, 20), WNDMinimap->getSize() - Extent(12, 30))))
                     {
                         DisplayRectangle displayRect = MapObj->getDisplayRect();
-                        displayRect.setOrigin((mouse - WNDMinimap->getRect().getOrigin() - Position(6, 20)
-                                               - Position(global::bmpArray[MAPPIC_ARROWCROSS_ORANGE].nx,
-                                                          global::bmpArray[MAPPIC_ARROWCROSS_ORANGE].ny))
-                                              * Position(triangleWidth, triangleHeight) * scaleNum);
+                        displayRect.setOrigin(
+                          (mouse - WNDMinimap->getRect().getOrigin() - Position(6, 20)
+                           - Position(getPicture(MAPPIC_ARROWCROSS_ORANGE).nx, getPicture(MAPPIC_ARROWCROSS_ORANGE).ny))
+                          * Position(triangleWidth, triangleHeight) * scaleNum);
                         MapObj->setDisplayRect(displayRect);
                     }
                 }
@@ -2688,112 +2689,6 @@ void callback::debugger(int Param)
             if(Debugger)
                 Debugger->sendParam(Param);
             break;
-    }
-}
-
-// this is the picture-viewer
-void callback::viewer(int Param)
-{
-    static CWindow* WNDViewer = nullptr;
-    static int index = 0;
-    static int PicInWndIndex = -1;
-    static CFont* PicInfosText = nullptr;
-
-    enum
-    {
-        BACKWARD_1,
-        BACKWARD_10,
-        BACKWARD_100,
-        FORWARD_1,
-        FORWARD_10,
-        FORWARD_100,
-        WINDOWQUIT
-    };
-    if(Param != INITIALIZING_CALL && Param != MAP_QUIT)
-    {
-        assert(WNDViewer);
-    }
-
-    switch(Param)
-    {
-        case INITIALIZING_CALL:
-            if(WNDViewer)
-                break;
-            WNDViewer = global::s2->RegisterWindow(
-              std::make_unique<CWindow>(viewer, WINDOWQUIT, Position(0, 0), Extent(250, 140), "Viewer", WINDOW_GREEN1,
-                                        WINDOW_CLOSE | WINDOW_MOVE | WINDOW_RESIZE | WINDOW_MINIMIZE));
-            global::s2->RegisterCallback(viewer);
-            WNDViewer->addButton(viewer, BACKWARD_100, Position(0, 0), Extent(35, 20), BUTTON_GREY, "100<-");
-            WNDViewer->addButton(viewer, BACKWARD_10, Position(35, 0), Extent(35, 20), BUTTON_GREY, "10<-");
-            WNDViewer->addButton(viewer, BACKWARD_1, Position(70, 0), Extent(35, 20), BUTTON_GREY, "1<-");
-            WNDViewer->addButton(viewer, FORWARD_1, Position(105, 0), Extent(35, 20), BUTTON_GREY, "->1");
-            WNDViewer->addButton(viewer, FORWARD_10, Position(140, 0), Extent(35, 20), BUTTON_GREY, "->10");
-            WNDViewer->addButton(viewer, FORWARD_100, Position(175, 0), Extent(35, 20), BUTTON_GREY, "->100");
-            break;
-
-        case CALL_FROM_GAMELOOP:
-            if(PicInWndIndex >= 0)
-                WNDViewer->delStaticPicture(PicInWndIndex);
-            PicInWndIndex = WNDViewer->addStaticPicture(Position(5, 30), index);
-
-            if(PicInfosText)
-            {
-                if(WNDViewer->delText(PicInfosText))
-                    PicInfosText = nullptr;
-            }
-            if(!PicInfosText)
-            {
-                const auto infos =
-                  helpers::format("index=%d, w=%d, h=%d, nx=%d, ny=%d", index, global::bmpArray[index].w,
-                                  global::bmpArray[index].h, global::bmpArray[index].nx, global::bmpArray[index].ny);
-                PicInfosText = WNDViewer->addText(infos, Position(220, 3), FontSize::Large, FontColor::Red);
-            }
-
-            break;
-
-        case BACKWARD_100:
-            if(index - 100 >= 0)
-                index -= 100;
-            else
-                index = 0;
-            break;
-        case BACKWARD_10:
-            if(index - 10 >= 0)
-                index -= 10;
-            else
-                index = 0;
-            break;
-        case BACKWARD_1:
-            if(index - 1 >= 0)
-                index -= 1;
-            else
-                index = 0;
-            break;
-        case FORWARD_1:
-            if(index < MAXBOBBMP - 1)
-                index++;
-            break;
-        case FORWARD_10:
-            if(index + 10 < MAXBOBBMP - 1)
-                index += 10;
-            break;
-        case FORWARD_100:
-            if(index + 100 < MAXBOBBMP - 1)
-                index += 100;
-            break;
-
-        case WINDOWQUIT:
-            if(WNDViewer)
-            {
-                WNDViewer->setWaste();
-                WNDViewer = nullptr;
-                global::s2->UnregisterCallback(viewer);
-                index = 0;
-                PicInWndIndex = -1;
-            }
-            break;
-
-        default: break;
     }
 }
 
@@ -2857,11 +2752,10 @@ void callback::submenu1(int Param)
             greatMoon = SubMenu->addButton(submenu1, GREATMOON, Position(100, 100), Extent(200, 200), BUTTON_STONE,
                                            nullptr, MOON);
             greatMoon->setMotionParams(GREATMOONENTRY, GREATMOONLEAVE);
-            SubMenu->addButton(submenu1, SMALLMOON, Position(100, 350),
-                               Extent(global::bmpArray[MOON].w, global::bmpArray[MOON].h), BUTTON_STONE, nullptr, MOON);
+            SubMenu->addButton(submenu1, SMALLMOON, Position(100, 350), Extent(getPicture(MOON).w, getPicture(MOON).h),
+                               BUTTON_STONE, nullptr, MOON);
             SubMenu->addButton(submenu1, TOOSMALL, Position(100, 400),
-                               Extent(global::bmpArray[MOON].w - 1, global::bmpArray[MOON].h - 1), BUTTON_STONE,
-                               nullptr, MOON);
+                               Extent(getPicture(MOON).w - 1, getPicture(MOON).h - 1), BUTTON_STONE, nullptr, MOON);
             SubMenu->addButton(submenu1, CREATEWINDOW, Position(500, 10), Extent(130, 30), BUTTON_GREEN1,
                                "Create window");
             picObject = SubMenu->addPicture(submenu1, PICOBJECT, Position(200, 30), MIS0BOBS_SHIP);

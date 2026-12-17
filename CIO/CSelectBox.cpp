@@ -5,7 +5,7 @@
 
 #include "CSelectBox.h"
 #include "../CGame.h"
-#include "../Texture.h"
+#include "../Pictures.h"
 #include "../globals.h"
 #include "CButton.h"
 #include "CFont.h"
@@ -276,7 +276,7 @@ void CSelectBox::draw(Position parentOrigin)
     // Draw background
     if(pic_background >= 0 && pic_foreground >= 0)
     {
-        getBmpTexture(pic_foreground).drawTiled(area);
+        getTexture(pic_foreground).drawTiled(area);
     } else
     {
         // Fill with black

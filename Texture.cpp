@@ -3,8 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "Texture.h"
-#include "defines.h"
-#include "globals.h"
+#include "Pictures.h"
 #include <glad/glad.h>
 #include <algorithm>
 #include <utility>
@@ -206,33 +205,9 @@ void drawRect(const Rect& rect, unsigned color)
     glColor4f(1, 1, 1, 1);
 }
 
-Texture& getBmpTexture(unsigned idx, bool filterLinear)
-{
-    static std::vector<Texture> cache;
-    static std::vector<bool> linearFlags;
-    if(idx >= global::bmpArray.size())
-    {
-        static Texture dummy;
-        return dummy;
-    }
-    if(idx >= cache.size())
-    {
-        cache.resize(static_cast<size_t>(idx) + 1);
-        linearFlags.resize(static_cast<size_t>(idx) + 1, false);
-    }
-    if(!cache[idx].isValid() || linearFlags[idx] != filterLinear)
-    {
-        linearFlags[idx] = filterLinear;
-        auto& bmp = global::bmpArray[idx];
-        if(bmp.surface)
-            cache[idx].load(bmp.surface.get(), filterLinear);
-    }
-    return cache[idx];
-}
-
 void drawButtonBox(const Rect& area, bool pressed, unsigned baseTex, unsigned faceTex)
 {
-    getBmpTexture(baseTex).drawTiled(area);
+    getTexture(baseTex).drawTiled(area);
 
     const auto sz = area.getSize();
 
@@ -249,5 +224,5 @@ void drawButtonBox(const Rect& area, bool pressed, unsigned baseTex, unsigned fa
 
     // Foreground inset by 2px
     const Rect fgRect(area.getOrigin() + Position(2, 2), sz - Extent(4, 4));
-    getBmpTexture(faceTex).drawTiled(fgRect);
+    getTexture(faceTex).drawTiled(fgRect);
 }

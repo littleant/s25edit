@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CPicture.h"
-#include "../Texture.h"
+#include "../Pictures.h"
 #include "../globals.h"
 #include "CollisionDetection.h"
 
@@ -16,8 +16,8 @@ CPicture::CPicture(void callback(int), int clickedParam, Position pos, int pictu
         this->picture_ = picture;
     else
         this->picture_ = 0;
-    this->size_.x = global::bmpArray[picture].w;
-    this->size_.y = global::bmpArray[picture].h;
+    this->size_.x = getPicture(picture).w;
+    this->size_.y = getPicture(picture).h;
     mouseArea_ = Rect(pos_, size_);
     this->callback = callback;
     this->clickedParam = clickedParam;
@@ -71,5 +71,5 @@ bool CPicture::setMouseData(const SDL_MouseButtonEvent& button)
 
 void CPicture::draw(Position parentOrigin) const
 {
-    getBmpTexture(picture_).draw(parentOrigin + pos_);
+    getTexture(picture_).draw(parentOrigin + pos_);
 }

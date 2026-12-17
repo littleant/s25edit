@@ -6,7 +6,7 @@
 #include "CWindow.h"
 #include "../CGame.h"
 #include "../CMap.h"
-#include "../Texture.h"
+#include "../Pictures.h"
 #include "../globals.h"
 #include "CButton.h"
 #include "CFont.h"
@@ -20,8 +20,8 @@
 
 CWindow::CWindow(void callback(int), int callbackQuitMessage, Position pos, Extent size, const char* title, int color,
                  Uint8 flags)
-    : CControlContainer(color, {global::bmpArray[WINDOW_LEFT_FRAME].w, global::bmpArray[WINDOW_UPPER_FRAME].h,
-                                global::bmpArray[WINDOW_RIGHT_FRAME].w, global::bmpArray[WINDOW_LOWER_FRAME].h}),
+    : CControlContainer(color, {getPicture(WINDOW_LEFT_FRAME).w, getPicture(WINDOW_UPPER_FRAME).h,
+                                getPicture(WINDOW_RIGHT_FRAME).w, getPicture(WINDOW_LOWER_FRAME).h}),
       pos_(pos), size_(size), title(title), callback_(callback), callbackQuitMessage(callbackQuitMessage)
 {
     assert(callback);
@@ -62,10 +62,10 @@ bool CWindow::hasActiveInputElement()
 void CWindow::setMouseData(SDL_MouseMotionEvent motion)
 {
     // cursor is on the title frame (+/-2 and +/-4 are only for a good optic)
-    const Position titleFrameLT = pos_ + Position(global::bmpArray[WINDOW_LEFT_UPPER_CORNER].w + 2, 4);
+    const Position titleFrameLT = pos_ + Position(getPicture(WINDOW_LEFT_UPPER_CORNER).w + 2, 4);
     const Position titleFrameRB =
-      Position(pos_.x + static_cast<int>(size_.x) - global::bmpArray[WINDOW_RIGHT_UPPER_CORNER].w - 2,
-               pos_.y + global::bmpArray[WINDOW_UPPER_FRAME].h - 4);
+      Position(pos_.x + static_cast<int>(size_.x) - getPicture(WINDOW_RIGHT_UPPER_CORNER).w - 2,
+               pos_.y + getPicture(WINDOW_UPPER_FRAME).h - 4);
     if(isPointInRect(motion.x, motion.y, Rect(titleFrameLT, Extent(titleFrameRB - titleFrameLT))))
     {
         // left button was pressed while moving
@@ -89,26 +89,24 @@ void CWindow::setMouseData(SDL_MouseMotionEvent motion)
     if(canClose)
     {
         // cursor is on the button (+/-2 is only for the optic)
-        canClose_marked = (motion.x >= pos_.x + 2) && (motion.x < pos_.x + global::bmpArray[WINDOW_BUTTON_CLOSE].w - 2)
-                          && (motion.y >= pos_.y + 2)
-                          && (motion.y < pos_.y + global::bmpArray[WINDOW_BUTTON_CLOSE].h - 2);
+        canClose_marked = (motion.x >= pos_.x + 2) && (motion.x < pos_.x + getPicture(WINDOW_BUTTON_CLOSE).w - 2)
+                          && (motion.y >= pos_.y + 2) && (motion.y < pos_.y + getPicture(WINDOW_BUTTON_CLOSE).h - 2);
     }
     // check whats happen to the minimize button
     if(canMinimize)
     {
         // cursor is on the button (+/-2 is only for the optic)
-        canMinimize_marked =
-          (motion.x >= pos_.x + static_cast<int>(size_.x) - global::bmpArray[WINDOW_BUTTON_MINIMIZE].w + 2)
-          && (motion.x < pos_.x + static_cast<int>(size_.x) - 2) && (motion.y >= pos_.y + 2)
-          && (motion.y < pos_.y + global::bmpArray[WINDOW_BUTTON_MINIMIZE].h - 2);
+        canMinimize_marked = (motion.x >= pos_.x + static_cast<int>(size_.x) - getPicture(WINDOW_BUTTON_MINIMIZE).w + 2)
+                             && (motion.x < pos_.x + static_cast<int>(size_.x) - 2) && (motion.y >= pos_.y + 2)
+                             && (motion.y < pos_.y + getPicture(WINDOW_BUTTON_MINIMIZE).h - 2);
     }
     // check whats happen to the resize button
     if(canResize)
     {
         // cursor is on the button (+/-2 is only for the optic)
-        if((motion.x >= pos_.x + static_cast<int>(size_.x) - global::bmpArray[WINDOW_BUTTON_RESIZE].w + 2)
+        if((motion.x >= pos_.x + static_cast<int>(size_.x) - getPicture(WINDOW_BUTTON_RESIZE).w + 2)
            && (motion.x < pos_.x + static_cast<int>(size_.x) - 2)
-           && (motion.y >= pos_.y + static_cast<int>(size_.y) - global::bmpArray[WINDOW_BUTTON_RESIZE].h + 2)
+           && (motion.y >= pos_.y + static_cast<int>(size_.y) - getPicture(WINDOW_BUTTON_RESIZE).h + 2)
            && (motion.y < pos_.y + static_cast<int>(size_.y) - 2))
         {
             // left button was pressed while moving
@@ -164,7 +162,7 @@ void CWindow::setMouseData(SDL_MouseButtonEvent button)
     // save width and height in case we minimize the window (the initializing values are for preventing any mistakes and
     // compilerwarning --- in fact: uninitialized values are only a problem if the window is created minimized, but this
     // will not happen)
-    static int maximized_h = global::bmpArray[WINDOW_UPPER_FRAME].h + global::bmpArray[WINDOW_CORNER_RECTANGLE].h;
+    static int maximized_h = getPicture(WINDOW_UPPER_FRAME).h + getPicture(WINDOW_CORNER_RECTANGLE).h;
     if(!minimized)
         maximized_h = static_cast<int>(size_.y);
 
@@ -172,10 +170,9 @@ void CWindow::setMouseData(SDL_MouseButtonEvent button)
     if(button.button == SDL_BUTTON_LEFT)
     {
         // cursor is on the title frame (+/-2 and +/-4 are only for a good optic)
-        if((button.x >= pos_.x + global::bmpArray[WINDOW_LEFT_UPPER_CORNER].w + 2)
-           && (button.x < pos_.x + static_cast<int>(size_.x) - global::bmpArray[WINDOW_RIGHT_UPPER_CORNER].w - 2)
-           && (button.y >= pos_.y + 4)
-           && (button.y < pos_.y + static_cast<int>(global::bmpArray[WINDOW_UPPER_FRAME].h) - 4))
+        if((button.x >= pos_.x + getPicture(WINDOW_LEFT_UPPER_CORNER).w + 2)
+           && (button.x < pos_.x + static_cast<int>(size_.x) - getPicture(WINDOW_RIGHT_UPPER_CORNER).w - 2)
+           && (button.y >= pos_.y + 4) && (button.y < pos_.y + static_cast<int>(getPicture(WINDOW_UPPER_FRAME).h) - 4))
         {
             marked = true;
             clicked = true;
@@ -218,7 +215,7 @@ void CWindow::setMouseData(SDL_MouseButtonEvent button)
                     minimized = false;
                 } else // minimize now
                 {
-                    size_.y = global::bmpArray[WINDOW_UPPER_FRAME].h + global::bmpArray[WINDOW_CORNER_RECTANGLE].h;
+                    size_.y = getPicture(WINDOW_UPPER_FRAME).h + getPicture(WINDOW_CORNER_RECTANGLE).h;
                     minimized = true;
                 }
             }
@@ -290,7 +287,7 @@ void CWindow::draw(Position /*parentOrigin*/)
 {
     // 1. Background fill (tiled)
     if(getBackground() != WINDOW_NOTHING)
-        getBmpTexture(getBackground()).drawTiled(getRect());
+        getTexture(getBackground()).drawTiled(getRect());
 
     // 2. Content (if not minimized) — clipped to the area inside frames
     if(!minimized)
@@ -321,52 +318,52 @@ void CWindow::draw(Position /*parentOrigin*/)
 
     // Draw upper frame tile across the top of the window
     {
-        const Rect upperFrameRect(pos_, Extent(size_.x, getBmpTexture(upperframe).getSize().y));
-        getBmpTexture(upperframe).drawTiled(upperFrameRect);
+        const Rect upperFrameRect(pos_, Extent(size_.x, getTexture(upperframe).getSize().y));
+        getTexture(upperframe).drawTiled(upperFrameRect);
     }
 
     // 4. Title text
     if(title)
     {
         const int titleY =
-          pos_.y + static_cast<int>(getBmpTexture(WINDOW_UPPER_FRAME).getSize().y - getFontHeight(FontSize::Small)) / 2;
+          pos_.y + static_cast<int>(getTexture(WINDOW_UPPER_FRAME).getSize().y - getFontHeight(FontSize::Small)) / 2;
         CFont::draw(title, Position(pos_.x + static_cast<int>(size_.x) / 2, titleY), FontSize::Small, FontColor::Yellow,
                     FontAlign::Middle);
     }
 
     // 5. Lower frame (tiled across bottom)
     {
-        const int lowerH = getBmpTexture(WINDOW_LOWER_FRAME).getSize().y;
+        const int lowerH = getTexture(WINDOW_LOWER_FRAME).getSize().y;
         const Rect lowerFrameRect(Position(pos_.x, pos_.y + static_cast<int>(size_.y) - lowerH),
                                   Extent(size_.x, lowerH));
-        getBmpTexture(WINDOW_LOWER_FRAME).drawTiled(lowerFrameRect);
+        getTexture(WINDOW_LOWER_FRAME).drawTiled(lowerFrameRect);
     }
 
     // 6. Left frame (tiled down left side)
     {
-        const Rect leftFrameRect(pos_, Extent(getBmpTexture(WINDOW_LEFT_FRAME).getSize().x, size_.y));
-        getBmpTexture(WINDOW_LEFT_FRAME).drawTiled(leftFrameRect);
+        const Rect leftFrameRect(pos_, Extent(getTexture(WINDOW_LEFT_FRAME).getSize().x, size_.y));
+        getTexture(WINDOW_LEFT_FRAME).drawTiled(leftFrameRect);
     }
 
     // 7. Right frame (tiled down right side)
     {
-        const int rightW = getBmpTexture(WINDOW_RIGHT_FRAME).getSize().x;
+        const int rightW = getTexture(WINDOW_RIGHT_FRAME).getSize().x;
         const Rect rightFrameRect(Position(pos_.x + static_cast<int>(size_.x) - rightW, pos_.y),
                                   Extent(rightW, size_.y));
-        getBmpTexture(WINDOW_RIGHT_FRAME).drawTiled(rightFrameRect);
+        getTexture(WINDOW_RIGHT_FRAME).drawTiled(rightFrameRect);
     }
 
     // 8. Corners
     {
-        getBmpTexture(WINDOW_LEFT_UPPER_CORNER).draw(pos_);
+        getTexture(WINDOW_LEFT_UPPER_CORNER).draw(pos_);
 
-        const int ruW = getBmpTexture(WINDOW_RIGHT_UPPER_CORNER).getSize().x;
-        getBmpTexture(WINDOW_RIGHT_UPPER_CORNER).draw(pos_ + Position(static_cast<int>(size_.x) - ruW, 0));
+        const int ruW = getTexture(WINDOW_RIGHT_UPPER_CORNER).getSize().x;
+        getTexture(WINDOW_RIGHT_UPPER_CORNER).draw(pos_ + Position(static_cast<int>(size_.x) - ruW, 0));
 
-        const int crW = getBmpTexture(WINDOW_CORNER_RECTANGLE).getSize().x;
-        const int crH = getBmpTexture(WINDOW_CORNER_RECTANGLE).getSize().y;
-        getBmpTexture(WINDOW_CORNER_RECTANGLE).draw(pos_ + Position(0, static_cast<int>(size_.y) - crH));
-        getBmpTexture(WINDOW_CORNER_RECTANGLE).draw(pos_ + size_ - Position(crW, crH));
+        const int crW = getTexture(WINDOW_CORNER_RECTANGLE).getSize().x;
+        const int crH = getTexture(WINDOW_CORNER_RECTANGLE).getSize().y;
+        getTexture(WINDOW_CORNER_RECTANGLE).draw(pos_ + Position(0, static_cast<int>(size_.y) - crH));
+        getTexture(WINDOW_CORNER_RECTANGLE).draw(pos_ + size_ - Position(crW, crH));
     }
 
     // 9. Close button
@@ -379,7 +376,7 @@ void CWindow::draw(Position /*parentOrigin*/)
             closebutton = WINDOW_BUTTON_CLOSE_MARKED;
         else
             closebutton = WINDOW_BUTTON_CLOSE;
-        getBmpTexture(closebutton).draw(pos_);
+        getTexture(closebutton).draw(pos_);
     }
 
     // 10. Minimize button
@@ -392,8 +389,8 @@ void CWindow::draw(Position /*parentOrigin*/)
             minimizebutton = WINDOW_BUTTON_MINIMIZE_MARKED;
         else
             minimizebutton = WINDOW_BUTTON_MINIMIZE;
-        getBmpTexture(minimizebutton)
-          .draw(pos_ + Position(static_cast<int>(size_.x) - getBmpTexture(minimizebutton).getSize().x, 0));
+        getTexture(minimizebutton)
+          .draw(pos_ + Position(static_cast<int>(size_.x) - getTexture(minimizebutton).getSize().x, 0));
     }
 
     // 11. Resize button
@@ -406,7 +403,7 @@ void CWindow::draw(Position /*parentOrigin*/)
             resizebutton = WINDOW_BUTTON_RESIZE_MARKED;
         else
             resizebutton = WINDOW_BUTTON_RESIZE;
-        getBmpTexture(resizebutton).draw(pos_ + size_ - getBmpTexture(resizebutton).getSize());
+        getTexture(resizebutton).draw(pos_ + size_ - getTexture(resizebutton).getSize());
     }
 }
 
