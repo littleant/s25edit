@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "Texture.h"
 #include "defines.h"
 #include <boost/filesystem/path.hpp>
 #include <Point.h>
@@ -50,7 +51,7 @@ class CMap
 private:
     boost::filesystem::path filepath_;
     SdlSurface Surf_Map;
-    SdlSurface Surf_RightMenubar;
+    Texture terrainTexture_; ///< Surf_Map, which may have 8 bits per pixel
     std::unique_ptr<bobMAP> map;
     DisplayRectangle displayRect;
     bool active;
@@ -166,11 +167,6 @@ public:
     /// Returns the screen position of the vertex at its current height,
     /// in the copy of the repeated map closest to the mouse.
     Position vertexScreenPos(Position vertexPos) const;
-    auto getMaxRaiseHeight() const { return MaxRaiseHeight; }
-    auto getMinReduceHeight() const { return MinReduceHeight; }
-    bool isHorizontalMovementLocked() const { return HorizontalMovementLocked; }
-    bool isVerticalMovementLocked() const { return VerticalMovementLocked; }
-    bool getRenderBuildHelp() const { return RenderBuildHelp; }
     bool getRenderBorders() const { return RenderBorders; }
     int getBitsPerPixel() const { return BitsPerPixel; }
     void setBitsPerPixel(int bbp)
@@ -194,11 +190,6 @@ public:
         return {toolMode, modeContent, usesContent2 ? modeContent2 : 0};
     }
     bobMAP* getMap() { return map.get(); }
-    SDL_Surface* getSurface()
-    {
-        render();
-        return Surf_Map.get();
-    }
     DisplayRectangle getDisplayRect() { return displayRect; }
     void setDisplayRect(const DisplayRectangle& displayRect) { this->displayRect = displayRect; }
     auto& getPlayerHQx() { return PlayerHQx; }
@@ -214,7 +205,8 @@ public:
     void setAuthor(const std::string& author);
 
     void drawMinimap(std::vector<uint32_t>& pixels, int w, int h, int& scale);
-    void render();
+    /// Draw the map with its frame and menu bars
+    void draw();
     // get and set some variables necessary for cursor behavior
     void setHexagonMode(bool HexagonMode)
     {
@@ -284,5 +276,8 @@ private:
     SavedVertex saveVertices(Position pos) const;
     /// Restore the last entry of `from` and add the current state to `to`
     void restoreVertices(std::list<SavedVertex>& from, std::list<SavedVertex>& to);
+    /// Draw the symbols of the selected tool
+    void drawCursor() const;
+    void drawStatusText() const;
     void onLeftMouseDown(const Point32& pos);
 };

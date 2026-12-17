@@ -158,6 +158,45 @@ void Texture::draw(Position pos) const
     glEnd();
 }
 
+void Texture::draw(Position pos, const Rect& part) const
+{
+    if(!texture_)
+        return;
+
+    const PointF size(size_);
+    const Position end = pos + Position(part.getSize());
+    glBindTexture(GL_TEXTURE_2D, texture_);
+    glBegin(GL_QUADS);
+    glTexCoord2f(part.left / size.x, part.top / size.y);
+    glVertex2i(pos.x, pos.y);
+    glTexCoord2f(part.right / size.x, part.top / size.y);
+    glVertex2i(end.x, pos.y);
+    glTexCoord2f(part.right / size.x, part.bottom / size.y);
+    glVertex2i(end.x, end.y);
+    glTexCoord2f(part.left / size.x, part.bottom / size.y);
+    glVertex2i(pos.x, end.y);
+    glEnd();
+}
+
+void Texture::drawTurnedLeft(Position pos) const
+{
+    if(!texture_)
+        return;
+
+    const Position end = pos + Position(size_.y, size_.x);
+    glBindTexture(GL_TEXTURE_2D, texture_);
+    glBegin(GL_QUADS);
+    glTexCoord2f(1, 0);
+    glVertex2i(pos.x, pos.y);
+    glTexCoord2f(1, 1);
+    glVertex2i(end.x, pos.y);
+    glTexCoord2f(0, 1);
+    glVertex2i(end.x, end.y);
+    glTexCoord2f(0, 0);
+    glVertex2i(pos.x, end.y);
+    glEnd();
+}
+
 void Texture::drawTiled(const Rect& destRect) const
 {
     if(!texture_)

@@ -7,11 +7,13 @@
 #include "CGame.h"
 #include "CIO/CFont.h"
 #include "CSurface.h"
+#include "MapDrawing.h"
 #include "MapEditing.h"
 #include "MapFile.h"
 #include "Pictures.h"
 #include "callbacks.h"
 #include "globals.h"
+#include "helpers/format.hpp"
 #include "gameData/LandscapeDesc.h"
 #include "gameData/TerrainDesc.h"
 #include "s25util/utf8.h"
@@ -106,7 +108,6 @@ void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
     map = std::move(newMap);
     filepath_ = filepath;
     Surf_Map.reset();
-    Surf_RightMenubar.reset();
     displayRect.left = 0;
     displayRect.top = 0;
     displayRect.setSize(global::s2->GameResolution);
@@ -209,7 +210,6 @@ void CMap::destructMap()
     undoBuffer.clear();
     redoBuffer.clear();
     Surf_Map.reset();
-    Surf_RightMenubar.reset();
     // free vertex array
     Vertices.clear();
     // free map structure memory
@@ -991,7 +991,7 @@ Position CMap::vertexScreenPos(Position vertexPos) const
     return map->nearestCopy(Position(vertex.x, vertex.y) - displayRect.getOrigin(), lastMousePos_);
 }
 
-void CMap::render()
+void CMap::draw()
 {
     // check if game resolution has been changed
     if(displayRect.getSize() != global::s2->GameResolution)
@@ -1025,8 +1025,17 @@ void CMap::render()
 
     if(!map->vertex.empty())
         CSurface::DrawTriangleField(Surf_Map.get(), displayRect, *map);
+    terrainTexture_.load(Surf_Map.get());
+    terrainTexture_.draw(Position(0, 0));
 
-    // draw pictures to cursor position
+    drawObjects(*map, displayRect, RenderBuildHelp);
+    drawCursor();
+    drawMapFrame(displayRect.getSize());
+    drawStatusText();
+}
+
+void CMap::drawCursor() const
+{
     int symbol_index, symbol_index2 = -1;
     switch(mode)
     {
@@ -1055,159 +1064,28 @@ void CMap::render()
         if(Vertices[i].active)
         {
             const Position pos = vertexScreenPos(Vertices[i]);
-            CSurface::Draw(Surf_Map, getPicture(symbol_index).surface, pos - Position::all(10));
+            getTexture(symbol_index).draw(pos - Position::all(10));
             if(symbol_index2 >= 0)
-                CSurface::Draw(Surf_Map, getPicture(symbol_index2).surface, pos - Position(0, 7));
+                getTexture(symbol_index2).draw(pos - Position(0, 7));
         }
     }
+}
 
-    // draw the frame
-    if(displayRect.getSize() == Extent(640, 480))
-        CSurface::Draw(Surf_Map, getPicture(MAINFRAME_640_480).surface);
-    else if(displayRect.getSize() == Extent(800, 600))
-        CSurface::Draw(Surf_Map, getPicture(MAINFRAME_800_600).surface);
-    else if(displayRect.getSize() == Extent(1024, 768))
-        CSurface::Draw(Surf_Map, getPicture(MAINFRAME_1024_768).surface);
-    else if(displayRect.getSize() == Extent(1280, 1024))
-    {
-        CSurface::Draw(Surf_Map, getPicture(MAINFRAME_LEFT_1280_1024).surface);
-        CSurface::Draw(Surf_Map, getPicture(MAINFRAME_RIGHT_1280_1024).surface, Position(640, 0));
-    } else
-    {
-        // draw the corners
-        CSurface::Draw(Surf_Map, getPicture(MAINFRAME_640_480).surface, 0, 0, 0, 0, 150, 150);
-        CSurface::Draw(Surf_Map, getPicture(MAINFRAME_640_480).surface, 0, displayRect.getSize().y - 150, 0, 480 - 150,
-                       150, 150);
-        CSurface::Draw(Surf_Map, getPicture(MAINFRAME_640_480).surface, displayRect.getSize().x - 150, 0, 640 - 150, 0,
-                       150, 150);
-        CSurface::Draw(Surf_Map, getPicture(MAINFRAME_640_480).surface, displayRect.getSize().x - 150,
-                       displayRect.getSize().y - 150, 640 - 150, 480 - 150, 150, 150);
-        // draw the edges
-        unsigned x = 150, y = 150;
-        while(x + 150 < displayRect.getSize().x)
-        {
-            CSurface::Draw(Surf_Map, getPicture(MAINFRAME_640_480).surface, x, 0, 150, 0, 150, 12);
-            CSurface::Draw(Surf_Map, getPicture(MAINFRAME_640_480).surface, x, displayRect.getSize().y - 12, 150, 0,
-                           150, 12);
-            x += 150;
-        }
-        while(y + 150 < displayRect.getSize().y)
-        {
-            CSurface::Draw(Surf_Map, getPicture(MAINFRAME_640_480).surface, 0, y, 0, 150, 12, 150);
-            CSurface::Draw(Surf_Map, getPicture(MAINFRAME_640_480).surface, displayRect.getSize().x - 12, y, 0, 150, 12,
-                           150);
-            y += 150;
-        }
-    }
-
-    // draw the statues at the frame
-    CSurface::Draw(Surf_Map, getPicture(STATUE_UP_LEFT).surface, Position(12, 12));
-    CSurface::Draw(Surf_Map, getPicture(STATUE_UP_RIGHT).surface,
-                   Position(displayRect.getSize().x - getPicture(STATUE_UP_RIGHT).w - 12, 12));
-    CSurface::Draw(Surf_Map, getPicture(STATUE_DOWN_LEFT).surface,
-                   Position(12, displayRect.getSize().y - getPicture(STATUE_DOWN_LEFT).h - 12));
-    CSurface::Draw(Surf_Map, getPicture(STATUE_DOWN_RIGHT).surface,
-                   displayRect.getSize() - Position(getPicture(STATUE_DOWN_RIGHT).w, getPicture(STATUE_DOWN_RIGHT).h)
-                     - Position::all(12));
-
-    // lower menubar
-    const Position menubarPos = Position(displayRect.getSize().x / 2, displayRect.getSize().y);
-    // draw lower menubar
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR).surface,
-                   menubarPos - Extent(getPicture(MENUBAR).w / 2, getPicture(MENUBAR).h));
-
-    // draw pictures to lower menubar
-    // backgrounds
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, menubarPos.x - 236, menubarPos.y - 36, 0, 0, 37,
-                   32);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, menubarPos.x - 199, menubarPos.y - 36, 0, 0, 37,
-                   32);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, menubarPos.x - 162, menubarPos.y - 36, 0, 0, 37,
-                   32);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, menubarPos.x - 125, menubarPos.y - 36, 0, 0, 37,
-                   32);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, menubarPos.x - 88, menubarPos.y - 36, 0, 0, 37,
-                   32);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, menubarPos.x - 51, menubarPos.y - 36, 0, 0, 37,
-                   32);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, menubarPos.x - 14, menubarPos.y - 36, 0, 0, 37,
-                   32);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, menubarPos.x + 92, menubarPos.y - 36, 0, 0, 37,
-                   32);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, menubarPos.x + 129, menubarPos.y - 36, 0, 0, 37,
-                   32);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, menubarPos.x + 166, menubarPos.y - 36, 0, 0, 37,
-                   32);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, menubarPos.x + 203, menubarPos.y - 36, 0, 0, 37,
-                   32);
-    // pictures
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR_HEIGHT).surface, menubarPos - Extent(232, 35));
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR_TEXTURE).surface, menubarPos - Extent(195, 35));
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR_TREE).surface, menubarPos - Extent(158, 37));
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR_RESOURCE).surface, menubarPos - Extent(121, 32));
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR_LANDSCAPE).surface, menubarPos - Extent(84, 37));
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR_ANIMAL).surface, menubarPos - Extent(48, 36));
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR_PLAYER).surface, menubarPos - Extent(10, 34));
-
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR_BUILDHELP).surface, menubarPos + Position(96, -35));
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR_MINIMAP).surface, menubarPos + Position(131, -37));
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR_NEWWORLD).surface, menubarPos + Position(166, -37));
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR_COMPUTER).surface, menubarPos + Position(207, -35));
-
-    // right menubar
-    // do we need a surface?
-    if(!Surf_RightMenubar)
-    {
-        // we permute width and height, cause we want to rotate the menubar 90 degrees
-        if((Surf_RightMenubar =
-              makePalSurface(getPicture(MENUBAR).h, getPicture(MENUBAR).w, global::palArray[PAL_RESOURCE].colors))
-           != nullptr)
-        {
-            SDL_SetColorKey(Surf_RightMenubar.get(), SDL_TRUE, SDL_MapRGB(Surf_RightMenubar->format, 0, 0, 0));
-            CSurface::Draw(Surf_RightMenubar, getPicture(MENUBAR).surface, 0, 0, 270);
-        }
-    }
-    // draw right menubar (remember permutation of width and height)
-    const Position rightMenubarPos = Position(displayRect.getSize().x, displayRect.getSize().y / 2);
-    CSurface::Draw(Surf_Map, Surf_RightMenubar,
-                   rightMenubarPos - Extent(getPicture(MENUBAR).h, getPicture(MENUBAR).w / 2));
-
-    // draw pictures to right menubar
-    // backgrounds
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, rightMenubarPos.x - 36, rightMenubarPos.y - 239, 0,
-                   0, 32, 37);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, rightMenubarPos.x - 36, rightMenubarPos.y - 202, 0,
-                   0, 32, 37);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, rightMenubarPos.x - 36, rightMenubarPos.y - 165, 0,
-                   0, 32, 37);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, rightMenubarPos.x - 36, rightMenubarPos.y - 128, 0,
-                   0, 32, 37);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, rightMenubarPos.x - 36, rightMenubarPos.y - 22, 0,
-                   0, 32, 37);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, rightMenubarPos.x - 36, rightMenubarPos.y + 15, 0,
-                   0, 32, 37);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, rightMenubarPos.x - 36, rightMenubarPos.y + 52, 0,
-                   0, 32, 37);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, rightMenubarPos.x - 36, rightMenubarPos.y + 89, 0,
-                   0, 32, 37);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, rightMenubarPos.x - 36, rightMenubarPos.y + 126, 0,
-                   0, 32, 37);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, rightMenubarPos.x - 36, rightMenubarPos.y + 163, 0,
-                   0, 32, 37);
-    CSurface::Draw(Surf_Map, getPicture(BUTTON_GREEN1_DARK).surface, rightMenubarPos.x - 36, rightMenubarPos.y + 200, 0,
-                   0, 32, 37);
-    // pictures
-    // four cursor menu pictures
-    CSurface::Draw(Surf_Map, getPicture(CURSOR_SYMBOL_ARROW_UP).surface, rightMenubarPos - Extent(33, 237));
-    CSurface::Draw(Surf_Map, getPicture(CURSOR_SYMBOL_ARROW_DOWN).surface, rightMenubarPos - Extent(20, 235));
-    CSurface::Draw(Surf_Map, getPicture(CURSOR_SYMBOL_ARROW_DOWN).surface, rightMenubarPos - Extent(33, 220));
-    CSurface::Draw(Surf_Map, getPicture(CURSOR_SYMBOL_ARROW_UP).surface, rightMenubarPos - Extent(20, 220));
-    // bugkill picture for quickload with text
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR_BUGKILL).surface, rightMenubarPos + Position(-37, 162));
-    CFont::writeText(Surf_Map.get(), "Load", Position(rightMenubarPos.x - 35, rightMenubarPos.y + 193));
-    // bugkill picture for quicksave with text
-    CSurface::Draw(Surf_Map, getPicture(MENUBAR_BUGKILL).surface, rightMenubarPos + Position(-37, 200));
-    CFont::writeText(Surf_Map.get(), "Save", Position(rightMenubarPos.x - 35, rightMenubarPos.y + 231));
+void CMap::drawStatusText() const
+{
+    CFont::draw(helpers::format("%d    %d", Vertex_.x, Vertex_.y), Position(20, 20));
+    CFont::draw(helpers::format("min. height: %#04x/0x3C  max. height: %#04x/0x3C  NormalNull: 0x0A",
+                                unsigned(MinReduceHeight), unsigned(MaxRaiseHeight)),
+                Position(100, 20));
+    const char* lockText = nullptr;
+    if(HorizontalMovementLocked && VerticalMovementLocked)
+        lockText = "Movement locked (F9 or F10 to unlock)";
+    else if(HorizontalMovementLocked)
+        lockText = "Horizontal movement locked (F9 to unlock)";
+    else if(VerticalMovementLocked)
+        lockText = "Vertical movement locked (F10 to unlock)";
+    if(lockText)
+        CFont::draw(lockText, Position(20, 40), FontSize::Large, FontColor::Orange);
 }
 
 static const TerrainDesc* getTerrainDesc(const bobMAP& map, Uint8 rawTextureId)
