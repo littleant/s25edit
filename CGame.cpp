@@ -68,8 +68,8 @@ int CGame::getTimeUntilNextFrame() const
 void CGame::limitFrameRate()
 {
     // Some systems ignore VSync or don't support it
-    constexpr Uint32 minFrameDuration = 1000 / 60;
-    const Uint32 duration = SDL_GetTicks() - lastFrameTime;
+    constexpr unsigned minFrameDuration = 1000 / 60;
+    const unsigned duration = SDL_GetTicks() - lastFrameTime;
     if(duration < minFrameDuration)
         SDL_Delay(minFrameDuration - duration);
     lastFrameTime = SDL_GetTicks();
@@ -137,8 +137,8 @@ void CGame::quickSave()
 
 void CGame::autosave()
 {
-    constexpr Uint32 interval = 5 * 60 * 1000;
-    const Uint32 time = SDL_GetTicks();
+    constexpr unsigned interval = 5 * 60 * 1000;
+    const unsigned time = SDL_GetTicks();
     if(!map_ || !map_->wasChangedSinceAutosave())
         lastAutosaveTime_ = time;
     else if(time - lastAutosaveTime_ >= interval && !map_->isModifying())

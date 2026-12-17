@@ -83,10 +83,10 @@ void CTextfield::draw(Position parentOrigin)
     const Rect area(absPos, size_);
 
     // Update cursor blink state
-    static Uint32 lastTime = 0; // Shared timer is OK here
+    static unsigned lastTime = 0; // Shared timer is OK here
     if(active)
     {
-        const Uint32 currentTime = SDL_GetTicks();
+        const unsigned currentTime = SDL_GetTicks();
         if(lastTime == 0)
             lastTime = currentTime;
         if(currentTime - lastTime > 500)

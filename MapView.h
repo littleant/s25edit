@@ -12,14 +12,14 @@ class MapView
 {
 public:
     /// Show the upper left corner of a map
-    void showMap(const Extent& mapSize);
-    void setWindowSize(const Extent& windowSize) { windowSize_ = windowSize; }
-    const Extent& getWindowSize() const { return windowSize_; }
+    void showMap(Extent mapSize);
+    void setWindowSize(Extent windowSize) { windowSize_ = windowSize; }
+    Extent getWindowSize() const { return windowSize_; }
 
     Position toMapPos(Position windowPos) const;
     PointF toWindowPos(Position mapPos) const;
     /// All map positions that are at least partly shown
-    DisplayRectangle getShownArea() const;
+    Rect getShownArea() const;
 
     /// Move the view by a distance in the window
     void move(Position windowOffset);

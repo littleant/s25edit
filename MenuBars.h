@@ -9,6 +9,6 @@
 class CGame;
 
 /// Draw the bars with buttons at the bottom and at the right edge of the screen, which are shown while a map is open
-void drawMenuBars(const Extent& screenSize);
+void drawMenuBars(Extent screenSize);
 /// Use the button at this position. Returns false if there is none
 bool clickMenuBars(CGame& game, Position mousePos);

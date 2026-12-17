@@ -21,10 +21,10 @@ class CDropDown;
 /// Pixel thickness of a window's frame border on each edge.
 struct BorderSizes
 {
-    int left = 0;
-    int top = 0;
-    int right = 0;
-    int bottom = 0;
+    unsigned left = 0;
+    unsigned top = 0;
+    unsigned right = 0;
+    unsigned bottom = 0;
 };
 
 /// Contains buttons, texts etc. Their positions are relative to the area inside the border
@@ -59,7 +59,6 @@ protected:
     /// @param origin Position of the container on the screen
     void drawChildren(Position origin);
     int getBackground() const { return background_; }
-    BorderSizes getBorderSizes() const { return border_; }
     Position getBorderOffset() const { return Position(border_.left, border_.top); }
     Extent getBorderSize() const { return Extent(border_.left + border_.right, border_.top + border_.bottom); }
 

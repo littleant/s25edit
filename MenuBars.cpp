@@ -79,12 +79,12 @@ const std::vector<MenuBarButton> rightBar = {
   {200, {{MENUBAR_BUGKILL, {-1, 0}}}, [](CGame& game) { game.quickSave(); }, "Save"},
 };
 
-Rect getLowerButtonRect(const MenuBarButton& button, const Position& screenSize)
+Rect getLowerButtonRect(const MenuBarButton& button, Position screenSize)
 {
     return Rect(Position(screenSize.x / 2 + button.offset, screenSize.y - 36), Extent(37, 32));
 }
 
-Rect getRightButtonRect(const MenuBarButton& button, const Position& screenSize)
+Rect getRightButtonRect(const MenuBarButton& button, Position screenSize)
 {
     return Rect(Position(screenSize.x - 36, screenSize.y / 2 + button.offset), Extent(32, 37));
 }
@@ -104,7 +104,7 @@ void drawButton(const MenuBarButton& button, const Rect& area)
 }
 } // namespace
 
-void drawMenuBars(const Extent& screenSize)
+void drawMenuBars(Extent screenSize)
 {
     const Texture& bar = getTexture(MENUBAR);
     const Position barSize(bar.getSize());

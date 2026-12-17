@@ -148,10 +148,10 @@ std::vector<OptionsMenu::Resolution> OptionsMenu::getWindowSizes() const
     const int numDisplays = SDL_GetNumVideoDisplays();
     for(int display = 0; display < numDisplays; display++)
     {
-        for(const Extent& pixels : getDisplayModes(display))
+        for(const Extent pixels : getDisplayModes(display))
             result.push_back({scaleSize(pixels, 1 / pixelDensity), pixels});
     }
-    for(const Extent& size : {newSettings_.video.windowSize, window.getDesktopSize()})
+    for(const Extent size : {newSettings_.video.windowSize, window.getDesktopSize()})
         result.push_back({size, scaleSize(size, pixelDensity)});
     sortUnique(result);
     return result;
@@ -160,7 +160,7 @@ std::vector<OptionsMenu::Resolution> OptionsMenu::getWindowSizes() const
 std::vector<OptionsMenu::Resolution> OptionsMenu::getFullscreenResolutions() const
 {
     std::vector<Resolution> result;
-    for(const Extent& size : getDisplayModes(getGame().getWindow().getDisplayIndex()))
+    for(const Extent size : getDisplayModes(getGame().getWindow().getDisplayIndex()))
         result.push_back({size, size});
     sortUnique(result);
     return result;

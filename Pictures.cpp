@@ -95,7 +95,7 @@ Texture& getTexture(int picture, bool filterLinear)
     Picture& result = getPicture(picture);
     if(!result.texture.isValid() && result.pixels.size())
     {
-        result.texture.load(result.pixels.getPixelPtr(), Extent(result.getSize()), filterLinear);
+        result.texture.load(result.pixels.getPixelPtr(), result.size, filterLinear);
         result.pixels = {};
     }
     return result.texture;
@@ -104,10 +104,8 @@ Texture& getTexture(int picture, bool filterLinear)
 static Picture convertPicture(const ArchivItem_BitmapBase& item, const ArchivItem_Palette& palette)
 {
     Picture result;
-    result.nx = item.getNx();
-    result.ny = item.getNy();
-    result.w = item.getWidth();
-    result.h = item.getHeight();
+    result.origin = Position(item.getNx(), item.getNy());
+    result.size = Extent(item.getWidth(), item.getHeight());
     result.pixels = makePixels(item, palette, PLAYER_BLUE);
     return result;
 }
@@ -191,12 +189,11 @@ void createEditorPictures()
       ColorBGRA(0x00, 0x4B, 0x9F, 0xFF),
     };
     Picture picture;
-    picture.w = pixels[0].size();
-    picture.h = pixels.size();
-    picture.pixels = PixelBufferBGRA(picture.w, picture.h);
-    for(unsigned y = 0; y < picture.h; y++)
+    picture.size = Extent(pixels[0].size(), pixels.size());
+    picture.pixels = PixelBufferBGRA(picture.size.x, picture.size.y);
+    for(unsigned y = 0; y < picture.size.y; y++)
     {
-        for(unsigned x = 0; x < picture.w; x++)
+        for(unsigned x = 0; x < picture.size.x; x++)
             picture.pixels.set(x, y, colors[pixels[y][x] - '0']);
     }
     pictures[FILE_EDITOR].clear();

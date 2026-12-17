@@ -14,7 +14,7 @@ constexpr int minZoomStep = -9;
 constexpr int maxZoomStep = 6;
 } // namespace
 
-void MapView::showMap(const Extent& mapSize)
+void MapView::showMap(Extent mapSize)
 {
     mapSize_ = mapSize;
     origin_ = PointF(0, 0);
@@ -31,11 +31,11 @@ PointF MapView::toWindowPos(Position mapPos) const
     return (PointF(mapPos) - origin_) * getZoom();
 }
 
-DisplayRectangle MapView::getShownArea() const
+Rect MapView::getShownArea() const
 {
     const Position start = toMapPos(Position(0, 0));
     const Position end = toMapPos(Position(windowSize_));
-    return DisplayRectangle(start, Extent(end - start) + Extent(1, 1));
+    return Rect(start, Extent(end - start) + Extent(1, 1));
 }
 
 void MapView::move(Position windowOffset)

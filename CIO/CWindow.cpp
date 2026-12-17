@@ -12,8 +12,8 @@
 
 CWindow::CWindow(CGame& game, WindowId id, std::optional<Position> pos, Extent size, std::string title, unsigned flags,
                  int background)
-    : CControlContainer(background, {getPicture(WINDOW_LEFT_FRAME).w, getPicture(WINDOW_UPPER_FRAME).h,
-                                     getPicture(WINDOW_RIGHT_FRAME).w, getPicture(WINDOW_LOWER_FRAME).h}),
+    : CControlContainer(background, {getPicture(WINDOW_LEFT_FRAME).size.x, getPicture(WINDOW_UPPER_FRAME).size.y,
+                                     getPicture(WINDOW_RIGHT_FRAME).size.x, getPicture(WINDOW_LOWER_FRAME).size.y}),
       game_(game), id_(id), size_(size), minSize_(elMin(size, Extent(200, 150))), title_(std::move(title)),
       flags_(flags)
 {
@@ -65,18 +65,17 @@ bool CWindow::hasFrameButton(FrameButton button) const
 
 Rect CWindow::getFrameButtonRect(FrameButton button) const
 {
-    const auto getSize = [](int picture) { return Extent(getPicture(picture).getSize()); };
     switch(button)
     {
-        case FrameButton::Close: return Rect(pos_, getSize(WINDOW_BUTTON_CLOSE));
+        case FrameButton::Close: return Rect(pos_, getPicture(WINDOW_BUTTON_CLOSE).size);
         case FrameButton::Minimize:
         {
-            const Extent size = getSize(WINDOW_BUTTON_MINIMIZE);
+            const Extent size = getPicture(WINDOW_BUTTON_MINIMIZE).size;
             return Rect(pos_ + Position(size_.x - size.x, 0), size);
         }
         case FrameButton::Resize:
         {
-            const Extent size = getSize(WINDOW_BUTTON_RESIZE);
+            const Extent size = getPicture(WINDOW_BUTTON_RESIZE).size;
             return Rect(pos_ + Position(size_ - size), size);
         }
     }
@@ -95,7 +94,7 @@ std::optional<CWindow::FrameButton> CWindow::getFrameButtonAt(Position mousePos)
 
 Rect CWindow::getTitleRect() const
 {
-    return Rect(pos_, Extent(size_.x, getPicture(WINDOW_UPPER_FRAME).h));
+    return Rect(pos_, Extent(size_.x, getPicture(WINDOW_UPPER_FRAME).size.y));
 }
 
 void CWindow::resize(Extent size)
@@ -117,7 +116,7 @@ void CWindow::toggleMinimized()
     } else
     {
         maximizedHeight_ = size_.y;
-        size_.y = getPicture(WINDOW_UPPER_FRAME).h + getPicture(WINDOW_CORNER_RECTANGLE).h;
+        size_.y = getPicture(WINDOW_UPPER_FRAME).size.y + getPicture(WINDOW_CORNER_RECTANGLE).size.y;
     }
 }
 
@@ -230,29 +229,27 @@ void CWindow::draw()
 
 void CWindow::drawFrame() const
 {
-    const Extent size = size_;
-    const auto getPictureSize = [](int picture) { return Extent(getPicture(picture).getSize()); };
-
     const int title = moveOffset_ ? WINDOW_UPPER_FRAME_CLICKED :
                       isActive_   ? WINDOW_UPPER_FRAME_MARKED :
                                     WINDOW_UPPER_FRAME;
     getTexture(title).drawTiled(getTitleRect());
-    const int titleY = (getPictureSize(WINDOW_UPPER_FRAME).y - getFontHeight(FontSize::Small)) / 2;
-    CFont::draw(title_, pos_ + Position(size.x / 2, titleY), FontSize::Small, FontColor::Yellow, FontAlign::Middle);
+    const int titleY = (getPicture(WINDOW_UPPER_FRAME).size.y - getFontHeight(FontSize::Small)) / 2;
+    CFont::draw(title_, pos_ + Position(size_.x / 2, titleY), FontSize::Small, FontColor::Yellow, FontAlign::Middle);
 
-    const unsigned lowerHeight = getPictureSize(WINDOW_LOWER_FRAME).y;
+    const unsigned lowerHeight = getPicture(WINDOW_LOWER_FRAME).size.y;
     getTexture(WINDOW_LOWER_FRAME)
-      .drawTiled(Rect(pos_ + Position(0, size.y - lowerHeight), Extent(size.x, lowerHeight)));
-    getTexture(WINDOW_LEFT_FRAME).drawTiled(Rect(pos_, Extent(getPictureSize(WINDOW_LEFT_FRAME).x, size.y)));
-    const unsigned rightWidth = getPictureSize(WINDOW_RIGHT_FRAME).x;
-    getTexture(WINDOW_RIGHT_FRAME).drawTiled(Rect(pos_ + Position(size.x - rightWidth, 0), Extent(rightWidth, size.y)));
+      .drawTiled(Rect(pos_ + Position(0, size_.y - lowerHeight), Extent(size_.x, lowerHeight)));
+    getTexture(WINDOW_LEFT_FRAME).drawTiled(Rect(pos_, Extent(getPicture(WINDOW_LEFT_FRAME).size.x, size_.y)));
+    const unsigned rightWidth = getPicture(WINDOW_RIGHT_FRAME).size.x;
+    getTexture(WINDOW_RIGHT_FRAME)
+      .drawTiled(Rect(pos_ + Position(size_.x - rightWidth, 0), Extent(rightWidth, size_.y)));
 
     getTexture(WINDOW_LEFT_UPPER_CORNER).draw(pos_);
     getTexture(WINDOW_RIGHT_UPPER_CORNER)
-      .draw(pos_ + Position(size.x - getPictureSize(WINDOW_RIGHT_UPPER_CORNER).x, 0));
-    const Extent cornerSize = getPictureSize(WINDOW_CORNER_RECTANGLE);
-    getTexture(WINDOW_CORNER_RECTANGLE).draw(pos_ + Position(0, size.y - cornerSize.y));
-    getTexture(WINDOW_CORNER_RECTANGLE).draw(pos_ + Position(size - cornerSize));
+      .draw(pos_ + Position(size_.x - getPicture(WINDOW_RIGHT_UPPER_CORNER).size.x, 0));
+    const Extent cornerSize = getPicture(WINDOW_CORNER_RECTANGLE).size;
+    getTexture(WINDOW_CORNER_RECTANGLE).draw(pos_ + Position(0, size_.y - cornerSize.y));
+    getTexture(WINDOW_CORNER_RECTANGLE).draw(pos_ + Position(size_ - cornerSize));
 
     struct ButtonPictures
     {

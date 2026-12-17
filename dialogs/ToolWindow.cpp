@@ -52,7 +52,7 @@ void ToolWindow::showTools(ToolMenu menu)
         picture.setOnClick([this, i] { selectTool(i); }, cell);
         if(preventsBuilding(menu_.entries[i].tool))
         {
-            const Position distance(getPicture(PICTURE_NO_BUILDING).w + 3, -1);
+            const Position distance(getPicture(PICTURE_NO_BUILDING).size.x + 3, -1);
             addPicture(cell.getOrigin() + Position(cell.getSize().x, 0) - distance - getBorderOffset(),
                        PICTURE_NO_BUILDING);
         }

@@ -16,7 +16,7 @@ CPicture::CPicture(Position pos, int picture, Extent maxSize) : pos_(pos), maxSi
 void CPicture::setPicture(int picture)
 {
     picture_ = picture;
-    Extent size(getPicture(picture).getSize());
+    Extent size = getPicture(picture).size;
     area_ = Rect(pos_, size);
     if(maxSize_.x == 0 || size.x == 0 || size.y == 0)
         return;

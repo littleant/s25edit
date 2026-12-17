@@ -254,7 +254,7 @@ BOOST_AUTO_TEST_CASE(Ore)
     BOOST_TEST(getResource() == 0x21);
     addOre(map, pos, 0x51);
     BOOST_TEST(getResource() == 0x21);
-    for(const Position& point : getPointsAround(map, pos))
+    for(const Position point : getPointsAround(map, pos))
         setTerrain(map, point, TRIANGLE_TEXTURE_MINING1, true, true);
     BOOST_TEST(getResource() == 0x40);
     for(int i = 1; i < 10; i++)

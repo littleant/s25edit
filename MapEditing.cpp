@@ -67,7 +67,7 @@ constexpr int MAX_SLOPE = 5;
 
 void updateShadingAround(MapData& map, Position pos)
 {
-    for(const Position& point : getPointsAround(map, pos))
+    for(const Position point : getPointsAround(map, pos))
         map.getVertex(point).shading = calcShading(map, point);
 }
 
@@ -81,7 +81,7 @@ void limitHeightDiff(MapData& map, Position pos, int height, int maxLower, int m
 }
 } // namespace
 
-MapData createMap(const Extent& size, MapType type, Uint8 terrain, int borderWidth, Uint8 borderTerrain)
+MapData createMap(Extent size, MapType type, Uint8 terrain, int borderWidth, Uint8 borderTerrain)
 {
     MapData map;
     map.header.setName("Ohne Namen");
@@ -163,7 +163,7 @@ void setTerrain(MapData& map, Position pos, Uint8 terrain, bool below, bool righ
         node.rsuTexture = terrain;
     if(right)
         node.usdTexture = terrain;
-    for(const Position& point : getPointsAround(map, pos))
+    for(const Position point : getPointsAround(map, pos))
         adjustResource(map, point);
 }
 

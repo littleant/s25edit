@@ -23,7 +23,7 @@ MapView makeView()
 }
 
 /// Distance on the repeated map
-int getDistance(const Position& a, const Position& b)
+int getDistance(Position a, Position b)
 {
     const int x = positiveModulo(a.x - b.x, mapSize.x);
     const int y = positiveModulo(a.y - b.y, mapSize.y);

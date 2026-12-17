@@ -113,8 +113,8 @@ private:
     bool dragScrolling_;
     bool isRunning_ = true;
     bool showLoadScreen = true;
-    Uint32 lastFrameTime = 0;
-    Uint32 lastAutosaveTime_ = 0;
+    unsigned lastFrameTime = 0;
+    unsigned lastAutosaveTime_ = 0;
 
     struct
     {
