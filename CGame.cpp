@@ -7,6 +7,7 @@
 #include "CIO/CMenu.h"
 #include "CIO/CWindow.h"
 #include "CMap.h"
+#include "Pictures.h"
 #include "RttrConfig.h"
 #include "callbacks.h"
 #include "globals.h"
@@ -61,7 +62,7 @@ int CGame::Execute()
 
 void CGame::RenderPresent()
 {
-    const auto& cursorImg = Cursor.clicked ? (Cursor.button.right ? cross_ : cursorClicked_) : cursor_;
+    const auto& cursorImg = getTexture(Cursor.clicked ? (Cursor.button.right ? CROSS : CURSOR_CLICKED) : CURSOR);
     cursorImg.draw(Cursor.pos);
 
     SDL_GL_SwapWindow(window_.get());

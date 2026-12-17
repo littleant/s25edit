@@ -4,21 +4,23 @@
 
 #pragma once
 
-#include "SdlSurface.h"
 #include "Texture.h"
 #include "defines.h"
 #include <boost/filesystem/path.hpp>
+#include <libsiedler2/PixelBufferBGRA.h>
 
 namespace libsiedler2 {
 class Archiv;
 class ArchivItem_BitmapBase;
+class ArchivItem_Palette;
 } // namespace libsiedler2
 
 /// Load a file with pictures. They only contain color numbers, so they don't get a useful palette
 bool loadArchive(const boost::filesystem::path& file, libsiedler2::Archiv& archive);
 
 /// Convert a picture. The parts in the color of the player start with the given color number of the palette
-SdlSurface makeSurface(const libsiedler2::ArchivItem_BitmapBase& picture, const bobPAL& palette, int playerColor);
+libsiedler2::PixelBufferBGRA makePixels(const libsiedler2::ArchivItem_BitmapBase& picture,
+                                        const libsiedler2::ArchivItem_Palette& palette, int playerColor);
 
 /// A picture of the original game
 struct Picture
@@ -29,7 +31,8 @@ struct Picture
     Uint16 w = 0;
     Uint16 h = 0;
     Extent16 getSize() const { return {w, h}; }
-    SdlSurface surface;
+    /// Only kept until the picture is drawn for the first time
+    libsiedler2::PixelBufferBGRA pixels;
     /// Created when the picture is drawn for the first time
     Texture texture;
 };
@@ -40,9 +43,10 @@ Picture& getPicture(int picture);
 Texture& getTexture(int picture, bool filterLinear = false);
 
 /// Load all pictures of a file of the original game and replace those that were loaded for it before.
-/// Pictures use the palette of their file. If it has none, global::palArray[defaultPalette] is used.
+/// Pictures use the palette of their file. If it has none, the default palette is used.
 /// @param filepath Path relative to the folder of the original game
-bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, unsigned defaultPalette);
+bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, PaletteId defaultPalette);
 
-/// Load the (first) palette of a file of the original game into global::palArray
-bool loadPalette(const boost::filesystem::path& file, unsigned index);
+/// Load the (first) palette of a file of the original game
+bool loadPalette(const boost::filesystem::path& file, PaletteId id);
+const libsiedler2::ArchivItem_Palette& getPalette(PaletteId id);

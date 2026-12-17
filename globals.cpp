@@ -6,8 +6,6 @@
 #include "globals.h"
 #include "defines.h"
 
-// array for all palettes
-std::vector<bobPAL> global::palArray(MAXBOBPAL);
 // the game object
 CGame* global::s2;
 
@@ -18,5 +16,3 @@ WorldDescription global::worldDesc;
 unsigned char triangleHeight = TRIANGLE_HEIGHT_DEFAULT;
 unsigned char triangleWidth = TRIANGLE_WIDTH_DEFAULT;
 unsigned char triangleIncrease = TRIANGLE_INCREASE_DEFAULT;
-
-// three-dimensional array for the GOUx.DAT-Files (3 files * 256 * 256 values)

@@ -22,10 +22,6 @@ public:
     Texture(const Texture&) = delete;
     Texture& operator=(const Texture&) = delete;
 
-    /// Load from a 32-bit or 8-bit paletted SDL surface.
-    /// For 8-bit surfaces, optional colorkey is respected (keyed pixels become transparent).
-    bool load(SDL_Surface* surface, bool filterLinear = false);
-
     /// Load from pixels in the format BGRA.
     void load(const void* bgraPixels, Extent size, bool filterLinear = false);
 

@@ -1,0 +1,16 @@
+// Copyright (C) 2009 - 2021 Marc Vester (XaserLE)
+// Copyright (C) 2009 - 2021 Settlers Freaks <sf-team at siedler25.org>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include <SDL.h>
+#include <memory>
+
+struct SdlWindowDestroyer
+{
+    void operator()(SDL_Window* p) const { SDL_DestroyWindow(p); }
+};
+
+using SdlWindow = std::unique_ptr<SDL_Window, SdlWindowDestroyer>;

@@ -6,7 +6,7 @@
 #pragma once
 
 #include "CIO/CFont.h"
-#include "Texture.h"
+#include "SdlWindow.h"
 #include <boost/filesystem/path.hpp>
 #include <Point.h>
 #include <memory>
@@ -46,12 +46,6 @@ private:
     Uint32 lastFrameTime = 0;
     Extent appliedResolution_ = Extent{0, 0}; ///< Last resolution we applied to the window/display
     bool appliedFullscreen_ = false;          ///< Last fullscreen state we applied
-
-    // Textures for splash screen and cursor
-    Texture splashBg_;
-    Texture cursor_;
-    Texture cursorClicked_;
-    Texture cross_;
 
     // structure for mouse cursor
     struct
