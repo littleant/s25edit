@@ -1551,7 +1551,6 @@ void callback::EditorPlayerMenu(int Param)
     static CMap* MapObj = nullptr;
     static int PlayerIdx = 0x00;
     static CFont* PlayerNumberText = nullptr;
-    static DisplayRectangle tempRect;
     static Uint16* PlayerHQx = nullptr;
     static Uint16* PlayerHQy = nullptr;
     static Position Pos{0, 210};
@@ -1576,7 +1575,6 @@ void callback::EditorPlayerMenu(int Param)
               std::make_unique<CWindow>(EditorPlayerMenu, WINDOWQUIT, Pos, Extent(100, 80), "Players", WINDOW_GREEN1,
                                         WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
             MapObj = global::s2->getMapObj();
-            tempRect = MapObj->getDisplayRect();
             PlayerHQx = MapObj->getPlayerHQx().data();
             PlayerHQy = MapObj->getPlayerHQy().data();
 
@@ -1615,11 +1613,7 @@ void callback::EditorPlayerMenu(int Param)
         case GOTO_PLAYER: // test if player exists on map
             if(PlayerHQx[PlayerIdx] != 0xFFFF && PlayerHQy[PlayerIdx] != 0xFFFF)
             {
-                tempRect = MapObj->getDisplayRect();
-                tempRect.setOrigin(Position(PlayerHQx[PlayerIdx], PlayerHQy[PlayerIdx])
-                                     * Position(triangleWidth, triangleHeight)
-                                   - tempRect.getSize() / 2);
-                MapObj->setDisplayRect(tempRect);
+                MapObj->centerOn(Position(PlayerHQx[PlayerIdx], PlayerHQy[PlayerIdx]));
             }
             break;
 
@@ -2636,12 +2630,7 @@ void callback::MinimapMenu(int Param)
                     if(isPointInRect(
                          mouse, Rect(WNDMinimap->getPos() + Position(6, 20), WNDMinimap->getSize() - Extent(12, 30))))
                     {
-                        DisplayRectangle displayRect = MapObj->getDisplayRect();
-                        displayRect.setOrigin(
-                          (mouse - WNDMinimap->getRect().getOrigin() - Position(6, 20)
-                           - Position(getPicture(MAPPIC_ARROWCROSS_ORANGE).nx, getPicture(MAPPIC_ARROWCROSS_ORANGE).ny))
-                          * Position(triangleWidth, triangleHeight) * scaleNum);
-                        MapObj->setDisplayRect(displayRect);
+                        MapObj->centerOn((mouse - WNDMinimap->getPos() - Position(6, 20)) * scaleNum);
                     }
                 }
             }

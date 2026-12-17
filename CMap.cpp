@@ -16,6 +16,7 @@
 #include "gameData/LandscapeDesc.h"
 #include "gameData/TerrainDesc.h"
 #include "s25util/utf8.h"
+#include <glad/glad.h>
 #include <algorithm>
 #include <cassert>
 #include <iostream>
@@ -23,40 +24,21 @@
 
 void bobMAP::initVertexCoords()
 {
-    for(unsigned j = 0; j < height; j++)
+    width_pixel = width * TRIANGLE_WIDTH;
+    height_pixel = height * TRIANGLE_HEIGHT;
+
+    for(int j = 0; j < height; j++)
     {
-        for(unsigned i = 0; i < width; i++)
+        for(int i = 0; i < width; i++)
         {
             MapNode& curVertex = getVertex(i, j);
             curVertex.VertexX = i;
             curVertex.VertexY = j;
+            curVertex.z = PIXELS_PER_HEIGHT * (curVertex.h - GROUND_VERTEX_HEIGHT);
+            // Odd rows are shifted half a triangle to the right
+            curVertex.x = i * TRIANGLE_WIDTH + (j % 2) * TRIANGLE_WIDTH / 2;
+            curVertex.y = j * TRIANGLE_HEIGHT - curVertex.z;
         }
-    }
-    updateVertexCoords();
-}
-
-void bobMAP::updateVertexCoords()
-{
-    width_pixel = width * triangleWidth;
-    height_pixel = height * triangleHeight;
-
-    Sint32 b = 0;
-    for(unsigned j = 0; j < height; j++)
-    {
-        // Odd rows are shifted half a triangle to the right
-        Sint32 a = 0;
-        if(j % 2u == 1u)
-            a += triangleWidth / 2u;
-
-        for(unsigned i = 0; i < width; i++)
-        {
-            MapNode& curVertex = getVertex(i, j);
-            curVertex.x = a;
-            curVertex.y = b - triangleIncrease * (curVertex.h - GROUND_VERTEX_HEIGHT);
-            curVertex.z = triangleIncrease * (curVertex.h - GROUND_VERTEX_HEIGHT);
-            a += triangleWidth;
-        }
-        b += triangleHeight;
     }
 }
 
@@ -117,9 +99,8 @@ void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
 {
     map = std::move(newMap);
     filepath_ = filepath;
-    displayRect.left = 0;
-    displayRect.top = 0;
-    displayRect.setSize(global::s2->GameResolution);
+    view_.setWindowSize(global::s2->GameResolution);
+    view_.showMap(Extent(map->width_pixel, map->height_pixel));
 
     // load the right MAP0x.LST for all pictures
     loadMapPics();
@@ -352,11 +333,6 @@ void CMap::setLandscape(MapType type)
     recalculateMap();
 }
 
-void CMap::moveMap(Position offset)
-{
-    displayRect.move(offset);
-}
-
 void CMap::startScrolling(Position pos)
 {
     startScrollPos = pos;
@@ -403,7 +379,7 @@ void CMap::setMouseData(const SDL_MouseMotionEvent& motion)
             offset.x = 0;
         if(VerticalMovementLocked)
             offset.y = 0;
-        moveMap(offset);
+        view_.move(offset);
     }
 
     storeVerticesFromMouse(isCursorFrozen() ? *startScrollPos : Position(motion.x, motion.y), motion.state);
@@ -412,7 +388,7 @@ void CMap::setMouseData(const SDL_MouseMotionEvent& motion)
 void CMap::onLeftMouseDown(const Point32& pos)
 { // find out if user clicked on one of the game menu pictures
     // we start with lower menubar
-    const Point32 displaySize(displayRect.getSize());
+    const Point32 displaySize(view_.getWindowSize());
     if(pos.x >= (displaySize.x / 2 - 236) && pos.x <= (displaySize.x / 2 - 199) && pos.y >= (displaySize.y - 35)
        && pos.y <= (displaySize.y - 3))
     {
@@ -831,7 +807,7 @@ void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
             {
                 Position offset{key.keysym.sym == SDLK_LEFT ? -100 : (key.keysym.sym == SDLK_RIGHT ? 100 : 0),
                                 key.keysym.sym == SDLK_UP ? -100 : (key.keysym.sym == SDLK_DOWN ? 100 : 0)};
-                moveMap(offset);
+                view_.move(offset);
             }
             break;
             case SDLK_F1: // help menu
@@ -904,26 +880,27 @@ void CMap::storeVerticesFromMouse(Position mousePos, Uint8 /*MouseState*/)
     int X = 0, xInOddRows = 0, xInEvenRows = 0;
     int Y = 0, MousePosY = 0;
 
+    const Position mapPos = view_.toMapPos(mousePos);
     lastMousePos_ = mousePos;
 
     // Columns of the nearest vertex in odd and even rows: Dividing rounds down, which gives the nearest vertex in odd
     // rows because they are shifted half a triangle to the right.
     // Even rows add half a triangle first to round to the nearest vertex.
     // Important: Divide AFTER positiveModulo, because dividing a negative value rounds towards 0 instead of down.
-    xInOddRows = positiveModulo(mousePos.x + displayRect.left, map->width_pixel) / triangleWidth;
-    xInEvenRows = positiveModulo(mousePos.x + displayRect.left + triangleWidth / 2, map->width_pixel) / triangleWidth;
+    xInOddRows = positiveModulo(mapPos.x, map->width_pixel) / TRIANGLE_WIDTH;
+    xInEvenRows = positiveModulo(mapPos.x + TRIANGLE_WIDTH / 2, map->width_pixel) / TRIANGLE_WIDTH;
 
-    MousePosY = positiveModulo(mousePos.y + displayRect.top, map->height_pixel);
+    MousePosY = positiveModulo(mapPos.y, map->height_pixel);
 
     // Lowering/raising terrain moves the last/first rows of the map copy above/below over the map edge: Check them too.
-    const int loweredTolerance = triangleIncrease * GROUND_VERTEX_HEIGHT;
-    for(int row = floorDiv(-loweredTolerance, triangleHeight) - 1;; row++)
+    const int loweredTolerance = PIXELS_PER_HEIGHT * GROUND_VERTEX_HEIGHT;
+    for(int row = floorDiv(-loweredTolerance, TRIANGLE_HEIGHT) - 1;; row++)
     {
         const int mapRow = positiveModulo(row, map->height);
         const int column = mapRow % 2 == 0 ? xInEvenRows : xInOddRows;
         const int vertexY = map->getVertex(column, mapRow).y + floorDiv(row, map->height) * map->height_pixel;
         // At most half a row below this vertex: The next row is not closer
-        if(MousePosY - triangleHeight / 2 <= vertexY)
+        if(MousePosY - TRIANGLE_HEIGHT / 2 <= vertexY)
         {
             X = column;
             Y = mapRow;
@@ -936,22 +913,15 @@ void CMap::storeVerticesFromMouse(Position mousePos, Uint8 /*MouseState*/)
     calculateVertices();
 }
 
-Position CMap::vertexScreenPos(Position vertexPos) const
+void CMap::centerOn(Position vertexPos)
 {
     const auto& vertex = map->getVertex(vertexPos);
-    return map->nearestCopy(Position(vertex.x, vertex.y) - displayRect.getOrigin(), lastMousePos_);
+    view_.setCenter(Position(vertex.x, vertex.y));
 }
 
 void CMap::draw()
 {
-    // check if game resolution has been changed
-    if(displayRect.getSize() != global::s2->GameResolution)
-    {
-        displayRect.setSize(global::s2->GameResolution);
-    }
-    // Move the view back into the map: As the map repeats, moving it by whole map sizes shows the same.
-    displayRect.setOrigin(
-      Position(positiveModulo(displayRect.left, map->width_pixel), positiveModulo(displayRect.top, map->height_pixel)));
+    view_.setWindowSize(global::s2->GameResolution);
 
     // touch vertex data if user modifies it
     static Uint32 timeOfLastModification = SDL_GetTicks();
@@ -961,14 +931,20 @@ void CMap::draw()
         modifyVertex();
     }
 
-    drawTerrain(*map, displayRect, RenderBorders);
-    drawObjects(*map, displayRect, RenderBuildHelp);
-    drawCursor();
-    drawMapFrame(displayRect.getSize());
+    const DisplayRectangle shownArea = view_.getShownArea();
+    const PointF start = view_.toWindowPos(shownArea.getOrigin());
+    glPushMatrix();
+    glTranslatef(start.x, start.y, 0.f);
+    glScalef(view_.getZoom(), view_.getZoom(), 1.f);
+    drawTerrain(*map, shownArea, RenderBorders);
+    drawObjects(*map, shownArea, RenderBuildHelp);
+    drawCursor(shownArea);
+    glPopMatrix();
+    drawMapFrame(view_.getWindowSize());
     drawStatusText();
 }
 
-void CMap::drawCursor() const
+void CMap::drawCursor(const DisplayRectangle& shownArea) const
 {
     int symbol_index, symbol_index2 = -1;
     switch(mode)
@@ -992,12 +968,15 @@ void CMap::drawCursor() const
         case EDITOR_MODE_ANIMAL: symbol_index = CURSOR_SYMBOL_ANIMAL; break;
         default: symbol_index = CURSOR_SYMBOL_ARROW_UP; break;
     }
+    const Position mousePos = view_.toMapPos(lastMousePos_);
     // Positioned at draw time so that the symbols move with vertices being raised or lowered
     for(int i = 0; i < VertexCounter; i++)
     {
         if(Vertices[i].active)
         {
-            const Position pos = vertexScreenPos(Vertices[i]);
+            const auto& vertex = map->getVertex(Vertices[i]);
+            const Position pos =
+              map->nearestCopy(Position(vertex.x, vertex.y), mousePos) - shownArea.getOrigin();
             getTexture(symbol_index).draw(pos - Position::all(10));
             if(symbol_index2 >= 0)
                 getTexture(symbol_index2).draw(pos - Position(0, 7));
@@ -1188,11 +1167,11 @@ void CMap::modifyHeightRaise(Position pos)
     if(tempP->h >= MAX_VERTEX_HEIGHT) // maximum reached
         return;
 
-    tempP->y -= triangleIncrease;
-    tempP->z += triangleIncrease;
+    tempP->y -= PIXELS_PER_HEIGHT;
+    tempP->z += PIXELS_PER_HEIGHT;
     tempP->h += 0x01;
 
-    // after (5*triangleIncrease) pixel all vertices around will be raised too
+    // after (5*PIXELS_PER_HEIGHT) pixel all vertices around will be raised too
     // update first vertex left upside
     X = pos.x - (even ? 1 : 0);
     if(X < 0)
@@ -1202,7 +1181,7 @@ void CMap::modifyHeightRaise(Position pos)
         Y += map->height;
     // only modify if the other point is lower than the middle point of the hexagon (-5 cause point was raised a few
     // lines before)
-    if(map->getVertex(X, Y).z < tempP->z - (5 * triangleIncrease)) //-V807
+    if(map->getVertex(X, Y).z < tempP->z - (5 * PIXELS_PER_HEIGHT)) //-V807
         modifyHeightRaise(Position(X, Y));
     // update second vertex right upside
     X = pos.x + (even ? 0 : 1);
@@ -1213,7 +1192,7 @@ void CMap::modifyHeightRaise(Position pos)
         Y += map->height;
     // only modify if the other point is lower than the middle point of the hexagon (-5 cause point was raised a few
     // lines before)
-    if(map->getVertex(X, Y).z < tempP->z - (5 * triangleIncrease))
+    if(map->getVertex(X, Y).z < tempP->z - (5 * PIXELS_PER_HEIGHT))
         modifyHeightRaise(Position(X, Y));
     // update third point bottom left
     X = pos.x - 1;
@@ -1222,7 +1201,7 @@ void CMap::modifyHeightRaise(Position pos)
     Y = pos.y;
     // only modify if the other point is lower than the middle point of the hexagon (-5 cause point was raised a few
     // lines before)
-    if(map->getVertex(X, Y).z < tempP->z - (5 * triangleIncrease))
+    if(map->getVertex(X, Y).z < tempP->z - (5 * PIXELS_PER_HEIGHT))
         modifyHeightRaise(Position(X, Y));
     // update fourth point bottom right
     X = pos.x + 1;
@@ -1231,7 +1210,7 @@ void CMap::modifyHeightRaise(Position pos)
     Y = pos.y;
     // only modify if the other point is lower than the middle point of the hexagon (-5 cause point was raised a few
     // lines before)
-    if(map->getVertex(X, Y).z < tempP->z - (5 * triangleIncrease))
+    if(map->getVertex(X, Y).z < tempP->z - (5 * PIXELS_PER_HEIGHT))
         modifyHeightRaise(Position(X, Y));
     // update fifth point down left
     X = pos.x - (even ? 1 : 0);
@@ -1242,7 +1221,7 @@ void CMap::modifyHeightRaise(Position pos)
         Y -= map->height;
     // only modify if the other point is lower than the middle point of the hexagon (-5 cause point was raised a few
     // lines before)
-    if(map->getVertex(X, Y).z < tempP->z - (5 * triangleIncrease))
+    if(map->getVertex(X, Y).z < tempP->z - (5 * PIXELS_PER_HEIGHT))
         modifyHeightRaise(Position(X, Y));
     // update sixth point down right
     X = pos.x + (even ? 0 : 1);
@@ -1253,7 +1232,7 @@ void CMap::modifyHeightRaise(Position pos)
         Y -= map->height;
     // only modify if the other point is lower than the middle point of the hexagon (-5 cause point was raised a few
     // lines before)
-    if(map->getVertex(X, Y).z < tempP->z - (5 * triangleIncrease))
+    if(map->getVertex(X, Y).z < tempP->z - (5 * PIXELS_PER_HEIGHT))
         modifyHeightRaise(Position(X, Y));
 
     // at least setup the possible building and shading at the vertex and 2 sections around
@@ -1284,10 +1263,10 @@ void CMap::modifyHeightReduce(Position pos)
     if(tempP->h <= MIN_VERTEX_HEIGHT) // minimum reached
         return;
 
-    tempP->y += triangleIncrease;
-    tempP->z -= triangleIncrease;
+    tempP->y += PIXELS_PER_HEIGHT;
+    tempP->z -= PIXELS_PER_HEIGHT;
     tempP->h -= 0x01;
-    // after (5*triangleIncrease) pixel all vertices around will be reduced too
+    // after (5*PIXELS_PER_HEIGHT) pixel all vertices around will be reduced too
     // update first vertex left upside
     X = pos.x - (even ? 1 : 0);
     if(X < 0)
@@ -1297,7 +1276,7 @@ void CMap::modifyHeightReduce(Position pos)
         Y += map->height;
     // only modify if the other point is higher than the middle point of the hexagon (+5 cause point was reduced a few
     // lines before)
-    if(map->getVertex(X, Y).z > tempP->z + (5 * triangleIncrease)) //-V807
+    if(map->getVertex(X, Y).z > tempP->z + (5 * PIXELS_PER_HEIGHT)) //-V807
         modifyHeightReduce(Position(X, Y));
     // update second vertex right upside
     X = pos.x + (even ? 0 : 1);
@@ -1308,7 +1287,7 @@ void CMap::modifyHeightReduce(Position pos)
         Y += map->height;
     // only modify if the other point is higher than the middle point of the hexagon (+5 cause point was reduced a few
     // lines before)
-    if(map->getVertex(X, Y).z > tempP->z + (5 * triangleIncrease))
+    if(map->getVertex(X, Y).z > tempP->z + (5 * PIXELS_PER_HEIGHT))
         modifyHeightReduce(Position(X, Y));
     // update third point bottom left
     X = pos.x - 1;
@@ -1317,7 +1296,7 @@ void CMap::modifyHeightReduce(Position pos)
     Y = pos.y;
     // only modify if the other point is higher than the middle point of the hexagon (+5 cause point was reduced a few
     // lines before)
-    if(map->getVertex(X, Y).z > tempP->z + (5 * triangleIncrease))
+    if(map->getVertex(X, Y).z > tempP->z + (5 * PIXELS_PER_HEIGHT))
         modifyHeightReduce(Position(X, Y));
     // update fourth point bottom right
     X = pos.x + 1;
@@ -1326,7 +1305,7 @@ void CMap::modifyHeightReduce(Position pos)
     Y = pos.y;
     // only modify if the other point is higher than the middle point of the hexagon (+5 cause point was reduced a few
     // lines before)
-    if(map->getVertex(X, Y).z > tempP->z + (5 * triangleIncrease))
+    if(map->getVertex(X, Y).z > tempP->z + (5 * PIXELS_PER_HEIGHT))
         modifyHeightReduce(Position(X, Y));
     // update fifth point down left
     X = pos.x - (even ? 1 : 0);
@@ -1337,7 +1316,7 @@ void CMap::modifyHeightReduce(Position pos)
         Y -= map->height;
     // only modify if the other point is higher than the middle point of the hexagon (+5 cause point was reduced a few
     // lines before)
-    if(map->getVertex(X, Y).z > tempP->z + (5 * triangleIncrease))
+    if(map->getVertex(X, Y).z > tempP->z + (5 * PIXELS_PER_HEIGHT))
         modifyHeightReduce(Position(X, Y));
     // update sixth point down right
     X = pos.x + (even ? 0 : 1);
@@ -1348,7 +1327,7 @@ void CMap::modifyHeightReduce(Position pos)
         Y -= map->height;
     // only modify if the other point is higher than the middle point of the hexagon (+5 cause point was reduced a few
     // lines before)
-    if(map->getVertex(X, Y).z > tempP->z + (5 * triangleIncrease))
+    if(map->getVertex(X, Y).z > tempP->z + (5 * PIXELS_PER_HEIGHT))
         modifyHeightReduce(Position(X, Y));
 
     // at least setup the possible building and shading at the vertex and 2 sections around

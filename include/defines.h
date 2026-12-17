@@ -117,8 +117,6 @@ struct bobMAP
     const TerrainDesc* getTerrain(Uint8 texture) const;
     // Initializes or updates the vertex indices and coordinates
     void initVertexCoords();
-    /// Updates x,y,z positions (e.g. after height change)
-    void updateVertexCoords();
     /// Returns the position closest to `ref` that shows the same point of the repeated map as `pos`.
     Point32 nearestCopy(Point32 pos, Point32 ref) const;
 };

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "MapView.h"
 #include "defines.h"
 #include <boost/filesystem/path.hpp>
 #include <Point.h>
@@ -49,7 +50,7 @@ class CMap
 private:
     boost::filesystem::path filepath_;
     std::unique_ptr<bobMAP> map;
-    DisplayRectangle displayRect;
+    MapView view_;
     bool active;
     Position Vertex_;
     bool RenderBuildHelp;
@@ -69,7 +70,7 @@ private:
     std::list<SavedVertex> redoBuffer;
     // get the number of the triangle nearest to cursor and save it to VertexX and VertexY
     void storeVerticesFromMouse(Position mousePos, Uint8 MouseState);
-    // last mouse position (display coordinates)
+    // last mouse position (in the window)
     Position lastMousePos_ = Position(0, 0);
     // counts the distance from the cursor vertex to the farest vertex that can be involved in changes (0 - only cursor
     // vertex, 1 - six vertices around the cursor vertex ....) (editor mode)
@@ -123,7 +124,6 @@ public:
     /// Change the landscape, but keep the terrain numbers and everything else on the map
     void setLandscape(MapType type);
 
-    void moveMap(Position offset);
     bool isScrolling() const { return startScrollPos.has_value(); }
     /// While scrolling (unless dragging the map), the cursor stays at the start position. SDL moves the real cursor to
     /// the center of the window after each movement, so only the movements in the mouse events are used, not their
@@ -160,9 +160,8 @@ public:
     bool isActive() const { return active; }
     int getVertexX() const { return Vertex_.x; }
     int getVertexY() const { return Vertex_.y; }
-    /// Returns the screen position of the vertex at its current height,
-    /// in the copy of the repeated map closest to the mouse.
-    Position vertexScreenPos(Position vertexPos) const;
+    /// Show the vertex in the middle of the window
+    void centerOn(Position vertexPos);
     void setMode(int mode) { this->mode = mode; }
     int getMode() const { return mode; }
     void setModeContent(int modeContent) { this->modeContent = modeContent; }
@@ -179,8 +178,7 @@ public:
         return {toolMode, modeContent, usesContent2 ? modeContent2 : 0};
     }
     bobMAP* getMap() { return map.get(); }
-    DisplayRectangle getDisplayRect() { return displayRect; }
-    void setDisplayRect(const DisplayRectangle& displayRect) { this->displayRect = displayRect; }
+    MapView& getView() { return view_; }
     auto& getPlayerHQx() { return PlayerHQx; }
     auto& getPlayerHQy() { return PlayerHQy; }
     /// Players that had more than one headquarters when the map was opened. Only the last one is kept
@@ -268,7 +266,7 @@ private:
     /// Restore the last entry of `from` and add the current state to `to`
     void restoreVertices(std::list<SavedVertex>& from, std::list<SavedVertex>& to);
     /// Draw the symbols of the selected tool
-    void drawCursor() const;
+    void drawCursor(const DisplayRectangle& shownArea) const;
     void drawStatusText() const;
     void onLeftMouseDown(const Point32& pos);
 };

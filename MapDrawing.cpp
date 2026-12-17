@@ -64,13 +64,13 @@ RepeatedPoint getRepeatedPoint(const bobMAP& map, Position point)
 RectBase<int> getShownPoints(const DisplayRectangle& view, int margin)
 {
     // Raised terrain is shown further up and lowered terrain further down. Damaged maps may contain any height
-    const int maxRaised = triangleIncrease * (0xFF - GROUND_VERTEX_HEIGHT);
-    const int maxLowered = triangleIncrease * GROUND_VERTEX_HEIGHT;
+    const int maxRaised = PIXELS_PER_HEIGHT * (0xFF - GROUND_VERTEX_HEIGHT);
+    const int maxLowered = PIXELS_PER_HEIGHT * GROUND_VERTEX_HEIGHT;
     RectBase<int> result;
-    result.left = floorDiv(view.left - margin, triangleWidth) - 1;
-    result.right = floorDiv(view.right + margin, triangleWidth) + 2;
-    result.top = floorDiv(view.top - margin - maxLowered, triangleHeight) - 1;
-    result.bottom = floorDiv(view.bottom + margin + maxRaised, triangleHeight) + 2;
+    result.left = floorDiv(view.left - margin, TRIANGLE_WIDTH) - 1;
+    result.right = floorDiv(view.right + margin, TRIANGLE_WIDTH) + 2;
+    result.top = floorDiv(view.top - margin - maxLowered, TRIANGLE_HEIGHT) - 1;
+    result.bottom = floorDiv(view.bottom + margin + maxRaised, TRIANGLE_HEIGHT) + 2;
     return result;
 }
 
