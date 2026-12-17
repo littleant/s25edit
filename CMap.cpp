@@ -948,7 +948,8 @@ void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
 
                 break;
             case SDLK_F10: // lock vertical movement
-                           // VerticalMovementLocked = !VerticalMovementLocked;
+                VerticalMovementLocked = !VerticalMovementLocked;
+                break;
             default: break;
         }
     } else if(key.type == SDL_KEYUP)
