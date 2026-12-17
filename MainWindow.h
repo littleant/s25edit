@@ -40,6 +40,9 @@ public:
     Position getCursorPos() const;
     /// Move the cursor to the position in the view
     void moveCursor(Position pos) const;
+    /// Get a mouse event for the current position of the cursor, or the closest one in the window if it is outside.
+    /// Required once per frame in the relative mouse mode
+    void repeatCursorPos() const;
 
     bool isMinimized() const;
     /// Show what was drawn
