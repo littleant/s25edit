@@ -38,6 +38,12 @@ public:
     /// Draw the texture at native size at the given position.
     void draw(Position pos) const;
 
+    /// Draw a part of the texture at native size at the given position.
+    void draw(Position pos, const Rect& part) const;
+
+    /// Draw the texture at native size, turned by 90 degrees to the left.
+    void drawTurnedLeft(Position pos) const;
+
     /// Tile the texture to fill the given rectangle.
     void drawTiled(const Rect& destRect) const;
 

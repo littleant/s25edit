@@ -100,191 +100,6 @@ bool CSurface::Draw(SDL_Surface* Surf_Dest, SDL_Surface* Surf_Src, int X, int Y)
     return true;
 }
 
-bool CSurface::Draw(SDL_Surface* Surf_Dest, SdlSurface& Surf_Src, int X, int Y)
-{
-    return Draw(Surf_Dest, Surf_Src.get(), X, Y);
-}
-
-bool CSurface::Draw(SdlSurface& Surf_Dest, SdlSurface& Surf_Src, Position pos)
-{
-    return Draw(Surf_Dest.get(), Surf_Src.get(), pos.x, pos.y);
-}
-
-bool CSurface::Draw(SdlSurface& Surf_Dest, SDL_Surface* Surf_Src, int X, int Y)
-{
-    return Draw(Surf_Dest.get(), Surf_Src, X, Y);
-}
-
-bool CSurface::Draw(SDL_Surface* Surf_Dest, SDL_Surface* Surf_Src, int X, int Y, int angle)
-{
-    if(!Surf_Dest || !Surf_Src)
-        return false;
-
-    if(angle != 90 && angle != 180 && angle != 270)
-        return false;
-
-    // Simple software rotation for 90/180/270 degrees
-    // 90/270 swap width and height; 180 keeps original dimensions
-    int rotW = (angle == 180) ? Surf_Src->w : Surf_Src->h;
-    int rotH = (angle == 180) ? Surf_Src->h : Surf_Src->w;
-    SDL_Surface* rotated =
-      SDL_CreateRGBSurface(0, rotW, rotH, Surf_Src->format->BitsPerPixel, Surf_Src->format->Rmask,
-                           Surf_Src->format->Gmask, Surf_Src->format->Bmask, Surf_Src->format->Amask);
-    if(!rotated)
-        return false;
-    // Copy palette for 8-bit surfaces
-    if(Surf_Src->format->palette && rotated->format->palette)
-        SDL_SetPaletteColors(rotated->format->palette, Surf_Src->format->palette->colors, 0, 256);
-    SDL_LockSurface(Surf_Src);
-    SDL_LockSurface(rotated);
-    int srcW = Surf_Src->w, srcH = Surf_Src->h, bpp = Surf_Src->format->BytesPerPixel;
-    for(int sy = 0; sy < srcH; sy++)
-    {
-        for(int sx = 0; sx < srcW; sx++)
-        {
-            int dx, dy;
-            switch(angle)
-            {
-                case 90:
-                    dx = srcH - 1 - sy;
-                    dy = sx;
-                    break;
-                case 180:
-                    dx = srcW - 1 - sx;
-                    dy = srcH - 1 - sy;
-                    break;
-                case 270:
-                    dx = sy;
-                    dy = srcW - 1 - sx;
-                    break;
-                default:
-                    dx = sx;
-                    dy = sy;
-                    break;
-            }
-            memcpy((Uint8*)rotated->pixels + dy * rotated->pitch + dx * bpp,
-                   (Uint8*)Surf_Src->pixels + sy * Surf_Src->pitch + sx * bpp, bpp);
-        }
-    }
-    SDL_UnlockSurface(rotated);
-    SDL_UnlockSurface(Surf_Src);
-    SDL_Rect dst = {(Sint16)X, (Sint16)Y, 0, 0};
-    SDL_BlitSurface(rotated, nullptr, Surf_Dest, &dst);
-    SDL_FreeSurface(rotated);
-
-    return true;
-}
-
-bool CSurface::Draw(SdlSurface& Surf_Dest, SdlSurface& Surf_Src, int X, int Y, int angle)
-{
-    return Draw(Surf_Dest.get(), Surf_Src.get(), X, Y, angle);
-}
-
-bool CSurface::Draw(SDL_Surface* Surf_Dest, SDL_Surface* Surf_Src, Position dest, Position srcOffset, Extent srcSize)
-{
-    if(!Surf_Dest || !Surf_Src)
-        return false;
-
-    SDL_Rect DestR;
-
-    DestR.x = dest.x;
-    DestR.y = dest.y;
-
-    SDL_Rect SrcR;
-
-    SrcR.x = srcOffset.x;
-    SrcR.y = srcOffset.y;
-    SrcR.w = static_cast<int>(srcSize.x);
-    SrcR.h = static_cast<int>(srcSize.y);
-
-    SDL_BlitSurface(Surf_Src, &SrcR, Surf_Dest, &DestR);
-
-    return true;
-}
-
-bool CSurface::Draw(SDL_Surface* Surf_Dest, SdlSurface& Surf_Src, Position dest, Position srcOffset, Extent srcSize)
-{
-    return Draw(Surf_Dest, Surf_Src.get(), dest, srcOffset, srcSize);
-}
-
-// this is the example function from the SDL-documentation to draw pixels
-void CSurface::DrawPixel_Color(SDL_Surface* screen, Position pos, Uint32 color)
-{
-    int bpp = screen->format->BytesPerPixel;
-    /* Here p is the address to the pixel we want to retrieve */
-    Uint8* p = (Uint8*)screen->pixels + static_cast<int>(pos.y) * screen->pitch + static_cast<int>(pos.x) * bpp;
-
-    if(SDL_MUSTLOCK(screen))
-        SDL_LockSurface(screen);
-
-    switch(bpp)
-    {
-        case 1: *p = color; break;
-
-        case 2: *(Uint16*)p = color; break;
-
-        case 3:
-            if((SDL_BYTEORDER) == SDL_LIL_ENDIAN)
-            {
-                p[0] = color;
-                p[1] = color >> 8;
-                p[2] = color >> 16;
-            } else
-            {
-                p[2] = color;
-                p[1] = color >> 8;
-                p[0] = color >> 16;
-            }
-            break;
-
-        case 4: *(Uint32*)p = color; break;
-    }
-
-    if(SDL_MUSTLOCK(screen))
-        SDL_UnlockSurface(screen);
-}
-
-// this is the example function from the sdl-documentation to draw pixels
-void CSurface::DrawPixel_RGB(SDL_Surface* screen, Position pos, Uint8 R, Uint8 G, Uint8 B)
-{
-    DrawPixel_Color(screen, pos, SDL_MapRGB(screen->format, R, G, B));
-}
-
-void CSurface::DrawPixel_RGBA(SDL_Surface* screen, Position pos, Uint8 R, Uint8 G, Uint8 B, Uint8 A)
-{
-    DrawPixel_Color(screen, pos, SDL_MapRGBA(screen->format, R, G, B, A));
-}
-
-Uint32 CSurface::GetPixel(SDL_Surface* surface, Position pos)
-{
-    int bpp = surface->format->BytesPerPixel;
-    /* Here p is the address to the pixel we want to retrieve */
-    Uint8* p = (Uint8*)surface->pixels + static_cast<int>(pos.y) * surface->pitch + static_cast<int>(pos.x) * bpp;
-    switch(bpp)
-    {
-        case 1: return *p;
-
-        case 2: return *(Uint16*)p;
-
-        case 3:
-            if((SDL_BYTEORDER) == SDL_BIG_ENDIAN)
-                return p[0] << 16 | p[1] << 8 | p[2];
-            else
-                return p[0] | p[1] << 8 | p[2] << 16;
-
-        case 4: return *(Uint32*)p; //-V206
-
-        default: return 0; /* shouldn't happen, but avoids warnings */
-    }
-}
-
-namespace {
-/// Object images (trees, stones, ...) reach at most this many screen pixels beyond their vertex, at every zoom level:
-/// The door image (DATA/MAP00.LST, slot 560) reaches the farthest, 79 pixels above its vertex. Also draw the objects
-/// of triangles this far around the view.
-constexpr int objectMarginPx = 79;
-} // namespace
-
 void CSurface::DrawTriangleField(SDL_Surface* display, const DisplayRectangle& displayRect, const bobMAP& myMap)
 {
     Uint16 width = myMap.width;
@@ -319,13 +134,13 @@ void CSurface::DrawTriangleField(SDL_Surface* display, const DisplayRectangle& d
         node.y += floorDiv(y, height) * myMap.height_pixel;
         return node;
     };
-    const int colStart = floorDiv(displayRect.left - objectMarginPx, triangleWidth) - 1;
-    const int colEnd = floorDiv(displayRect.right + objectMarginPx, triangleWidth) + 1;
-    const int rowStart = floorDiv(displayRect.top - loweredTolerance - objectMarginPx, triangleHeight) - 1;
-    const int rowEnd = floorDiv(displayRect.bottom + raisedTolerance + objectMarginPx, triangleHeight) + 1;
+    const int colStart = floorDiv(displayRect.left, triangleWidth) - 1;
+    const int colEnd = floorDiv(displayRect.right, triangleWidth) + 1;
+    const int rowStart = floorDiv(displayRect.top - loweredTolerance, triangleHeight) - 1;
+    const int rowEnd = floorDiv(displayRect.bottom + raisedTolerance, triangleHeight) + 1;
 
     // draw triangle field
-    // NOTE: WE DO THIS TWICE, AT FIRST ONLY TRIANGLE-TEXTURES, AT SECOND THE TEXTURE-BORDERS AND OBJECTS
+    // NOTE: WE DO THIS TWICE, AT FIRST ONLY TRIANGLE-TEXTURES, AT SECOND THE TEXTURE-BORDERS
     for(int i = 0; i < 2; i++)
     {
         drawTextures = (i == 0);
@@ -387,13 +202,11 @@ BorderPreference CalcBorders(const bobMAP& map, Uint8 s2Id1, Uint8 s2Id2, SDL_Re
 }
 
 /// Convert the points from map to display coordinates.
-/// Return true if the triangle is (partially) visible or at most `margin` away from the view
-bool GetAdjustedPoints(const DisplayRectangle& displayRect, int margin, Point32& p1, Point32& p2, Point32& p3)
+/// Return true if the triangle is (partially) visible
+bool GetAdjustedPoints(const DisplayRectangle& displayRect, Point32& p1, Point32& p2, Point32& p3)
 {
-    if(std::max({p1.x, p2.x, p3.x}) < displayRect.left - margin
-       || std::min({p1.x, p2.x, p3.x}) > displayRect.right + margin
-       || std::max({p1.y, p2.y, p3.y}) < displayRect.top - margin
-       || std::min({p1.y, p2.y, p3.y}) > displayRect.bottom + margin)
+    if(std::max({p1.x, p2.x, p3.x}) < displayRect.left || std::min({p1.x, p2.x, p3.x}) > displayRect.right
+       || std::max({p1.y, p2.y, p3.y}) < displayRect.top || std::min({p1.y, p2.y, p3.y}) > displayRect.bottom)
         return false;
     p1 -= displayRect.getOrigin();
     p2 -= displayRect.getOrigin();
@@ -561,11 +374,11 @@ void CSurface::DrawTriangle(SDL_Surface* display, const DisplayRectangle& displa
     Point32 p1(P1.x, P1.y);
     Point32 p2(P2.x, P2.y);
     Point32 p3(P3.x, P3.y);
-    // prevent drawing triangles that are not shown, but draw objects reaching into the view
-    if(!GetAdjustedPoints(displayRect, drawTextures ? 0 : objectMarginPx, p1, p2, p3))
+    // prevent drawing triangles that are not shown
+    if(!GetAdjustedPoints(displayRect, p1, p2, p3))
         return;
 
-    // for moving water, lava, objects and so on
+    // for moving water and lava
     // This is very tricky: there are ice floes in the winterland and the water under this floes is moving.
     // I don't know how this works in original settlers 2 but i solved it this way:
     // i texture the triangle with normal water and then draw the floe over it. To Extract the floe
@@ -573,17 +386,7 @@ void CSurface::DrawTriangle(SDL_Surface* display, const DisplayRectangle& displa
     // I wrote a special SGE-Function that uses these color keys and ignores them in the Surf_Tileset.
     static std::array<Uint32, 5> colorkeys = {14191, 14195, 13167, 13159, 11119};
     static int texture_move = 0;
-    static int roundCount = 0;
-    static Uint32 roundTimeObjects = SDL_GetTicks();
     static Uint32 roundTimeTextures = SDL_GetTicks();
-    if(SDL_GetTicks() - roundTimeObjects > 30)
-    {
-        roundTimeObjects = SDL_GetTicks();
-        if(roundCount >= 7)
-            roundCount = 0;
-        else
-            roundCount++;
-    }
     if(SDL_GetTicks() - roundTimeTextures > 170)
     {
         roundTimeTextures = SDL_GetTicks();
@@ -750,224 +553,6 @@ void CSurface::DrawTriangle(SDL_Surface* display, const DisplayRectangle& displa
                 else
                     DrawFadedTexturedTrigon(display, Point16(p2), Point16(p3), tipPt, Surf_Tileset, BorderRect, P2.i,
                                             P3.i);
-            }
-        }
-    }
-
-    // blit picture to vertex (trees, animals, buildings and so on) --> BUT ONLY AT node1 ON RIGHTSIDEUP-TRIANGLES
-
-    // blit objects
-    if(!isRSU)
-    {
-        int objIdx = 0;
-        switch(P2.objectInfo)
-        {
-            // tree
-            case 0xC4:
-                if(P2.objectType >= 0x30 && P2.objectType <= 0x37)
-                {
-                    if(P2.objectType + roundCount > 0x37)
-                        objIdx = MAPPIC_TREE_PINE + (P2.objectType - 0x30) + (roundCount - 7);
-                    else
-                        objIdx = MAPPIC_TREE_PINE + (P2.objectType - 0x30) + roundCount;
-
-                } else if(P2.objectType >= 0x70 && P2.objectType <= 0x77)
-                {
-                    if(P2.objectType + roundCount > 0x77)
-                        objIdx = MAPPIC_TREE_BIRCH + (P2.objectType - 0x70) + (roundCount - 7);
-                    else
-                        objIdx = MAPPIC_TREE_BIRCH + (P2.objectType - 0x70) + roundCount;
-                } else if(P2.objectType >= 0xB0 && P2.objectType <= 0xB7)
-                {
-                    if(P2.objectType + roundCount > 0xB7)
-                        objIdx = MAPPIC_TREE_OAK + (P2.objectType - 0xB0) + (roundCount - 7);
-                    else
-                        objIdx = MAPPIC_TREE_OAK + (P2.objectType - 0xB0) + roundCount;
-                } else if(P2.objectType >= 0xF0 && P2.objectType <= 0xF7)
-                {
-                    if(P2.objectType + roundCount > 0xF7)
-                        objIdx = MAPPIC_TREE_PALM1 + (P2.objectType - 0xF0) + (roundCount - 7);
-                    else
-                        objIdx = MAPPIC_TREE_PALM1 + (P2.objectType - 0xF0) + roundCount;
-                }
-                break;
-            // tree
-            case 0xC5:
-                if(P2.objectType >= 0x30 && P2.objectType <= 0x37)
-                {
-                    if(P2.objectType + roundCount > 0x37)
-                        objIdx = MAPPIC_TREE_PALM2 + (P2.objectType - 0x30) + (roundCount - 7);
-                    else
-                        objIdx = MAPPIC_TREE_PALM2 + (P2.objectType - 0x30) + roundCount;
-
-                } else if(P2.objectType >= 0x70 && P2.objectType <= 0x77)
-                {
-                    if(P2.objectType + roundCount > 0x77)
-                        objIdx = MAPPIC_TREE_PINEAPPLE + (P2.objectType - 0x70) + (roundCount - 7);
-                    else
-                        objIdx = MAPPIC_TREE_PINEAPPLE + (P2.objectType - 0x70) + roundCount;
-                } else if(P2.objectType >= 0xB0 && P2.objectType <= 0xB7)
-                {
-                    if(P2.objectType + roundCount > 0xB7)
-                        objIdx = MAPPIC_TREE_CYPRESS + (P2.objectType - 0xB0) + (roundCount - 7);
-                    else
-                        objIdx = MAPPIC_TREE_CYPRESS + (P2.objectType - 0xB0) + roundCount;
-                } else if(P2.objectType >= 0xF0 && P2.objectType <= 0xF7)
-                {
-                    if(P2.objectType + roundCount > 0xF7)
-                        objIdx = MAPPIC_TREE_CHERRY + (P2.objectType - 0xF0) + (roundCount - 7);
-                    else
-                        objIdx = MAPPIC_TREE_CHERRY + (P2.objectType - 0xF0) + roundCount;
-                }
-                break;
-            // tree
-            case 0xC6:
-                if(P2.objectType >= 0x30 && P2.objectType <= 0x37)
-                {
-                    if(P2.objectType + roundCount > 0x37)
-                        objIdx = MAPPIC_TREE_FIR + (P2.objectType - 0x30) + (roundCount - 7);
-                    else
-                        objIdx = MAPPIC_TREE_FIR + (P2.objectType - 0x30) + roundCount;
-                }
-                break;
-            // landscape
-            case 0xC8:
-                switch(P2.objectType)
-                {
-                    case 0x00: objIdx = MAPPIC_MUSHROOM1; break;
-                    case 0x01: objIdx = MAPPIC_MUSHROOM2; break;
-                    case 0x02: objIdx = MAPPIC_STONE1; break;
-                    case 0x03: objIdx = MAPPIC_STONE2; break;
-                    case 0x04: objIdx = MAPPIC_STONE3; break;
-                    case 0x05: objIdx = MAPPIC_TREE_TRUNK_DEAD; break;
-                    case 0x06: objIdx = MAPPIC_TREE_DEAD; break;
-                    case 0x07: objIdx = MAPPIC_BONE1; break;
-                    case 0x08: objIdx = MAPPIC_BONE2; break;
-                    case 0x09: objIdx = MAPPIC_FLOWERS; break;
-                    case 0x10: objIdx = MAPPIC_BUSH2; break;
-                    case 0x11: objIdx = MAPPIC_BUSH3; break;
-                    case 0x12: objIdx = MAPPIC_BUSH4; break;
-
-                    case 0x0A: objIdx = MAPPIC_BUSH1; break;
-
-                    case 0x0C: objIdx = MAPPIC_CACTUS1; break;
-                    case 0x0D: objIdx = MAPPIC_CACTUS2; break;
-                    case 0x0E: objIdx = MAPPIC_SHRUB1; break;
-                    case 0x0F: objIdx = MAPPIC_SHRUB2; break;
-
-                    case 0x13: objIdx = MAPPIC_SHRUB3; break;
-                    case 0x14: objIdx = MAPPIC_SHRUB4; break;
-
-                    case 0x16: objIdx = MAPPIC_DOOR; break;
-
-                    case 0x18: objIdx = MIS1BOBS_STONE1; break;
-                    case 0x19: objIdx = MIS1BOBS_STONE2; break;
-                    case 0x1A: objIdx = MIS1BOBS_STONE3; break;
-                    case 0x1B: objIdx = MIS1BOBS_STONE4; break;
-                    case 0x1C: objIdx = MIS1BOBS_STONE5; break;
-                    case 0x1D: objIdx = MIS1BOBS_STONE6; break;
-                    case 0x1E: objIdx = MIS1BOBS_STONE7; break;
-
-                    case 0x22: objIdx = MAPPIC_MUSHROOM3; break;
-
-                    case 0x25: objIdx = MAPPIC_PEBBLE1; break;
-                    case 0x26: objIdx = MAPPIC_PEBBLE2; break;
-                    case 0x27: objIdx = MAPPIC_PEBBLE3; break;
-                    default: break;
-                }
-                break;
-            // stone
-            case 0xCC: objIdx = MAPPIC_GRANITE_1_1 + (P2.objectType - 0x01); break;
-            // stone
-            case 0xCD: objIdx = MAPPIC_GRANITE_2_1 + (P2.objectType - 0x01); break;
-            // headquarter
-            case 0x80: // node2.objectType is the number of the player beginning with 0x00
-                       //%7 cause in the original game there are only 7 players and 7 different flags
-                objIdx = FLAG_BLUE_DARK + P2.objectType % 7;
-                break;
-
-            default: break;
-        }
-        if(objIdx != 0)
-            Draw(display, getPicture(objIdx).surface, (int)(p2.x - getPicture(objIdx).nx),
-                 (int)(p2.y - getPicture(objIdx).ny));
-    }
-
-    // blit resources
-    if(!isRSU)
-    {
-        if(P2.resource >= 0x41 && P2.resource <= 0x47)
-        {
-            for(char i = 0x41; i <= P2.resource; i++)
-                Draw(display, getPicture(PICTURE_RESOURCE_COAL).surface,
-                     (int)(p2.x - getPicture(PICTURE_RESOURCE_COAL).nx),
-                     (int)(p2.y - getPicture(PICTURE_RESOURCE_COAL).ny - (4 * (i - 0x40))));
-        } else if(P2.resource >= 0x49 && P2.resource <= 0x4F)
-        {
-            for(char i = 0x49; i <= P2.resource; i++)
-                Draw(display, getPicture(PICTURE_RESOURCE_ORE).surface,
-                     (int)(p2.x - getPicture(PICTURE_RESOURCE_ORE).nx),
-                     (int)(p2.y - getPicture(PICTURE_RESOURCE_ORE).ny - (4 * (i - 0x48))));
-        }
-        if(P2.resource >= 0x51 && P2.resource <= 0x57)
-        {
-            for(char i = 0x51; i <= P2.resource; i++)
-                Draw(display, getPicture(PICTURE_RESOURCE_GOLD).surface,
-                     (int)(p2.x - getPicture(PICTURE_RESOURCE_GOLD).nx),
-                     (int)(p2.y - getPicture(PICTURE_RESOURCE_GOLD).ny - (4 * (i - 0x50))));
-        }
-        if(P2.resource >= 0x59 && P2.resource <= 0x5F)
-        {
-            for(char i = 0x59; i <= P2.resource; i++)
-                Draw(display, getPicture(PICTURE_RESOURCE_GRANITE).surface,
-                     (int)(p2.x - getPicture(PICTURE_RESOURCE_GRANITE).nx),
-                     (int)(p2.y - getPicture(PICTURE_RESOURCE_GRANITE).ny - (4 * (i - 0x58))));
-        }
-        // blit animals
-        if(P2.animal > 0x00 && P2.animal <= 0x06)
-        {
-            Draw(display, getPicture(PICTURE_SMALL_BEAR + P2.animal).surface,
-                 (int)(p2.x - getPicture(PICTURE_SMALL_BEAR + P2.animal).nx),
-                 (int)(p2.y - getPicture(PICTURE_SMALL_BEAR + P2.animal).ny));
-        }
-    }
-
-    // blit buildings
-    if(global::s2->getMapObj()->getRenderBuildHelp())
-    {
-        if(!isRSU)
-        {
-            switch(P2.build % 8)
-            {
-                case 0x01:
-                    Draw(display, getPicture(MAPPIC_FLAG).surface, (int)(p2.x - getPicture(MAPPIC_FLAG).nx),
-                         (int)(p2.y - getPicture(MAPPIC_FLAG).ny));
-                    break;
-                case 0x02:
-                    Draw(display, getPicture(MAPPIC_HOUSE_SMALL).surface,
-                         (int)(p2.x - getPicture(MAPPIC_HOUSE_SMALL).nx),
-                         (int)(p2.y - getPicture(MAPPIC_HOUSE_SMALL).ny));
-                    break;
-                case 0x03:
-                    Draw(display, getPicture(MAPPIC_HOUSE_MIDDLE).surface,
-                         (int)(p2.x - getPicture(MAPPIC_HOUSE_MIDDLE).nx),
-                         (int)(p2.y - getPicture(MAPPIC_HOUSE_MIDDLE).ny));
-                    break;
-                case 0x04:
-                    if(P2.rsuTexture & 0x40)
-                        Draw(display, getPicture(MAPPIC_HOUSE_HARBOUR).surface,
-                             (int)(p2.x - getPicture(MAPPIC_HOUSE_HARBOUR).nx),
-                             (int)(p2.y - getPicture(MAPPIC_HOUSE_HARBOUR).ny));
-                    else
-                        Draw(display, getPicture(MAPPIC_HOUSE_BIG).surface,
-                             (int)(p2.x - getPicture(MAPPIC_HOUSE_BIG).nx),
-                             (int)(p2.y - getPicture(MAPPIC_HOUSE_BIG).ny));
-                    break;
-                case 0x05:
-                    Draw(display, getPicture(MAPPIC_MINE).surface, (int)(p2.x - getPicture(MAPPIC_MINE).nx),
-                         (int)(p2.y - getPicture(MAPPIC_MINE).ny));
-                    break;
-                default: break;
             }
         }
     }

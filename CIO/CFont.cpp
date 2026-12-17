@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CFont.h"
-#include "../CSurface.h"
 #include "../Pictures.h"
 #include "../Texture.h"
 #include "../globals.h"
@@ -58,15 +57,9 @@ void CFont::setMouseData(SDL_MouseButtonEvent button, const Rect& clickArea)
 }
 
 namespace {
-struct Glyph
-{
-    SdlSurface surface;
-    Texture texture;
-};
-
 /// Contains one font for each FontSize
 libsiedler2::Archiv fonts;
-std::map<std::tuple<FontSize, FontColor, char32_t>, Glyph> glyphs;
+std::map<std::tuple<FontSize, FontColor, char32_t>, Texture> glyphs;
 
 const libsiedler2::ArchivItem_BitmapBase& getPicture(char32_t c, FontSize fontsize)
 {
@@ -96,20 +89,16 @@ int getPaletteColor(FontColor color)
 }
 
 /// The fonts contain thousands of characters, so only those that are used get converted
-Glyph& getGlyph(char32_t c, FontSize fontsize, FontColor color)
+const Texture& getGlyph(char32_t c, FontSize fontsize, FontColor color)
 {
-    Glyph& glyph = glyphs[std::make_tuple(fontsize, color, c)];
-    if(!glyph.surface)
-        glyph.surface = makeSurface(getPicture(c, fontsize), global::palArray[PAL_RESOURCE], getPaletteColor(color));
+    Texture& glyph = glyphs[std::make_tuple(fontsize, color, c)];
+    if(!glyph.isValid())
+    {
+        const SdlSurface surface =
+          makeSurface(getPicture(c, fontsize), global::palArray[PAL_RESOURCE], getPaletteColor(color));
+        glyph.load(surface.get());
+    }
     return glyph;
-}
-
-const Texture& getGlyphTexture(char32_t c, FontSize fontsize, FontColor color)
-{
-    Glyph& glyph = getGlyph(c, fontsize, color);
-    if(!glyph.texture.isValid())
-        glyph.texture.load(glyph.surface.get());
-    return glyph.texture;
 }
 
 std::u32string getCharacters(const std::string& text)
@@ -173,22 +162,9 @@ void CFont::draw(const std::string& string, Position pos, FontSize fontsize, Fon
     Position curPos = pos;
     for(const char32_t c : getCharacters(string))
     {
-        const Texture& tex = getGlyphTexture(c, fontsize, color);
+        const Texture& tex = getGlyph(c, fontsize, color);
         tex.draw(curPos);
         curPos.x += static_cast<int>(tex.getSize().x);
-    }
-}
-
-void CFont::writeText(SDL_Surface* destination, const std::string& string, Position pos, FontSize fontsize,
-                      FontColor color)
-{
-    for(const char32_t c : getCharacters(string))
-    {
-        SDL_Surface* picture = getGlyph(c, fontsize, color).surface.get();
-        if(!picture || pos.x + picture->w > destination->w || pos.y + picture->h > destination->h)
-            return;
-        CSurface::Draw(destination, picture, pos.x, pos.y);
-        pos.x += picture->w;
     }
 }
 

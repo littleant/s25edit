@@ -63,10 +63,6 @@ public:
     static void draw(const std::string& string, Position pos, FontSize fontsize = FontSize::Small,
                      FontColor color = FontColor::Yellow, FontAlign align = FontAlign::Left);
 
-    /// Draw text onto a surface, as long as it fits on it
-    static void writeText(SDL_Surface* destination, const std::string& string, Position pos,
-                          FontSize fontsize = FontSize::Small, FontColor color = FontColor::Yellow);
-
     /// Load the fonts. Must be called before using any text
     static bool loadFonts();
 
