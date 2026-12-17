@@ -17,123 +17,6 @@
 #include <string>
 #include <utility>
 
-bool CGame::CreateWindowAndGLContext()
-{
-    if(window_)
-        return false;
-
-    window_.reset(SDL_CreateWindow("Return to the Roots Map editor [BETA]", SDL_WINDOWPOS_CENTERED,
-                                   SDL_WINDOWPOS_CENTERED, GameResolution.x, GameResolution.y,
-                                   SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE));
-    if(!window_)
-        return false;
-
-    glContext_ = SDL_GL_CreateContext(window_.get());
-    if(!glContext_ || !gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress))
-        return false;
-
-    // Draw at most as often as the screen can show it
-    SDL_GL_SetSwapInterval(1);
-
-    glEnable(GL_TEXTURE_2D);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glDisable(GL_DEPTH_TEST);
-    glClearColor(0, 0, 0, 1);
-
-    SDL_ShowWindow(window_.get());
-
-    ApplyWindowChanges();
-
-    SetAppIcon();
-
-    return true;
-}
-
-void CGame::ApplyWindowChanges()
-{
-    if(!window_)
-        return;
-
-    if(fullscreen)
-    {
-        SDL_DisplayMode dm;
-        SDL_zero(dm);
-        dm.w = static_cast<int>(GameResolution.x);
-        dm.h = static_cast<int>(GameResolution.y);
-        dm.format = 0; // let SDL pick a supported format
-        dm.refresh_rate = 0;
-        if(SDL_SetWindowDisplayMode(window_.get(), &dm) != 0)
-        {
-            std::cerr << "SDL_SetWindowDisplayMode failed: " << SDL_GetError() << std::endl;
-            return;
-        }
-
-        const Uint32 flags = SDL_GetWindowFlags(window_.get());
-        if(!(flags & SDL_WINDOW_FULLSCREEN))
-        {
-            if(SDL_SetWindowFullscreen(window_.get(), SDL_WINDOW_FULLSCREEN) != 0)
-            {
-                std::cerr << "SDL_SetWindowFullscreen failed: " << SDL_GetError() << std::endl;
-                return;
-            }
-        } else if(GameResolution != appliedResolution_)
-        {
-            // Already fullscreen and the resolution changed. Toggle fullscreen off and
-            // back on so SDL/Wayland actually applies the new display mode.
-            if(SDL_SetWindowFullscreen(window_.get(), 0) != 0)
-            {
-                std::cerr << "SDL_SetWindowFullscreen(0) failed: " << SDL_GetError() << std::endl;
-                return;
-            }
-            SDL_SetWindowSize(window_.get(), GameResolution.x, GameResolution.y);
-            if(SDL_SetWindowFullscreen(window_.get(), SDL_WINDOW_FULLSCREEN) != 0)
-            {
-                std::cerr << "SDL_SetWindowFullscreen failed: " << SDL_GetError() << std::endl;
-                return;
-            }
-        }
-    } else
-    {
-        if(SDL_SetWindowFullscreen(window_.get(), 0) != 0)
-        {
-            std::cerr << "SDL_SetWindowFullscreen failed: " << SDL_GetError() << std::endl;
-            return;
-        }
-        SDL_SetWindowSize(window_.get(), GameResolution.x, GameResolution.y);
-        SDL_SetWindowPosition(window_.get(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-    }
-
-    UpdateDisplaySize(GameResolution);
-}
-
-void CGame::setGLViewport() // NOLINT(readability-make-member-function-const)
-{
-    if(!window_)
-        return;
-    int w = 0, h = 0;
-    SDL_GL_GetDrawableSize(window_.get(), &w, &h);
-    if(w == 0 || h == 0)
-        return;
-    glViewport(0, 0, w, h);
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
-    glOrtho(0, GameResolution.x, GameResolution.y, 0, -1, 1);
-    glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity();
-}
-
-void CGame::UpdateDisplaySize(const Extent& newSize)
-{
-    GameResolution = newSize;
-    appliedResolution_ = GameResolution;
-
-    setGLViewport();
-    // Keep the windows on the screen
-    for(const auto& window : windows_)
-        window->setPos(window->getRect().getOrigin());
-}
-
 bool CGame::Init()
 {
     std::cout << "Return to the Roots Map editor\n";
@@ -145,7 +28,7 @@ bool CGame::Init()
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP, "1");
 
     std::cout << "Create Window...";
-    if(!CreateWindowAndGLContext())
+    if(!window_.open())
     {
         std::cout << "failure";
         return false;
@@ -156,8 +39,8 @@ bool CGame::Init()
         return false;
 
     glClear(GL_COLOR_BUFFER_BIT);
-    getTexture(SPLASHSCREEN_LOADING_S2SCREEN, true).draw(Rect(0, 0, GameResolution.x, GameResolution.y));
-    SDL_GL_SwapWindow(window_.get());
+    getTexture(SPLASHSCREEN_LOADING_S2SCREEN, true).draw(Rect(Position(0, 0), getScreenSize()));
+    window_.swapBuffers();
 
     GameDataLoader gdLoader(global::worldDesc);
     if(!gdLoader.load())

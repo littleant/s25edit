@@ -5,6 +5,7 @@
 
 #include "CGame.h"
 #include "RttrConfig.h"
+#include "Settings.h"
 #include "files.h"
 #include "globals.h"
 #include "s25util/LocaleHelper.h"
@@ -127,10 +128,10 @@ boost::program_options::variables_map parse_cmdline_args(int argc, char* argv[])
         po::options_description desc("Options");
         // clang-format off
         desc.add_options()
-            ("help",                                                   "Show help")
-            ("width",      po::value<unsigned>()->default_value(1024), "Set width")
-            ("height",     po::value<unsigned>()->default_value(768),  "Set height")
-            ("fullscreen", po::value<bool>()->default_value(false),    "Set fullscreen");
+            ("help",                               "Show help")
+            ("width",      po::value<unsigned>(), "Set width of the window")
+            ("height",     po::value<unsigned>(), "Set height of the window")
+            ("fullscreen", po::value<bool>(),     "Set fullscreen");
         // clang-format on
 
         po::store(po::parse_command_line(argc, argv, desc), result);
@@ -141,9 +142,6 @@ boost::program_options::variables_map parse_cmdline_args(int argc, char* argv[])
             cout << desc << endl;
             exit(EXIT_SUCCESS);
         }
-
-        cout << "Resolution set to: " << result["width"].as<unsigned>() << "x" << result["height"].as<unsigned>() << " "
-             << (result["fullscreen"].as<bool>() ? "fullscreen" : "window") << "-mode" << endl;
     } catch(exception& e)
     {
         cout << "error: " << e.what() << endl;
@@ -199,7 +197,29 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    Settings settings = loadSettings(getSettingsFilepath());
+    // A size only makes sense for a normal window
+    if(programOptions.count("width") || programOptions.count("height"))
+        settings.video.isMaximized = settings.video.isFullscreen = false;
+    if(programOptions.count("width"))
+        settings.video.windowSize.x = programOptions["width"].as<unsigned>();
+    if(programOptions.count("height"))
+        settings.video.windowSize.y = programOptions["height"].as<unsigned>();
+    if(programOptions.count("fullscreen"))
+        settings.video.isFullscreen = programOptions["fullscreen"].as<bool>();
+
     std::cout << "Initializing SDL...";
+#ifdef SDL_HINT_WINDOWS_DPI_SCALING
+    // Use points for window sizes and positions like on macOS and Wayland. SDL then also resizes the window when it is
+    // moved to a display with another scaling.
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING, "1");
+#endif
+#if defined(SDL_HINT_VIDEODRIVER) \
+  && (defined(__LINUX__) || defined(__FREEBSD__) || defined(__OPENBSD__) || defined(__NETBSD__))
+    // Prefer Wayland over X11, since the display scaling can only be detected on Wayland. The environment variable
+    // SDL_VIDEODRIVER still takes precedence.
+    SDL_SetHint(SDL_HINT_VIDEODRIVER, "wayland,x11");
+#endif
     if(SDL_Init(SDL_INIT_EVERYTHING) < 0)
     {
         std::cout << "failure";
@@ -210,11 +230,9 @@ int main(int argc, char* argv[])
     int result = 0;
     try
     {
-        CGame s2(Extent(programOptions["width"].as<unsigned>(), programOptions["height"].as<unsigned>()),
-                 programOptions["fullscreen"].as<bool>());
-        s2.LoadSettings();
-        game = &s2;
-        result = s2.Execute();
+        CGame editor(settings);
+        game = &editor;
+        result = editor.Execute();
         game = nullptr;
     } catch(...)
     {

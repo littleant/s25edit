@@ -5,6 +5,7 @@
 
 #include "CControlContainer.h"
 #include "CButton.h"
+#include "CDropDown.h"
 #include "CFont.h"
 #include "CPicture.h"
 #include "CSelectBox.h"
@@ -23,10 +24,18 @@ void CControlContainer::onMouseMotion(const SDL_MouseMotionEvent motion)
         picture->onMouseMotion(motion);
     for(const auto& selectbox : selectboxes_)
         selectbox->onMouseMotion(motion);
+    for(const auto& dropDown : dropDowns_)
+        dropDown->onMouseMotion(motion);
 }
 
 void CControlContainer::onMouseButton(const SDL_MouseButtonEvent button)
 {
+    // Open lists are on top of everything else
+    for(const auto& dropDown : dropDowns_)
+    {
+        if(dropDown->onMouseButton(button))
+            return;
+    }
     for(const auto& picture : pictures_)
         picture->onMouseButton(button);
     for(const auto& i : buttons_)
@@ -39,6 +48,11 @@ void CControlContainer::onMouseButton(const SDL_MouseButtonEvent button)
 
 void CControlContainer::onMouseWheel(const SDL_MouseWheelEvent& wheel, Position mousePos)
 {
+    for(const auto& dropDown : dropDowns_)
+    {
+        if(dropDown->onMouseWheel(wheel, mousePos))
+            return;
+    }
     for(const auto& selectbox : selectboxes_)
         selectbox->onMouseWheel(wheel, mousePos);
 }
@@ -100,6 +114,11 @@ CSelectBox& CControlContainer::addSelectBox(Position pos, Extent size, FontSize 
       std::make_unique<CSelectBox>(pos + getBorderOffset(), size, fontsize, background));
 }
 
+CDropDown& CControlContainer::addDropDown(Position pos, Extent size, std::function<void(unsigned)> onSelect)
+{
+    return *dropDowns_.emplace_back(std::make_unique<CDropDown>(pos + getBorderOffset(), size, std::move(onSelect)));
+}
+
 void CControlContainer::drawChildren(Position origin)
 {
     for(const auto& button : buttons_)
@@ -112,4 +131,8 @@ void CControlContainer::drawChildren(Position origin)
         textfield->draw(origin);
     for(const auto& selectbox : selectboxes_)
         selectbox->draw(origin);
+    for(const auto& dropDown : dropDowns_)
+        dropDown->draw(origin);
+    for(const auto& dropDown : dropDowns_)
+        dropDown->drawList(origin);
 }

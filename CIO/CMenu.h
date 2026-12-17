@@ -15,6 +15,8 @@ class CMenu : public CControlContainer
 public:
     CMenu(CGame& game, int background) : CControlContainer(background), game_(game) {}
     void draw();
+    /// Called when the size of the screen or the display changed
+    virtual void onScreenChanged() {}
 
 protected:
     CGame& getGame() const { return game_; }

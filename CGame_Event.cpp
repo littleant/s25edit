@@ -51,9 +51,11 @@ void CGame::onKeyDown(const SDL_KeyboardEvent& key)
     const SDL_Keycode code = key.keysym.sym;
     if((code == SDLK_RETURN || code == SDLK_KP_ENTER) && (key.keysym.mod & KMOD_ALT))
     {
-        fullscreen = !fullscreen;
-        ApplyWindowChanges();
-        SaveSettings();
+        // Switch only once while the keys are held
+        if(key.repeat)
+            return;
+        const Settings settings = getSettings();
+        changeSettings(!settings.video.isFullscreen, settings.video.guiScalePercent, settings.dragScrolling);
         return;
     }
 
@@ -75,8 +77,9 @@ void CGame::onKeyDown(const SDL_KeyboardEvent& key)
         map_->onKey(key);
 }
 
-void CGame::onMouseMotion(const SDL_MouseMotionEvent& motion)
+void CGame::onMouseMotion(SDL_MouseMotionEvent motion)
 {
+    window_.convertToView(motion);
     if(map_)
         map_->onMouseMotion(motion);
     if(!isMapCursorFrozen())
@@ -106,6 +109,7 @@ void CGame::onMouseMotion(const SDL_MouseMotionEvent& motion)
 
 void CGame::onMouseButtonDown(SDL_MouseButtonEvent button)
 {
+    window_.convertToView(button);
     useFrozenCursorPos(button);
     cursor_.isClicked = true;
     cursor_.isRightButton = button.button == SDL_BUTTON_RIGHT;
@@ -138,6 +142,7 @@ void CGame::onMouseButtonDown(SDL_MouseButtonEvent button)
 
 void CGame::onMouseButtonUp(SDL_MouseButtonEvent button)
 {
+    window_.convertToView(button);
     useFrozenCursorPos(button);
     cursor_.isClicked = false;
 
@@ -187,16 +192,6 @@ void CGame::onWindowEvent(const SDL_WindowEvent& event)
             menu_->onMouseMotion(motion);
         }
     }
-    if(event.event == SDL_WINDOWEVENT_RESIZED)
-    {
-        // In fullscreen the compositor (e.g. Wayland) may report a size
-        // different from the one we requested. We already applied the
-        // resolution ourselves, so don't let the event override it.
-        if(fullscreen)
-            return;
-        const Extent newSize(event.data1, event.data2);
-        // Ignore events matching the resolution we already applied.
-        if(newSize != appliedResolution_)
-            UpdateDisplaySize(newSize);
-    }
+    if(window_.onWindowEvent(event))
+        onScreenChanged();
 }

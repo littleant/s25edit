@@ -21,6 +21,11 @@ CSelectBox::CSelectBox(Position pos, Extent size, FontSize fontsize, int backgro
     placeScrollButtons();
 }
 
+unsigned CSelectBox::getHeightForLines(unsigned numLines, FontSize fontsize)
+{
+    return numLines * getLineHeight(fontsize) + textPadding;
+}
+
 void CSelectBox::placeScrollButtons()
 {
     const Position lowerRight = Position(size_) - Position::all(1 + scrollButtonSize);

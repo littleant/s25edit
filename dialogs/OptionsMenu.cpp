@@ -5,104 +5,66 @@
 #include "OptionsMenu.h"
 #include "CGame.h"
 #include "CIO/CButton.h"
-#include "CIO/CSelectBox.h"
+#include "CIO/CDropDown.h"
 #include "MainMenu.h"
-#include "helpers/format.hpp"
-#include <numeric>
-#include <set>
+#include "helpers/containerUtils.h"
+#include <algorithm>
+#include <string>
 
-namespace {
-std::string getDragScrollingText(const CGame& game)
-{
-    return game.dragScrolling ? "Scrolling: Drag map" : "Scrolling: Fixed cursor";
-}
+OptionsMenu::OptionsMenu(CGame& game) : OptionsMenu(game, game.getSettings()) {}
 
-/// Return the conventional aspect ratio
-std::pair<int, int> getAspectRatio(int width, int height)
-{
-    if(width == 1360 && height == 1024)
-        return {4, 3};
-    if((width == 1360 || width == 1366) && height == 768)
-        return {16, 9};
-    const int divisor = std::gcd(width, height);
-    const std::pair<int, int> ratio(width / divisor, height / divisor);
-    if(ratio == std::pair(8, 5))
-        return {16, 10};
-    if(ratio == std::pair(5, 3))
-        return {15, 9};
-    return ratio;
-}
-} // namespace
-
-OptionsMenu::OptionsMenu(CGame& game)
-    : CMenu(game, SPLASHSCREEN_SUBMENU3),
-      dragScrollingButton_(addButton([this] { toggleDragScrolling(); },
-                                     Position(static_cast<int>(game.getScreenSize().x) / 2 - 100, 410), Extent(200, 20),
-                                     BUTTON_RED1, getDragScrollingText(game)))
+OptionsMenu::OptionsMenu(CGame& game, const Settings& newSettings)
+    : CMenu(game, SPLASHSCREEN_SUBMENU3), wasFullscreen_(game.getSettings().video.isFullscreen),
+      newSettings_(newSettings), guiScales_({0, 100, 125, 150, 200, 250, 300, 400})
 {
     const int middle = static_cast<int>(game.getScreenSize().x) / 2;
     addText("Options", Position(middle - 20, 10), FontSize::Large);
-    // helpers::format would add separators for thousands
-    addText("Game Resolution: " + std::to_string(game.GameResolution.x) + "*" + std::to_string(game.GameResolution.y)
-              + " / " + (game.fullscreen ? "Fullscreen" : "Window"),
-            Position(middle - 110, 50), FontSize::Medium);
-    addResolutions(addSelectBox(Position(middle - 100, 70), Extent(200, 300), FontSize::Medium, BUTTON_GREY_DARK));
-    const auto toggleFullscreen = [this] {
-        getGame().fullscreen = !getGame().fullscreen;
-        applyScreenSettings();
+
+    constexpr Extent dropDownSize(140, 20);
+    constexpr Position labelOffset(0, -20);
+    const Position columnOffset(dropDownSize.x + 20, 0);
+    const Position guiScalePos(middle - static_cast<int>(dropDownSize.x) / 2, 110);
+    const Position modePos = guiScalePos - columnOffset;
+    const Position scrollingPos = guiScalePos + columnOffset;
+
+    addText("Display mode", modePos + labelOffset, FontSize::Medium);
+    const auto selectMode = [this](unsigned index) noexcept { newSettings_.video.isFullscreen = index == 1; };
+    addDropDown(modePos, dropDownSize, selectMode)
+      .setItems({"Window", "Fullscreen"}, newSettings_.video.isFullscreen ? 1 : 0);
+
+    addText("GUI scale", guiScalePos + labelOffset, FontSize::Medium);
+    const unsigned guiScale = newSettings_.video.guiScalePercent;
+    // Any other scale can be set in the settings file
+    if(!helpers::contains(guiScales_, guiScale))
+        guiScales_.insert(std::lower_bound(guiScales_.begin(), guiScales_.end(), guiScale), guiScale);
+    std::vector<std::string> guiScaleTexts;
+    for(const unsigned percent : guiScales_)
+        guiScaleTexts.push_back(percent == 0 ? "Auto" : std::to_string(percent) + "%");
+    const auto selectGuiScale = [this](unsigned index) noexcept {
+        newSettings_.video.guiScalePercent = guiScales_[index];
     };
-    addButton(toggleFullscreen, Position(middle - 100, 380), Extent(200, 20), BUTTON_RED1,
-              game.fullscreen ? "WINDOW" : "FULLSCREEN");
-    addButton([&game] { game.showMenu(std::make_unique<MainMenu>(game)); }, Position(middle - 100, 440),
-              Extent(200, 20), BUTTON_RED1, "back");
+    addDropDown(guiScalePos, dropDownSize, selectGuiScale)
+      .setItems(std::move(guiScaleTexts), helpers::indexOf(guiScales_, guiScale));
+
+    addText("Map scrolling", scrollingPos + labelOffset, FontSize::Medium);
+    const auto selectScrolling = [this](unsigned index) noexcept { newSettings_.dragScrolling = index == 1; };
+    addDropDown(scrollingPos, dropDownSize, selectScrolling)
+      .setItems({"Fixed cursor", "Drag map"}, newSettings_.dragScrolling ? 1 : 0);
+
+    const auto save = [this] {
+        getGame().changeSettings(newSettings_.video.isFullscreen, newSettings_.video.guiScalePercent,
+                                 newSettings_.dragScrolling);
+    };
+    addButton(save, Position(middle - 100, 430), Extent(200, 20), BUTTON_GREEN2, "Save");
+    addButton([&game] { game.showMenu(std::make_unique<MainMenu>(game)); }, Position(middle - 100, 460),
+              Extent(200, 20), BUTTON_RED1, "Back");
 }
 
-void OptionsMenu::addResolutions(CSelectBox& list)
+void OptionsMenu::onScreenChanged()
 {
-    std::set<std::pair<int, int>> resolutions;
-    const int numDisplays = SDL_GetNumVideoDisplays();
-    for(int display = 0; display < numDisplays; display++)
-    {
-        const int numModes = SDL_GetNumDisplayModes(display);
-        for(int i = 0; i < numModes; i++)
-        {
-            SDL_DisplayMode mode;
-            if(SDL_GetDisplayMode(display, i, &mode) == 0)
-                resolutions.emplace(mode.w, mode.h);
-        }
-    }
-    for(const auto& resolution : resolutions)
-    {
-        const auto [width, height] = resolution;
-        // The menus don't fit on smaller screens
-        if(width < 800 && height < 600)
-            continue;
-        std::string text = std::to_string(width) + "x" + std::to_string(height);
-        // All texts get the same length, so that the ratios are below each other
-        constexpr size_t maxLength = 9;
-        text.resize(std::max(text.size(), maxLength), ' ');
-        const auto ratio = getAspectRatio(width, height);
-        text += helpers::format(" (%d:%d)", ratio.first, ratio.second);
-        list.addOption(text, [this, resolution] {
-            getGame().GameResolution = Extent(resolution.first, resolution.second);
-            applyScreenSettings();
-        });
-    }
-}
-
-void OptionsMenu::applyScreenSettings()
-{
-    CGame& game = getGame();
-    game.ApplyWindowChanges();
-    game.SaveSettings();
-    // The positions depend on the resolution
-    game.showMenu(std::make_unique<OptionsMenu>(game));
-}
-
-void OptionsMenu::toggleDragScrolling()
-{
-    CGame& game = getGame();
-    game.dragScrolling = !game.dragScrolling;
-    game.SaveSettings();
-    dragScrollingButton_.setText(getDragScrollingText(game));
+    // Keep what the user selected, unless the mode was changed outside the menu, e.g. with Alt+Enter
+    const bool isFullscreen = getGame().getSettings().video.isFullscreen;
+    if(isFullscreen != wasFullscreen_)
+        newSettings_.video.isFullscreen = isFullscreen;
+    getGame().showMenu(std::unique_ptr<OptionsMenu>(new OptionsMenu(getGame(), newSettings_)));
 }

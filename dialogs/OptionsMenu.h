@@ -5,17 +5,23 @@
 #pragma once
 
 #include "CIO/CMenu.h"
+#include "Settings.h"
+#include <vector>
 
+/// The settings are used when the user clicks on "Save"
 class OptionsMenu final : public CMenu
 {
 public:
     explicit OptionsMenu(CGame& game);
 
-private:
-    void addResolutions(CSelectBox& list);
-    /// Use the changed resolution or window mode
-    void applyScreenSettings();
-    void toggleDragScrolling();
+    void onScreenChanged() override;
 
-    CButton& dragScrollingButton_;
+private:
+    /// @param newSettings Settings that aren't saved yet
+    OptionsMenu(CGame& game, const Settings& newSettings);
+
+    /// Whether the window was fullscreen when the menu was created
+    bool wasFullscreen_;
+    Settings newSettings_;
+    std::vector<unsigned> guiScales_;
 };
