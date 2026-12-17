@@ -104,4 +104,6 @@ jobs:
           echo "Configuring ${{matrix.generator}}"
           cmake -G "${{matrix.generator}}" ${{matrix.cmake_flags}} -DCMAKE_BUILD_TYPE=Debug -DRTTR_ENABLE_WERROR=ON -DRTTR_USE_STATIC_BOOST=ON -DRTTR_EXTERNAL_BUILD_TESTING=ON -DRTTR_INCLUDE_DEVTOOLS=ON -DBoost_VERBOSE=ON ..
       - name: Build
-        run: cmake --build build_dir --config Debug --parallel 4 --target s25edit
+        run: cmake --build build_dir --config Debug --parallel 4 --target s25edit Test_s25edit
+      - name: Test
+        run: ctest --test-dir build_dir --build-config Debug --output-on-failure -R Test_s25edit

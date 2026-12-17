@@ -17,6 +17,7 @@ if(RTTR_EDITOR_ADMINMODE)
 endif()
 
 file(GLOB MAIN_SOURCES *.cpp *.h include/*.h)
+list(REMOVE_ITEM MAIN_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp)
 file(GLOB CIO_SOURCES CIO/*.cpp CIO/*.h)
 SOURCE_GROUP(Main FILES ${MAIN_SOURCES})
 SOURCE_GROUP(CIO FILES ${CIO_SOURCES})
@@ -37,13 +38,21 @@ ELSE()
     SET(icon_RC "")
 ENDIF()
 
-add_executable(s25edit ${MAIN_SOURCES} ${CIO_SOURCES} ${icon_RC})
-target_link_libraries(s25edit PRIVATE SGE rttrConfig s25Common gamedata siedler2 endian::static glad Boost::nowide PUBLIC Boost::disable_autolinking Boost::program_options)
-target_include_directories(s25edit PRIVATE include)
-target_compile_features(s25edit PRIVATE cxx_std_17)
+# Everything but main() so that the tests can use it too
+add_library(s25editLib STATIC ${MAIN_SOURCES} ${CIO_SOURCES})
+target_link_libraries(s25editLib PUBLIC SGE rttrConfig s25Common gamedata siedler2 endian::static glad Boost::nowide Boost::disable_autolinking)
+target_include_directories(s25editLib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} include)
+target_compile_features(s25editLib PUBLIC cxx_std_17)
+
+add_executable(s25edit main.cpp ${icon_RC})
+target_link_libraries(s25edit PRIVATE s25editLib Boost::program_options)
 
 if(MINGW)
     target_link_libraries(s25edit PRIVATE -mconsole)
+endif()
+
+if(BUILD_TESTING)
+    add_subdirectory(tests)
 endif()
 
 if(RTTR_BINDIR)
@@ -51,5 +60,5 @@ if(RTTR_BINDIR)
 endif()
 
 if(ClangFormat_FOUND)
-    add_clangFormat_files(${MAIN_SOURCES} ${CIO_SOURCES})
+    add_clangFormat_files(main.cpp ${MAIN_SOURCES} ${CIO_SOURCES})
 endif()
