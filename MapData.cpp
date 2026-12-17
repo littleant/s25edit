@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "gameData/LandscapeDesc.h"
 #include "gameData/TerrainDesc.h"
+#include <limits>
 #include <tuple>
 
 namespace {
@@ -101,17 +102,28 @@ Position MapData::getPixelPos(Position point) const
 
 Position MapData::findNearestPoint(Position pixelPos) const
 {
-    // The neighbor above or below is nearer if it is less than half a row away
-    const int y = pixelPos.y - TRIANGLE_HEIGHT / 2;
-    // Start with the first row that can be moved down to the position by lowering the terrain
-    for(int row = floorDiv(y - PIXELS_PER_HEIGHT * GROUND_VERTEX_HEIGHT, TRIANGLE_HEIGHT);; row++)
+    // Raised terrain is shown further up and lowered terrain further down. Damaged maps may contain any height
+    const int firstRow = floorDiv(pixelPos.y - PIXELS_PER_HEIGHT * GROUND_VERTEX_HEIGHT, TRIANGLE_HEIGHT) - 1;
+    const int lastRow = floorDiv(pixelPos.y + PIXELS_PER_HEIGHT * (0xFF - GROUND_VERTEX_HEIGHT), TRIANGLE_HEIGHT) + 2;
+    Position result;
+    int minDistance = std::numeric_limits<int>::max();
+    for(int row = firstRow; row <= lastRow; row++)
     {
-        // Odd rows are shifted half a triangle to the right, so rounding down gives the nearest point
-        const int shift = positiveModulo(row, 2) == 0 ? TRIANGLE_WIDTH / 2 : 0;
-        const Position point(floorDiv(pixelPos.x + shift, TRIANGLE_WIDTH), row);
-        if(getPixelPos(point).y >= y)
-            return wrap(point);
+        // Odd rows are shifted half a triangle to the right
+        const int shift = positiveModulo(row, 2) * TRIANGLE_WIDTH / 2;
+        const int column = floorDiv(pixelPos.x - shift, TRIANGLE_WIDTH);
+        for(const Position point : {Position(column, row), Position(column + 1, row)})
+        {
+            const Position diff = getPixelPos(point) - pixelPos;
+            const int distance = diff.x * diff.x + diff.y * diff.y;
+            if(distance < minDistance)
+            {
+                minDistance = distance;
+                result = point;
+            }
+        }
     }
+    return wrap(result);
 }
 
 Position MapData::nearestCopy(Position pos, Position ref) const
