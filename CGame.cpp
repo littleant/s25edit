@@ -7,6 +7,7 @@
 #include "CIO/CMenu.h"
 #include "CMap.h"
 #include "CollisionDetection.h"
+#include "MapCheck.h"
 #include "MapFile.h"
 #include "RttrConfig.h"
 #include "dialogs/MainMenu.h"
@@ -21,21 +22,6 @@
 #include <iostream>
 
 namespace bfs = boost::filesystem;
-
-namespace {
-/// Return a text like "1, 4" for zero-based player numbers
-std::string getPlayerList(const std::vector<unsigned>& players)
-{
-    std::string result;
-    for(const unsigned player : players)
-    {
-        if(!result.empty())
-            result += ", ";
-        result += std::to_string(player + 1);
-    }
-    return result;
-}
-} // namespace
 
 CGame::CGame(Extent GameResolution_, bool fullscreen_) : GameResolution(GameResolution_), fullscreen(fullscreen_) {}
 
@@ -129,14 +115,8 @@ void CGame::saveMap(const bfs::path& filepath)
     const MapSaveResult result = saveMapFile(filepath, map_->getMap());
     if(!result.success)
         showMessage("Saving failed!", FontColor::BrightRed);
-    else if(result.playersWithoutSpaceInS2.empty())
-        showMessage("Map saved!", FontColor::Green);
     else
-    {
-        showMessage("Map saved!", FontColor::Green,
-                    {"Not playable in the original game:",
-                     "No space for the HQ of player " + getPlayerList(result.playersWithoutSpaceInS2)});
-    }
+        showMessage("Map saved!", FontColor::Green, result.problems);
 }
 
 void CGame::quickSave()
