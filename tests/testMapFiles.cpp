@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CMap.h"
+#include "MapEditing.h"
 #include "MapFile.h"
 #include "helpers.h"
 #include "s25util/tmpFile.h"
@@ -49,6 +50,7 @@ BOOST_AUTO_TEST_CASE(OpeningAndSavingKeepsTheMap)
             BOOST_TEST(original.getHeader().getName() == saved.getHeader().getName());
             BOOST_TEST(original.getHeader().getAuthor() == saved.getHeader().getAuthor());
             BOOST_TEST(original.getHeader().getGfxSet() == saved.getHeader().getGfxSet());
+            BOOST_TEST(original.getHeader().getNumPlayers() == saved.getHeader().getNumPlayers());
             for(unsigned i = 0; i < ArchivItem_Map_Header::maxPlayers; i++)
             {
                 uint16_t x, y, savedX, savedY;
@@ -163,6 +165,42 @@ BOOST_AUTO_TEST_CASE(FailedSavingKeepsTheOldFile)
     BOOST_TEST(bfs::file_size(file.filePath) == fileSize);
 
     BOOST_TEST(!saveMapFile(file.filePath.parent_path() / "missing folder" / "map.swd", map).success);
+}
+
+BOOST_AUTO_TEST_CASE(ProblemsAreFoundWhenSaving)
+{
+    using Problems = std::vector<std::string>;
+    MapData map = createMap(Extent(128, 128), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1);
+    const auto save = [&map] {
+        TmpFile file(".swd");
+        file.close();
+        const MapSaveResult result = saveMapFile(file.filePath, map);
+        BOOST_TEST_REQUIRE(result.success);
+        libsiedler2::Archiv archiv;
+        const ArchivItem_Map& saved = readMap(file.filePath, archiv);
+        BOOST_TEST(saved.getHeader().isMarkedInvalid() == !result.problems.empty());
+        return result.problems;
+    };
+    const auto getPos = [](unsigned player) { return Position(player % 4 * 30 + 5, player / 4 * 30 + 5); };
+
+    BOOST_TEST((save() == Problems{"There are no players"}));
+    placeHeadquarters(map, getPos(0), 0);
+    BOOST_TEST((save() == Problems{}));
+    placeHeadquarters(map, getPos(3), 3);
+    BOOST_TEST((save() == Problems{"No HQ for player 2, 3"}));
+    for(unsigned i = 1; i < 7; i++)
+        placeHeadquarters(map, getPos(i), i);
+    BOOST_TEST((save() == Problems{}));
+    placeHeadquarters(map, getPos(7), 7);
+    BOOST_TEST((save() == Problems{"Original game: Only 7 players are possible"}));
+    placeHeadquarters(map, getPos(8), 8);
+    BOOST_TEST((save() == Problems{"Only 8 players are possible"}));
+    removeHeadquarters(map, getPos(7));
+    removeHeadquarters(map, getPos(8));
+    // Granite next to the headquarters of player 2
+    for(const Position offset : {Position(1, 0), Position(0, 1), Position(1, 1)})
+        addObject(map, getPos(1) + offset, 0x01, 0xCC);
+    BOOST_TEST((save() == Problems{"Original game: No space for the HQ of player 2"}));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

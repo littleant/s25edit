@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "MapFile.h"
+#include "MapCheck.h"
 #include "S2Layers.h"
 #include <libsiedler2/ArchivItem_Map.h>
 #include <libsiedler2/ArchivItem_Map_Header.h>
@@ -48,9 +49,10 @@ void setPlayers(ArchivItem_Map_Header& header, const MapData& map)
         for(unsigned x = 0; x < map.width; x++)
         {
             const MapNode& node = map.getVertex(x, y);
-            if(node.objectInfo != 0x80)
-                continue;
             const unsigned player = node.objectType;
+            // The game ignores invalid player numbers, which some maps contain
+            if(node.objectInfo != 0x80 || player >= MAXPLAYERS)
+                continue;
             players.insert(player);
             if(player < ArchivItem_Map_Header::maxPlayers)
                 header.setPlayerHQ(player, x, y);
@@ -126,7 +128,6 @@ MapSaveResult saveMapFile(const bfs::path& filepath, const MapData& map)
     header->setWidth(map.width);
     header->setHeight(map.height);
     header->setGfxSet(map.type);
-    header->setMarkedInvalid(false);
     setPlayers(*header, map);
 
     ArchivItem_Map fileMap;
@@ -139,7 +140,8 @@ MapSaveResult saveMapFile(const bfs::path& filepath, const MapData& map)
     }
     calcS2Layers(fileMap);
     MapSaveResult result;
-    result.playersWithoutSpaceInS2 = getPlayersWithoutSpaceInS2(fileMap);
+    result.problems = getMapProblems(map, getPlayersWithoutSpaceInS2(fileMap));
+    fileMap.getHeader().setMarkedInvalid(!result.problems.empty());
 
     bfs::path tmpFilepath = filepath;
     tmpFilepath += ".tmp";

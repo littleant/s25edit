@@ -7,6 +7,7 @@
 #include "MapData.h"
 #include <boost/filesystem/path.hpp>
 #include <optional>
+#include <string>
 #include <vector>
 
 /// Maximum length of the name and the author in a map file
@@ -18,8 +19,8 @@ std::optional<MapData> loadMapFile(const boost::filesystem::path& filepath);
 struct MapSaveResult
 {
     bool success = false;
-    /// Players whose headquarters the original game would not place, because there isn't enough space
-    std::vector<unsigned> playersWithoutSpaceInS2;
+    /// Descriptions of everything that prevents playing the map. The original game marks such a map in its list
+    std::vector<std::string> problems;
 };
 /// Write a map. An existing file is only replaced if everything could be written
 MapSaveResult saveMapFile(const boost::filesystem::path& filepath, const MapData& map);
