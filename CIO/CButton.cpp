@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CButton.h"
-#include "../Texture.h"
+#include "../Pictures.h"
 #include "../globals.h"
 #include "CFont.h"
 #include "CollisionDetection.h"
@@ -134,7 +134,7 @@ void CButton::draw(Position parentOrigin) const
     // 4. Draw picture or text centered inside the button
     if(button_picture >= 0)
     {
-        auto& picTex = getBmpTexture(button_picture);
+        auto& picTex = getTexture(button_picture);
         const Position picPos = absPos + size_ / 2 - Position(picTex.getSize()) / 2;
         picTex.draw(picPos);
     } else if(button_text)

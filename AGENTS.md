@@ -19,8 +19,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 - **Map geometry:** Odd rows are shifted half a triangle to the right relative to even rows. Mouse-to-vertex and mirroring math depends on this.
 - **Map height must be even** to wrap around seamlessly because of the row shift.
 - **Map terrain byte:** lower 6 bits = texture type, upper bits = flags; the harbor flag is set by the editor's harbour tool. Format details: WLD_reference.md.
-- `bmpArray` is a fixed-capacity `static_vector` — landscape-dependent entries are dropped and reloaded on landscape conversion by resizing the vector; don't cache picture indices across a conversion.
-- `LandscapeObject` enumerators also match order of images in the LST files, see `MAPPIC_*` and `MIS2BOBS_*`
+- **Pictures** are addressed by their file and number (`makePicture`), so their numbers never change. The pictures of the landscape (`FILE_MAP`) are loaded again when the landscape changes; don't keep references to a `Picture` or `Texture` of them.
+- `LandscapeObject` enumerators are the object types in the map files. `getLandscapeObjectPicture` returns their pictures (`MAPPIC_*`, `MIS2BOBS_*` etc.).
 
 
 ## Build & CI

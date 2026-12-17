@@ -5,7 +5,7 @@
 #include "CMinimapWindow.h"
 #include "../CGame.h"
 #include "../CMap.h"
-#include "../Texture.h"
+#include "../Pictures.h"
 #include "../globals.h"
 #include "CFont.h"
 
@@ -45,8 +45,8 @@ void CMinimapWindow::draw(Position /*parentOrigin*/)
 
         const int flagIdx = FLAG_BLUE_DARK + i % 7;
         const Position hqPos = Position(hqX, hqY) / scale;
-        const Position flagOffset(global::bmpArray[flagIdx].nx, global::bmpArray[flagIdx].ny);
-        getBmpTexture(flagIdx).draw(contentPos + hqPos - flagOffset);
+        const Position flagOffset(getPicture(flagIdx).nx, getPicture(flagIdx).ny);
+        getTexture(flagIdx).draw(contentPos + hqPos - flagOffset);
 
         // Player number
         CFont::draw(std::to_string(i + 1), contentPos + hqPos, FontSize::Small, FontColor::MintGreen);
@@ -58,7 +58,7 @@ void CMinimapWindow::draw(Position /*parentOrigin*/)
         const auto& dispRect = map->getDisplayRect();
         const Position arrowCenter = dispRect.getOrigin() + dispRect.getSize() / 2u;
         const Position arrowPos = contentPos + arrowCenter / Position(triangleWidth, triangleHeight) / scale
-                                  - Position(global::bmpArray[arrowIdx].nx, global::bmpArray[arrowIdx].ny);
-        getBmpTexture(arrowIdx).draw(arrowPos);
+                                  - Position(getPicture(arrowIdx).nx, getPicture(arrowIdx).ny);
+        getTexture(arrowIdx).draw(arrowPos);
     }
 }

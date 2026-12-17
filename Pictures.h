@@ -5,6 +5,7 @@
 #pragma once
 
 #include "SdlSurface.h"
+#include "Texture.h"
 #include "defines.h"
 #include <boost/filesystem/path.hpp>
 
@@ -19,15 +20,33 @@ bool loadArchive(const boost::filesystem::path& file, libsiedler2::Archiv& archi
 /// Convert a picture. The parts in the color of the player start with the given color number of the palette
 SdlSurface makeSurface(const libsiedler2::ArchivItem_BitmapBase& picture, const bobPAL& palette, int playerColor);
 
-/// Load all pictures of a file of the original game into global::bmpArray, except the fonts.
+/// A picture of the original game
+struct Picture
+{
+    /// Position in the picture that is placed on the point of the map
+    Uint16 nx = 0;
+    Uint16 ny = 0;
+    Uint16 w = 0;
+    Uint16 h = 0;
+    Extent16 getSize() const { return {w, h}; }
+    SdlSurface surface;
+    /// Created when the picture is drawn for the first time
+    Texture texture;
+};
+
+/// Returns an empty picture if it wasn't loaded
+/// @param picture Result of makePicture
+Picture& getPicture(int picture);
+Texture& getTexture(int picture, bool filterLinear = false);
+
+/// Load all pictures of a file of the original game and replace those that were loaded for it before.
 /// Pictures use the palette of their file. If it has none, global::palArray[defaultPalette] is used.
-/// @param file Path relative to the folder of the original game
-/// @param index Position of the first picture. Set to the position after the last one
-bool loadPictures(const boost::filesystem::path& file, unsigned& index, unsigned defaultPalette);
+/// @param filepath Path relative to the folder of the original game
+bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, unsigned defaultPalette);
 
 /// Load the (first) palette of a file of the original game into global::palArray
 bool loadPalette(const boost::filesystem::path& file, unsigned index);
 
-/// Load the picture with all terrains of a landscape. It is added with 8 and with 32 bits per pixel. Black is
-/// transparent
-bool loadTerrainPicture(const boost::filesystem::path& file, unsigned& index);
+/// Load the picture with all terrains of a landscape. It is added with 8 bits per pixel as number 0 and with 32 bits
+/// per pixel as number 1. Black is transparent
+bool loadTerrainPicture(PictureFile file, const boost::filesystem::path& filepath);

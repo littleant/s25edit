@@ -16,6 +16,7 @@
 #include <boost/nowide/fstream.hpp>
 #include <iostream>
 #include <string>
+#include <utility>
 
 bool CGame::CreateWindowAndGLContext()
 {
@@ -145,22 +146,13 @@ bool CGame::Init()
         std::cout << "failure";
         return false;
     }
-    // The position in the list must match the order in the enumeration of the pictures
-    unsigned nextPicture = 0;
-    const auto load = [&nextPicture](const std::string& file, unsigned palette = PAL_RESOURCE) {
-        return loadPictures(file, nextPicture, palette);
-    };
-    // Only Gold contains all pictures. Use a similar one in other versions
-    const auto loadOneOf = [&load](const std::string& file, const std::string& alternativeFile) {
-        return load(file) || load(alternativeFile);
-    };
-
-    // Shown while loading
-    if(!loadOneOf("GFX/PICS/SETUP997.LBM", "GFX/PICS/SETUP998.LBM"))
+    // Shown while loading. Only Gold contains all pictures, so use a similar one in other versions
+    if(!loadPictures(FILE_SETUP997, "GFX/PICS/SETUP997.LBM", PAL_RESOURCE)
+       && !loadPictures(FILE_SETUP997, "GFX/PICS/SETUP998.LBM", PAL_RESOURCE))
         return false;
 
     // Create texture for splash background
-    splashBg_.load(global::bmpArray[SPLASHSCREEN_LOADING_S2SCREEN].surface.get(), true);
+    splashBg_.load(getPicture(SPLASHSCREEN_LOADING_S2SCREEN).surface.get(), true);
 
     // std::cout << "\nShow loading screen...";
     showLoadScreen = true;
@@ -175,30 +167,12 @@ bool CGame::Init()
         return false;
     }
 
-    for(const std::string file :
-        {"GFX/PICS/SETUP000.LBM", "GFX/PICS/SETUP010.LBM", "GFX/PICS/SETUP011.LBM", "GFX/PICS/SETUP012.LBM",
-         "GFX/PICS/SETUP013.LBM", "GFX/PICS/SETUP014.LBM", "GFX/PICS/SETUP015.LBM"})
+    if(!loadPictures(FILE_SETUP010, "GFX/PICS/SETUP010.LBM", PAL_RESOURCE))
+        return false;
+    for(const auto& [file, path] : {std::make_pair(FILE_SETUP011, "GFX/PICS/SETUP011.LBM"),
+                                    std::make_pair(FILE_SETUP013, "GFX/PICS/SETUP013.LBM")})
     {
-        if(!loadOneOf(file, "GFX/PICS/SETUP010.LBM"))
-            return false;
-    }
-    for(const std::string file :
-        {"GFX/PICS/SETUP666.LBM", "GFX/PICS/SETUP667.LBM", "GFX/PICS/SETUP801.LBM", "GFX/PICS/SETUP802.LBM",
-         "GFX/PICS/SETUP803.LBM", "GFX/PICS/SETUP804.LBM", "GFX/PICS/SETUP805.LBM", "GFX/PICS/SETUP806.LBM",
-         "GFX/PICS/SETUP810.LBM", "GFX/PICS/SETUP811.LBM", "GFX/PICS/SETUP895.LBM", "GFX/PICS/SETUP896.LBM"})
-    {
-        if(!load(file))
-            return false;
-    }
-    for(const std::string file : {"GFX/PICS/SETUP897.LBM", "GFX/PICS/SETUP898.LBM"})
-    {
-        if(!loadOneOf(file, "GFX/PICS/SETUP896.LBM"))
-            return false;
-    }
-    for(const std::string file :
-        {"GFX/PICS/SETUP899.LBM", "GFX/PICS/SETUP990.LBM", "GFX/PICS/WORLD.LBM", "GFX/PICS/WORLDMSK.LBM"})
-    {
-        if(!load(file))
+        if(!loadPictures(file, path, PAL_RESOURCE) && !loadPictures(file, "GFX/PICS/SETUP010.LBM", PAL_RESOURCE))
             return false;
     }
 
@@ -215,22 +189,23 @@ bool CGame::Init()
     }
 
     // Pictures in files without a palette use the one of an earlier file
-    if(!CFont::loadFonts())
-        return false;
-    if(!loadPalette("DATA/EDITRES.IDX", PAL_RESOURCE) || !load("DATA/EDITRES.IDX") || !load("DATA/IO/EDITIO.IDX")
-       || !loadPalette("DATA/EDITBOB.LST", PAL_EDITBOB) || !load("DATA/EDITBOB.LST"))
+    if(!loadPalette("DATA/EDITRES.IDX", PAL_RESOURCE) || !CFont::loadFonts()
+       || !loadPictures(FILE_EDITRES, "DATA/EDITRES.IDX", PAL_RESOURCE)
+       || !loadPictures(FILE_EDITIO, "DATA/IO/EDITIO.IDX", PAL_RESOURCE)
+       || !loadPalette("DATA/EDITBOB.LST", PAL_EDITBOB) || !loadPictures(FILE_EDITBOB, "DATA/EDITBOB.LST", PAL_EDITBOB))
         return false;
 
-    for(const std::string file : {"GFX/TEXTURES/TEX5.LBM", "GFX/TEXTURES/TEX6.LBM", "GFX/TEXTURES/TEX7.LBM"})
-    {
-        if(!loadTerrainPicture(file, nextPicture))
-            return false;
-    }
+    if(!loadTerrainPicture(FILE_TEX5, "GFX/TEXTURES/TEX5.LBM")
+       || !loadTerrainPicture(FILE_TEX6, "GFX/TEXTURES/TEX6.LBM")
+       || !loadTerrainPicture(FILE_TEX7, "GFX/TEXTURES/TEX7.LBM"))
+        return false;
 
-    for(const std::string file : {"DATA/MIS0BOBS.LST", "DATA/MIS1BOBS.LST", "DATA/MIS2BOBS.LST", "DATA/MIS3BOBS.LST",
-                                  "DATA/MIS4BOBS.LST", "DATA/MIS5BOBS.LST"})
+    for(const auto& [file, path] :
+        {std::make_pair(FILE_MIS0BOBS, "DATA/MIS0BOBS.LST"), std::make_pair(FILE_MIS1BOBS, "DATA/MIS1BOBS.LST"),
+         std::make_pair(FILE_MIS2BOBS, "DATA/MIS2BOBS.LST"), std::make_pair(FILE_MIS3BOBS, "DATA/MIS3BOBS.LST"),
+         std::make_pair(FILE_MIS4BOBS, "DATA/MIS4BOBS.LST"), std::make_pair(FILE_MIS5BOBS, "DATA/MIS5BOBS.LST")})
     {
-        if(!load(file, PAL_EDITBOB))
+        if(!loadPictures(file, path, PAL_EDITBOB))
             return false;
     }
 
@@ -238,9 +213,9 @@ bool CGame::Init()
     callback::mainmenu(INITIALIZING_CALL);
 
     // Create textures for cursor
-    cursor_.load(global::bmpArray[CURSOR].surface.get());
-    cursorClicked_.load(global::bmpArray[CURSOR_CLICKED].surface.get());
-    cross_.load(global::bmpArray[CROSS].surface.get());
+    cursor_.load(getPicture(CURSOR).surface.get());
+    cursorClicked_.load(getPicture(CURSOR_CLICKED).surface.get());
+    cross_.load(getPicture(CROSS).surface.get());
 
     return true;
 }

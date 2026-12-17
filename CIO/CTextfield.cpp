@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CTextfield.h"
-#include "../Texture.h"
+#include "../Pictures.h"
 #include "../globals.h"
 #include "CFont.h"
 #include "CollisionDetection.h"
@@ -159,7 +159,7 @@ void CTextfield::draw(Position parentOrigin)
         if(button_style)
             drawButtonBox(area, active, pic_background, pic_foreground);
         else
-            getBmpTexture(pic_foreground).drawTiled(area);
+            getTexture(pic_foreground).drawTiled(area);
     } else
     {
         // Fill with black
