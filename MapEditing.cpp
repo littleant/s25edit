@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "MapEditing.h"
-#include "defines.h"
+#include "MapRules.h"
+#include "gameData/TerrainDesc.h"
 #include <map>
 #include <set>
 
@@ -16,7 +17,7 @@ namespace {
 /// The lower 6 bits are the terrain of the triangle. The upper bits are flags of the point, e.g. for harbors
 constexpr Uint8 TERRAIN_MASK = 0x3F;
 
-void setTerrain(Uint8& texture, Uint8 newTexture)
+void replaceTerrain(Uint8& texture, Uint8 newTexture)
 {
     texture = (texture & ~TERRAIN_MASK) | (newTexture & TERRAIN_MASK);
 }
@@ -27,8 +28,8 @@ void copyPoint(const MapNode& from, MapNode& to)
     const Uint8 rsuTexture = to.rsuTexture;
     const Uint8 usdTexture = to.usdTexture;
     to = from;
-    setTerrain(to.rsuTexture, rsuTexture);
-    setTerrain(to.usdTexture, usdTexture);
+    replaceTerrain(to.rsuTexture, rsuTexture);
+    replaceTerrain(to.usdTexture, usdTexture);
 }
 
 void copyPointWithoutHeadquarters(const MapNode& from, MapNode& to)
@@ -46,25 +47,231 @@ void copyPointWithoutHeadquarters(const MapNode& from, MapNode& to)
     }
 }
 
-const MapNode& getLeft(const bobMAP& map, int x, int y)
+const MapNode& getLeft(const MapData& map, int x, int y)
 {
-    return map.getVertex(positiveModulo(x - 1, map.width), y);
+    return map.getVertex(getPointAround(map, {x, y}, 3));
 }
 
-const MapNode& getUpperLeft(const bobMAP& map, int x, int y)
+const MapNode& getUpperLeft(const MapData& map, int x, int y)
 {
-    return map.getVertex(positiveModulo(y % 2 == 0 ? x - 1 : x, map.width), positiveModulo(y - 1, map.height));
+    return map.getVertex(getPointAround(map, {x, y}, 1));
 }
 
-const MapNode& getUpperRight(const bobMAP& map, int x, int y)
+const MapNode& getUpperRight(const MapData& map, int x, int y)
 {
-    return map.getVertex(positiveModulo(y % 2 == 0 ? x : x + 1, map.width), positiveModulo(y - 1, map.height));
+    return map.getVertex(getPointAround(map, {x, y}, 2));
+}
+
+/// Maximum difference between the heights of two neighbors
+constexpr int MAX_SLOPE = 5;
+
+void updateShadingAround(MapData& map, Position pos)
+{
+    for(const Position& point : getPointsAround(map, pos))
+        map.getVertex(point).shading = calcShading(map, point);
+}
+
+/// Change the height until it differs by less than the given values from the wanted height
+void limitHeightDiff(MapData& map, Position pos, int height, int maxLower, int maxHigher)
+{
+    for(int i = height - map.getVertex(pos).h; i > maxLower; i--)
+        raiseHeight(map, pos);
+    for(int i = map.getVertex(pos).h - height; i > maxHigher; i--)
+        lowerHeight(map, pos);
 }
 } // namespace
 
-void turnMap(bobMAP& map)
+MapData createMap(const Extent& size, MapType type, Uint8 terrain, int borderWidth, Uint8 borderTerrain)
 {
-    const bobMAP old = map;
+    MapData map;
+    map.header.setName("Ohne Namen");
+    map.header.setAuthor("Niemand");
+    map.width = size.x;
+    map.height = size.y;
+    map.setLandscape(type);
+
+    MapNode node{};
+    node.h = GROUND_VERTEX_HEIGHT;
+    // Nobody owns the point
+    node.unknown2 = 0x07;
+    map.vertex.resize(size.x * size.y, node);
+    for(int y = 0; y < map.height; y++)
+    {
+        for(int x = 0; x < map.width; x++)
+        {
+            const bool isBorder =
+              x < borderWidth || y < borderWidth || map.width - x <= borderWidth || map.height - y <= borderWidth;
+            map.getVertex(x, y).rsuTexture = map.getVertex(x, y).usdTexture = isBorder ? borderTerrain : terrain;
+        }
+    }
+    for(int y = 0; y < map.height; y++)
+    {
+        for(int x = 0; x < map.width; x++)
+            adjustResource(map, {x, y});
+    }
+    updateShading(map);
+    return map;
+}
+
+void raiseHeight(MapData& map, Position pos, Uint8 maxHeight)
+{
+    MapNode& node = map.getVertex(pos);
+    if(node.h >= maxHeight || node.h >= MAX_VERTEX_HEIGHT)
+        return;
+    node.h++;
+    for(unsigned i = 1; i < 7; i++)
+    {
+        const Position neighbor = getPointAround(map, pos, i);
+        if(map.getVertex(neighbor).h < node.h - MAX_SLOPE)
+            raiseHeight(map, neighbor, maxHeight);
+    }
+    updateShadingAround(map, pos);
+}
+
+void lowerHeight(MapData& map, Position pos, Uint8 minHeight)
+{
+    MapNode& node = map.getVertex(pos);
+    if(node.h <= minHeight || node.h <= MIN_VERTEX_HEIGHT)
+        return;
+    node.h--;
+    for(unsigned i = 1; i < 7; i++)
+    {
+        const Position neighbor = getPointAround(map, pos, i);
+        if(map.getVertex(neighbor).h > node.h + MAX_SLOPE)
+            lowerHeight(map, neighbor, minHeight);
+    }
+    updateShadingAround(map, pos);
+}
+
+void makeSpaceForCastle(MapData& map, Position pos)
+{
+    const auto points = getPointsAround(map, pos);
+    const int height = map.getVertex(pos).h;
+    for(unsigned i = 1; i < 6; i++)
+        limitHeightDiff(map, points[i], height, 3, 3);
+    // The flag must not be much higher than the building
+    limitHeightDiff(map, points[6], height, 3, 1);
+    for(unsigned i = 7; i < points.size(); i++)
+        limitHeightDiff(map, points[i], height, 2, 2);
+    map.getVertex(pos).rsuTexture &= ~0x40; // harbor
+}
+
+void setTerrain(MapData& map, Position pos, Uint8 terrain, bool below, bool right)
+{
+    MapNode& node = map.getVertex(pos);
+    if(below)
+        node.rsuTexture = terrain;
+    if(right)
+        node.usdTexture = terrain;
+    for(const Position& point : getPointsAround(map, pos))
+        adjustResource(map, point);
+}
+
+void addHarbor(MapData& map, Position pos)
+{
+    Uint8& texture = map.getVertex(pos).rsuTexture;
+    const TerrainDesc* terrain = map.getTerrain(texture);
+    if(terrain && terrain->kind == TerrainKind::Land && terrain->is(ETerrain::Buildable))
+        texture |= 0x40;
+}
+
+bool canAddObject(const MapData& map, Position pos)
+{
+    return map.getVertex(pos).objectInfo == 0x00 && !isCoveredByCastleRuin(map, pos);
+}
+
+void addObject(MapData& map, Position pos, Uint8 objectType, Uint8 objectInfo)
+{
+    MapNode& node = map.getVertex(pos);
+    node.objectType = objectType;
+    node.objectInfo = objectInfo;
+}
+
+void removeObject(MapData& map, Position pos)
+{
+    MapNode& node = map.getVertex(pos);
+    if(node.objectInfo != 0x80)
+        node.objectType = node.objectInfo = 0x00;
+}
+
+void addAnimal(MapData& map, Position pos, Uint8 animal)
+{
+    MapNode& node = map.getVertex(pos);
+    if(node.animal == 0x00)
+        node.animal = animal;
+}
+
+void addOre(MapData& map, Position pos, Uint8 firstUnit)
+{
+    adjustResource(map, pos);
+    if(getPossibleResource(map, pos) != ResourceKind::Ore)
+        return;
+    const Uint8 maxUnit = firstUnit + 6;
+    Uint8& resource = map.getVertex(pos).resource;
+    if(resource < firstUnit || resource > maxUnit)
+        resource = firstUnit;
+    else if(resource < maxUnit)
+        resource++;
+}
+
+void removeOre(MapData& map, Position pos)
+{
+    adjustResource(map, pos);
+    if(getPossibleResource(map, pos) != ResourceKind::Ore)
+        return;
+    Uint8& resource = map.getVertex(pos).resource;
+    // The lowest 3 bits are the amount
+    if(resource % 8 != 0)
+        resource--;
+    if(resource % 8 == 0)
+        resource = 0x40;
+}
+
+void adjustResource(MapData& map, Position pos)
+{
+    Uint8& resource = map.getVertex(pos).resource;
+    switch(getPossibleResource(map, pos))
+    {
+        case ResourceKind::Water: resource = 0x21; break;
+        case ResourceKind::Fish: resource = 0x87; break;
+        case ResourceKind::Ore:
+            if(resource == 0x00)
+                resource = 0x40;
+            break;
+        case ResourceKind::Nothing: resource = 0x00; break;
+    }
+}
+
+void placeHeadquarters(MapData& map, Position pos, unsigned player)
+{
+    MapNode& node = map.getVertex(pos);
+    if(player >= MAXPLAYERS || node.objectInfo == 0x80 || getBuildingPlace(map, pos) != BuildingPlace::Castle)
+        return;
+    if(const auto oldPos = getHeadquarters(map)[player])
+        removeHeadquarters(map, *oldPos);
+    node.objectType = static_cast<Uint8>(player);
+    node.objectInfo = 0x80;
+}
+
+void removeHeadquarters(MapData& map, Position pos)
+{
+    MapNode& node = map.getVertex(pos);
+    if(node.objectInfo == 0x80)
+        node.objectType = node.objectInfo = 0x00;
+}
+
+void updateShading(MapData& map)
+{
+    for(int y = 0; y < map.height; y++)
+    {
+        for(int x = 0; x < map.width; x++)
+            map.getVertex(x, y).shading = calcShading(map, {x, y});
+    }
+}
+
+void turnMap(MapData& map)
+{
+    const MapData old = map;
     for(int y = 0; y < map.height; y++)
     {
         for(int x = 0; x < map.width; x++)
@@ -73,15 +280,16 @@ void turnMap(bobMAP& map)
             const int oldY = map.height - 1 - y;
             MapNode& node = map.getVertex(x, y);
             copyPoint(old.getVertex(oldX, oldY), node);
-            setTerrain(node.rsuTexture, getUpperLeft(old, oldX, oldY).usdTexture);
-            setTerrain(node.usdTexture, getUpperLeft(old, oldX, oldY).rsuTexture);
+            replaceTerrain(node.rsuTexture, getUpperLeft(old, oldX, oldY).usdTexture);
+            replaceTerrain(node.usdTexture, getUpperLeft(old, oldX, oldY).rsuTexture);
         }
     }
+    updateShading(map);
 }
 
-void mirrorUpperHalf(bobMAP& map)
+void mirrorUpperHalf(MapData& map)
 {
-    const bobMAP old = map;
+    const MapData old = map;
     const int middle = map.height / 2;
     for(int y = middle; y < map.height; y++)
     {
@@ -91,15 +299,22 @@ void mirrorUpperHalf(bobMAP& map)
             MapNode& node = map.getVertex(x, y);
             if(y != middle)
                 copyPointWithoutHeadquarters(old.getVertex(x, oldY), node);
-            setTerrain(node.rsuTexture, getUpperLeft(old, x, oldY).usdTexture);
-            setTerrain(node.usdTexture, getUpperRight(old, x, oldY).rsuTexture);
+            replaceTerrain(node.rsuTexture, getUpperLeft(old, x, oldY).usdTexture);
+            replaceTerrain(node.usdTexture, getUpperRight(old, x, oldY).rsuTexture);
         }
     }
+    // The terrain changed on one side of the mirror lines
+    for(int x = 0; x < map.width; x++)
+    {
+        adjustResource(map, {x, 0});
+        adjustResource(map, {x, middle});
+    }
+    updateShading(map);
 }
 
-void mirrorLeftHalf(bobMAP& map)
+void mirrorLeftHalf(MapData& map)
 {
-    const bobMAP old = map;
+    const MapData old = map;
     // Horizontal positions in halves of a triangle, because odd rows are shifted by that to the right
     const int middle = map.width - 1;
     const int last = 2 * map.width - 1;
@@ -115,15 +330,26 @@ void mirrorLeftHalf(bobMAP& map)
             if(pos > middle && pos < last)
             {
                 copyPointWithoutHeadquarters(old.getVertex(oldX, y), node);
-                setTerrain(node.rsuTexture, old.getVertex(oldX, y).rsuTexture);
+                replaceTerrain(node.rsuTexture, old.getVertex(oldX, y).rsuTexture);
             }
             if(pos + 1 > middle && pos + 1 < last)
-                setTerrain(node.usdTexture, getLeft(old, oldX, y).usdTexture);
+                replaceTerrain(node.usdTexture, getLeft(old, oldX, y).usdTexture);
         }
     }
+    // The terrain changed on one side of the mirror lines. If the width is even, they only go through points in odd
+    // rows
+    for(int y = 0; y < map.height; y++)
+    {
+        for(const int mirrorLine : {middle, last})
+        {
+            if((mirrorLine - y) % 2 == 0)
+                adjustResource(map, {mirrorLine / 2, y});
+        }
+    }
+    updateShading(map);
 }
 
-std::vector<unsigned> removeExtraHeadquarters(bobMAP& map)
+std::vector<unsigned> removeExtraHeadquarters(MapData& map)
 {
     std::map<unsigned, MapNode*> headquarters;
     std::set<unsigned> players;

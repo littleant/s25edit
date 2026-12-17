@@ -1,0 +1,43 @@
+// Copyright (C) 2026 Settlers Freaks <sf-team at siedler25.org>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "MapData.h"
+#include <vector>
+
+/// Remembers the changes of a map, so that they can be undone and redone
+class MapHistory
+{
+public:
+    /// Must be called before the map is changed
+    void startChange(const MapData& map);
+    /// Everything changed since startChange is undone together. Does nothing if no change was started
+    void finishChange(const MapData& map);
+    bool isChanging() const { return !oldNodes_.empty(); }
+
+    void undo(MapData& map) { restore(map, undoable_, redoable_); }
+    void redo(MapData& map) { restore(map, redoable_, undoable_); }
+    void clear();
+
+private:
+    struct ChangedNode
+    {
+        unsigned index;
+        /// The values that are not in the map at the moment
+        MapNode node;
+    };
+    struct Change
+    {
+        MapType type;
+        std::vector<ChangedNode> nodes;
+    };
+
+    static void restore(MapData& map, std::vector<Change>& from, std::vector<Change>& to);
+
+    MapType oldType_ = MAP_GREENLAND;
+    std::vector<MapNode> oldNodes_;
+    std::vector<Change> undoable_;
+    std::vector<Change> redoable_;
+};

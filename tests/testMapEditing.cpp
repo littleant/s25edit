@@ -2,9 +2,11 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "CMap.h"
 #include "MapEditing.h"
+#include "MapRules.h"
+#include "helpers.h"
 #include <boost/test/unit_test.hpp>
+#include <algorithm>
 #include <map>
 #include <random>
 #include <utility>
@@ -17,12 +19,12 @@ using FinePos = std::pair<int, int>;
 /// Everything that belongs to a point or a triangle, by its position
 struct MapContent
 {
-    /// Height, object type, resource and the flags stored with the terrain
+    /// Height, object type, animal and the flags stored with the terrain
     std::map<FinePos, std::array<int, 5>> points;
     std::map<FinePos, int> terrains;
 };
 
-MapContent getContent(const bobMAP& map)
+MapContent getContent(const MapData& map)
 {
     MapContent result;
     const auto wrap = [&](int x, int y) {
@@ -35,7 +37,7 @@ MapContent getContent(const bobMAP& map)
             const MapNode& node = map.getVertex(x, y);
             const int fineX = 2 * x + y % 2;
             const int fineY = 3 * y;
-            result.points[wrap(fineX, fineY)] = {node.h, node.objectType, node.resource, node.rsuTexture >> 6,
+            result.points[wrap(fineX, fineY)] = {node.h, node.objectType, node.animal, node.rsuTexture >> 6,
                                                  node.usdTexture >> 6};
             // Corners: This point and its lower left and lower right neighbors
             result.terrains[wrap((fineX + (fineX - 1) + (fineX + 1)) / 3, (3 * fineY + 2 * 3) / 3)] =
@@ -50,15 +52,15 @@ MapContent getContent(const bobMAP& map)
     return result;
 }
 
-std::unique_ptr<bobMAP> createRandomMap(int width, int height)
+MapData createRandomMap(int width, int height)
 {
     static std::mt19937 rng(42);
-    auto map = CMap::generateMap(width, height);
-    for(MapNode& node : map->vertex)
+    MapData map = makeMap(width, height);
+    for(MapNode& node : map.vertex)
     {
         node.h = rng() % 60;
         node.objectType = rng();
-        node.resource = rng();
+        node.animal = rng();
         node.rsuTexture = rng();
         node.usdTexture = rng();
     }
@@ -69,7 +71,7 @@ const std::vector<std::pair<int, int>> mapSizes = {{8, 6}, {12, 8}, {6, 14}, {7,
 
 /// Compare with the original content moved by the given function. Points and triangles on the kept side stay the same.
 template<class T_GetSource>
-void checkMoved(const bobMAP& original, const bobMAP& result, const T_GetSource& getSource)
+void checkMoved(const MapData& original, const MapData& result, const T_GetSource& getSource)
 {
     const MapContent before = getContent(original), after = getContent(result);
     for(const auto& [pos, value] : after.points)
@@ -85,17 +87,17 @@ BOOST_AUTO_TEST_CASE(Turn)
 {
     for(const auto& [width, height] : mapSizes)
     {
-        const auto original = createRandomMap(width, height);
-        bobMAP map = *original;
+        const MapData original = createRandomMap(width, height);
+        MapData map = original;
         turnMap(map);
         BOOST_TEST(map.width == width);
         BOOST_TEST(map.height == height);
         const int lastX = 2 * width - 1, lastY = 3 * (height - 1), sizeY = 3 * height;
-        checkMoved(*original, map,
+        checkMoved(original, map,
                    [=](FinePos pos) { return FinePos(lastX - pos.first, positiveModulo(lastY - pos.second, sizeY)); });
         // Turning it again gives the original map
         turnMap(map);
-        checkMoved(*original, map, [](FinePos pos) { return pos; });
+        checkMoved(original, map, [](FinePos pos) { return pos; });
     }
 }
 
@@ -103,11 +105,11 @@ BOOST_AUTO_TEST_CASE(MirrorUpperHalf)
 {
     for(const auto& [width, height] : mapSizes)
     {
-        const auto original = createRandomMap(width, height);
-        bobMAP map = *original;
+        const MapData original = createRandomMap(width, height);
+        MapData map = original;
         mirrorUpperHalf(map);
         const int sizeY = 3 * height;
-        checkMoved(*original, map,
+        checkMoved(original, map,
                    [=](FinePos pos) { return 2 * pos.second > sizeY ? FinePos(pos.first, sizeY - pos.second) : pos; });
     }
 }
@@ -116,11 +118,11 @@ BOOST_AUTO_TEST_CASE(MirrorLeftHalf)
 {
     for(const auto& [width, height] : mapSizes)
     {
-        const auto original = createRandomMap(width, height);
-        bobMAP map = *original;
+        const MapData original = createRandomMap(width, height);
+        MapData map = original;
         mirrorLeftHalf(map);
         const int middle = width - 1, sizeX = 2 * width;
-        checkMoved(*original, map, [=](FinePos pos) {
+        checkMoved(original, map, [=](FinePos pos) {
             return pos.first > middle ? FinePos(positiveModulo(2 * middle - pos.first, sizeX), pos.second) : pos;
         });
     }
@@ -128,30 +130,30 @@ BOOST_AUTO_TEST_CASE(MirrorLeftHalf)
 
 BOOST_AUTO_TEST_CASE(MirroringKeepsHeadquarters)
 {
-    const auto setObject = [](bobMAP& map, int x, int y, int type, int info) {
+    const auto setObject = [](MapData& map, int x, int y, int type, int info) {
         map.getVertex(x, y).objectType = type;
         map.getVertex(x, y).objectInfo = info;
     };
-    const auto hasObject = [](const bobMAP& map, int x, int y, int type, int info) {
+    const auto hasObject = [](const MapData& map, int x, int y, int type, int info) {
         return map.getVertex(x, y).objectType == type && map.getVertex(x, y).objectInfo == info;
     };
-    const auto map = CMap::generateMap(32, 32);
-    setObject(*map, 4, 5, 0, 0x80);     // in the kept half
-    setObject(*map, 27, 5, 0x30, 0xC4); // the same point mirrored to the right (odd rows: 30 - x)
-    setObject(*map, 4, 27, 0x30, 0xC4); // and down
-    setObject(*map, 20, 20, 1, 0x80);   // in both overwritten halves
-    setObject(*map, 20, 12, 0x30, 0xC4);
-    setObject(*map, 11, 20, 0x30, 0xC4);
-    setObject(*map, 8, 8, 0x30, 0xC4);
+    MapData map = makeMap(32, 32);
+    setObject(map, 4, 5, 0, 0x80);     // in the kept half
+    setObject(map, 27, 5, 0x30, 0xC4); // the same point mirrored to the right (odd rows: 30 - x)
+    setObject(map, 4, 27, 0x30, 0xC4); // and down
+    setObject(map, 20, 20, 1, 0x80);   // in both overwritten halves
+    setObject(map, 20, 12, 0x30, 0xC4);
+    setObject(map, 11, 20, 0x30, 0xC4);
+    setObject(map, 8, 8, 0x30, 0xC4);
 
-    bobMAP upper = *map;
+    MapData upper = map;
     mirrorUpperHalf(upper);
     BOOST_TEST(hasObject(upper, 4, 5, 0, 0x80));
     BOOST_TEST(hasObject(upper, 4, 27, 0, 0));
     BOOST_TEST(hasObject(upper, 20, 20, 1, 0x80));
     BOOST_TEST(hasObject(upper, 8, 24, 0x30, 0xC4));
 
-    bobMAP left = *map;
+    MapData left = map;
     mirrorLeftHalf(left);
     BOOST_TEST(hasObject(left, 4, 5, 0, 0x80));
     BOOST_TEST(hasObject(left, 26, 5, 0, 0));
@@ -159,26 +161,137 @@ BOOST_AUTO_TEST_CASE(MirroringKeepsHeadquarters)
     BOOST_TEST(hasObject(left, 23, 8, 0x30, 0xC4));
 }
 
+BOOST_AUTO_TEST_CASE(Heights)
+{
+    MapData map = makeMap(32, 32);
+    for(int i = 0; i < 8; i++)
+        raiseHeight(map, {10, 10});
+    BOOST_TEST(+map.getVertex(10, 10).h == GROUND_VERTEX_HEIGHT + 8);
+    // The neighbors are raised too, because slopes are limited
+    for(unsigned i = 1; i < 19; i++)
+    {
+        const int expected = GROUND_VERTEX_HEIGHT + (i < 7 ? 3 : 0);
+        BOOST_TEST(+map.getVertex(getPointAround(map, {10, 10}, i)).h == expected);
+    }
+    BOOST_TEST(+map.getVertex(9, 10).shading != 0x40);
+
+    for(int i = 0; i < 100; i++)
+        raiseHeight(map, {10, 10}, 0x20);
+    BOOST_TEST(+map.getVertex(10, 10).h == 0x20);
+    for(int i = 0; i < 100; i++)
+        raiseHeight(map, {10, 10});
+    BOOST_TEST(+map.getVertex(10, 10).h == MAX_VERTEX_HEIGHT);
+    for(int i = 0; i < 100; i++)
+        lowerHeight(map, {10, 10}, 0x05);
+    BOOST_TEST(+map.getVertex(10, 10).h == 0x05);
+    for(int i = 0; i < 100; i++)
+        lowerHeight(map, {10, 10});
+    BOOST_TEST(+map.getVertex(10, 10).h == MIN_VERTEX_HEIGHT);
+}
+
+BOOST_AUTO_TEST_CASE(SpaceForCastleAndHarbor)
+{
+    std::mt19937 rng(7);
+    for(int round = 0; round < 50; round++)
+    {
+        MapData map = createMap(Extent(32, 32), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1);
+        for(int i = 0; i < 2000; i++)
+            raiseHeight(map, Position(rng() % 32, rng() % 32));
+        const Position pos(rng() % 32, rng() % 32);
+        makeSpaceForCastle(map, pos);
+        BOOST_TEST((getBuildingPlace(map, pos) == BuildingPlace::Castle));
+        addHarbor(map, pos);
+        BOOST_TEST(+map.getVertex(pos).rsuTexture == TRIANGLE_TEXTURE_MEADOW1_HARBOUR);
+        makeSpaceForCastle(map, pos);
+        BOOST_TEST(+map.getVertex(pos).rsuTexture == TRIANGLE_TEXTURE_MEADOW1);
+        setTerrain(map, pos, TRIANGLE_TEXTURE_WATER, true, false);
+        addHarbor(map, pos);
+        BOOST_TEST(+map.getVertex(pos).rsuTexture == TRIANGLE_TEXTURE_WATER);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(ObjectsAndAnimals)
+{
+    MapData map = makeMap(32, 32);
+    const Position pos(10, 10);
+    addObject(map, pos, 0x30, 0xC4);
+    BOOST_TEST(!canAddObject(map, pos));
+    removeObject(map, pos);
+    BOOST_TEST(canAddObject(map, pos));
+    addAnimal(map, pos, 1);
+    addAnimal(map, pos, 2);
+    BOOST_TEST(+map.getVertex(pos).animal == 1);
+    // A headquarters is only removed by its own tool
+    placeHeadquarters(map, pos, 3);
+    removeObject(map, pos);
+    BOOST_TEST((getHeadquarters(map)[3] == pos));
+    removeHeadquarters(map, pos);
+    BOOST_TEST(!getHeadquarters(map)[3]);
+}
+
+BOOST_AUTO_TEST_CASE(PlaceHeadquarters)
+{
+    MapData map = makeMap(64, 64);
+    placeHeadquarters(map, {20, 20}, 0);
+    placeHeadquarters(map, {40, 20}, 0);
+    BOOST_TEST((getHeadquarters(map)[0] == Position(40, 20)));
+    BOOST_TEST(+map.getVertex(20, 20).objectInfo == 0);
+    // Not enough space: next to another headquarters, on the same point and in the water
+    for(const Position pos : {Position(41, 20), Position(40, 20), Position(1, 1)})
+    {
+        placeHeadquarters(map, pos, 1);
+        BOOST_TEST(!getHeadquarters(map)[1]);
+    }
+    placeHeadquarters(map, {20, 20}, MAXPLAYERS);
+    BOOST_TEST(+map.getVertex(20, 20).objectInfo == 0);
+}
+
+BOOST_AUTO_TEST_CASE(Ore)
+{
+    MapData map = makeMap(32, 32);
+    const Position pos(10, 10);
+    const auto getResource = [&] { return static_cast<int>(map.getVertex(pos).resource); };
+    BOOST_TEST(getResource() == 0x21);
+    addOre(map, pos, 0x51);
+    BOOST_TEST(getResource() == 0x21);
+    for(const Position& point : getPointsAround(map, pos))
+        setTerrain(map, point, TRIANGLE_TEXTURE_MINING1, true, true);
+    BOOST_TEST(getResource() == 0x40);
+    for(int i = 1; i < 10; i++)
+    {
+        addOre(map, pos, 0x51);
+        BOOST_TEST(getResource() == 0x50 + std::min(i, 7));
+    }
+    addOre(map, pos, 0x41);
+    BOOST_TEST(getResource() == 0x41);
+    removeOre(map, pos);
+    BOOST_TEST(getResource() == 0x40);
+    // Some maps contain 0 units of iron. Removing one must not change it to coal
+    map.getVertex(pos).resource = 0x48;
+    removeOre(map, pos);
+    BOOST_TEST(getResource() == 0x40);
+}
+
 BOOST_AUTO_TEST_CASE(OnlyLastHeadquartersIsKept)
 {
-    const auto map = CMap::generateMap(32, 32);
+    MapData map = makeMap(32, 32);
     const auto setHQ = [&](int x, int y, int player) {
-        map->getVertex(x, y).objectType = player;
-        map->getVertex(x, y).objectInfo = 0x80;
+        map.getVertex(x, y).objectType = player;
+        map.getVertex(x, y).objectInfo = 0x80;
     };
-    BOOST_TEST(removeExtraHeadquarters(*map).empty());
+    BOOST_TEST(removeExtraHeadquarters(map).empty());
     setHQ(8, 8, 2);
     setHQ(16, 8, 0);
-    BOOST_TEST(removeExtraHeadquarters(*map).empty());
+    BOOST_TEST(removeExtraHeadquarters(map).empty());
     setHQ(24, 8, 2);
     setHQ(8, 24, 2);
     setHQ(4, 4, 0);
-    BOOST_TEST((removeExtraHeadquarters(*map) == std::vector<unsigned>{0, 2}));
-    for(int y = 0; y < map->height; y++)
+    BOOST_TEST((removeExtraHeadquarters(map) == std::vector<unsigned>{0, 2}));
+    for(int y = 0; y < map.height; y++)
     {
-        for(int x = 0; x < map->width; x++)
+        for(int x = 0; x < map.width; x++)
         {
-            const MapNode& node = map->getVertex(x, y);
+            const MapNode& node = map.getVertex(x, y);
             const bool hasHQ0 = x == 16 && y == 8, hasHQ2 = x == 8 && y == 24;
             BOOST_TEST(node.objectInfo == (hasHQ0 || hasHQ2 ? 0x80 : 0));
             BOOST_TEST(node.objectType == (hasHQ2 ? 2 : 0));

@@ -5,43 +5,18 @@
 
 #pragma once
 
+#include "Brush.h"
+#include "MapData.h"
+#include "MapHistory.h"
 #include "MapView.h"
 #include "defines.h"
 #include <boost/filesystem/path.hpp>
 #include <Point.h>
 #include <SDL.h>
 #include <array>
-#include <list>
-#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
-
-struct SavedVertex
-{
-    template<typename T>
-    struct ArrayPtr
-    {
-        std::unique_ptr<T> array_;
-        auto& operator[](size_t index) { return (*array_)[index]; }
-        const auto& operator[](size_t index) const { return (*array_)[index]; }
-        ArrayPtr() : array_(std::make_unique<T>()) {}
-    };
-    Position pos;
-    // NUM_NODES = number of vertices in one row or col
-    //+ 10 because if we raise a vertex then the other vertices will be raised too after 5 times
-    // this ranges up to 10 vertices
-    //+ 2 because modifications on a vertex will touch building and shading around
-    // Using int due to signed arithmetic used later
-    static constexpr int NODES_PER_DIR = MAX_CHANGE_SECTION + 10 + 2;
-    static constexpr size_t NUM_NODES = NODES_PER_DIR * 2 + 1;
-    using PointArray = std::array<std::array<MapNode, NUM_NODES>, NUM_NODES>;
-    // Use a unique pointer to not create huge stack arrays
-    ArrayPtr<PointArray> PointsArroundVertex;
-    /// Positions of all headquarters
-    std::array<Uint16, MAXPLAYERS> PlayerHQx;
-    std::array<Uint16, MAXPLAYERS> PlayerHQy;
-};
 
 class CMap
 {
@@ -49,10 +24,21 @@ class CMap
 
 private:
     boost::filesystem::path filepath_;
-    std::unique_ptr<bobMAP> map;
+    MapData map_;
+    MapHistory history_;
     MapView view_;
     bool active;
-    Position Vertex_;
+    /// Last mouse position in the window
+    Position lastMousePos_ = Position(0, 0);
+    /// Point of the map next to the mouse
+    Position cursorPoint_;
+    Brush brush_;
+    /// Size before a tool changed it
+    int lastBrushSize_;
+    /// Points that are changed by the current tool
+    std::vector<BrushPoint> brushPoints_;
+    /// Whether the tool was already used since the mouse button was pressed
+    bool wasToolUsed_ = false;
     bool RenderBuildHelp;
     bool RenderBorders;
     // editor mode variables
@@ -62,42 +48,6 @@ private:
     // these variables are used by the callback functions to define what new data should go into the vertex
     int modeContent;
     int modeContent2;
-    // is the user currently modifying?
-    bool modify;
-    // necessary for "undo"- and "do"-function
-    bool saveCurrentVertices;
-    std::list<SavedVertex> undoBuffer;
-    std::list<SavedVertex> redoBuffer;
-    // get the number of the triangle nearest to cursor and save it to VertexX and VertexY
-    void storeVerticesFromMouse(Position mousePos, Uint8 MouseState);
-    // last mouse position (in the window)
-    Position lastMousePos_ = Position(0, 0);
-    // counts the distance from the cursor vertex to the farest vertex that can be involved in changes (0 - only cursor
-    // vertex, 1 - six vertices around the cursor vertex ....) (editor mode)
-    int ChangeSection_;
-    // in some cases we change the ChangeSection manually but want to reset it (this is user friendly)
-    int lastChangeSection;
-    // decides what to do if user presses '+' or '-', if true, then cursor will increase like an hexagon, otherwise like
-    // a square
-    bool ChangeSectionHexagonMode;
-    // user can decide that only RSU-Triangles will be filled (within the cursor field)
-    bool VertexFillRSU;
-    // user can decide that only USD-Triangles will be filled (within the cursor field)
-    bool VertexFillUSD;
-    // user can decide that all triangles will be filled randomly (within the cursor field)
-    bool VertexFillRandom;
-    // user can set activity to random, so all active cursor vertices (within the ChangeSection) will change each
-    // gameloop
-    bool VertexActivityRandom;
-    // counts how many vertices we have around the cursor (and including the cursor)
-    int VertexCounter;
-    // array to store all vertices (editor mode) --> after constructing class CMap this will have 'VertexCounter'
-    // elements
-    std::vector<cursorPoint> Vertices;
-    // these are the new (internal) values for player positions (otherwise we had to walk through the objectXXXX-Blocks
-    // step by step)
-    std::array<Uint16, MAXPLAYERS> PlayerHQx;
-    std::array<Uint16, MAXPLAYERS> PlayerHQy;
     std::vector<unsigned> playersWithRemovedHQs_;
     // maximum value of height (user can modify this)
     Uint8 MaxRaiseHeight;
@@ -112,17 +62,10 @@ private:
     void startScrolling(Position pos);
 
 public:
-    CMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem::path& filepath);
+    CMap(MapData newMap, const boost::filesystem::path& filepath);
     ~CMap();
-    void constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem::path& filepath = {});
-    static std::unique_ptr<bobMAP> generateMap(int width = 32, int height = 32, MapType type = MAP_GREENLAND,
-                                               TriangleTerrainType texture = TRIANGLE_TEXTURE_MEADOW1, int border = 4,
-                                               int border_texture = TRIANGLE_TEXTURE_WATER);
-    /// Returns nullptr if the file is missing or damaged
-    static std::unique_ptr<bobMAP> loadMap(const boost::filesystem::path& filepath);
-    void destructMap();
-    /// Change the landscape, but keep the terrain numbers and everything else on the map
-    void setLandscape(MapType type);
+    /// Replace the map and reset the tools. The path is empty for a new map
+    void openMap(MapData newMap, const boost::filesystem::path& filepath = {});
 
     bool isScrolling() const { return startScrollPos.has_value(); }
     /// While scrolling (unless dragging the map), the cursor stays at the start position. SDL moves the real cursor to
@@ -132,23 +75,20 @@ public:
     void stopScrolling();
     /// Called for every mouse motion, even over windows
     void onMouseMotion(const SDL_MouseMotionEvent& motion);
-    /// Select the vertex that is changed by the current tool
-    void setCursorVertex(Position pos)
-    {
-        Vertex_ = pos;
-        calculateVertices();
-    }
-    void startModifying()
-    {
-        modify = true;
-        saveCurrentVertices = true;
-    }
+    /// Select the point that is changed by the current tool
+    void setCursorPoint(Position point);
+    Position getCursorPoint() const { return cursorPoint_; }
+    const Brush& getBrush() const { return brush_; }
+    void setBrush(const Brush& brush);
+    /// Start using the current tool. Everything that is changed until stopModifying is undone together
+    void startModifying();
     void stopModifying();
-    bool isModifying() const { return modify; }
-    /// Use the current tool. Everything changed between startModifying and stopModifying is undone together
-    void modifyVertex();
-    void undo() { restoreVertices(undoBuffer, redoBuffer); }
-    void redo() { restoreVertices(redoBuffer, undoBuffer); }
+    bool isModifying() const { return history_.isChanging(); }
+    void useTool();
+    void undo() { undoOrRedo(&MapHistory::undo); }
+    void redo() { undoOrRedo(&MapHistory::redo); }
+    /// Change the landscape, but keep the terrain numbers and everything else on the map
+    void setLandscape(MapType type);
     /// Turn the map by 180 degrees
     void turn();
     void mirrorUpperHalfToLower();
@@ -159,10 +99,8 @@ public:
     void setActive() { active = true; }
     void setInactive() { active = false; }
     bool isActive() const { return active; }
-    int getVertexX() const { return Vertex_.x; }
-    int getVertexY() const { return Vertex_.y; }
-    /// Show the vertex in the middle of the window
-    void centerOn(Position vertexPos);
+    /// Show the point in the middle of the window
+    void centerOn(Position point);
     void setMode(int mode) { this->mode = mode; }
     int getMode() const { return mode; }
     void setModeContent(int modeContent) { this->modeContent = modeContent; }
@@ -178,10 +116,8 @@ public:
         const bool usesContent2 = (mode == EDITOR_MODE_TREE || mode == EDITOR_MODE_LANDSCAPE);
         return {toolMode, modeContent, usesContent2 ? modeContent2 : 0};
     }
-    bobMAP* getMap() { return map.get(); }
+    MapData& getMap() { return map_; }
     MapView& getView() { return view_; }
-    auto& getPlayerHQx() { return PlayerHQx; }
-    auto& getPlayerHQy() { return PlayerHQy; }
     /// Players that had more than one headquarters when the map was opened. Only the last one is kept
     const std::vector<unsigned>& getPlayersWithRemovedHQs() const { return playersWithRemovedHQs_; }
     const boost::filesystem::path& getFilepath() const { return filepath_; }
@@ -192,80 +128,23 @@ public:
     std::string getAuthor() const;
     void setAuthor(const std::string& author);
 
-    void drawMinimap(std::vector<uint32_t>& pixels, int w, int h, int& scale);
     /// Draw the map with its frame and menu bars
     void draw();
-    // get and set some variables necessary for cursor behavior
-    void setHexagonMode(bool HexagonMode)
-    {
-        ChangeSectionHexagonMode = HexagonMode;
-        setupVerticesActivity();
-    }
-    bool getHexagonMode() const { return ChangeSectionHexagonMode; }
-    void setVertexFillRSU(bool fillRSU)
-    {
-        VertexFillRSU = fillRSU;
-        setupVerticesActivity();
-    }
-    bool getVertexFillRSU() const { return VertexFillRSU; }
-    void setVertexFillUSD(bool fillUSD)
-    {
-        VertexFillUSD = fillUSD;
-        setupVerticesActivity();
-    }
-    bool getVertexFillUSD() const { return VertexFillUSD; }
-    void setVertexFillRandom(bool fillRandom)
-    {
-        VertexFillRandom = fillRandom;
-        setupVerticesActivity();
-    }
-    bool getVertexFillRandom() const { return VertexFillRandom; }
-    void setVertexActivityRandom(bool activityRandom)
-    {
-        VertexActivityRandom = activityRandom;
-        setupVerticesActivity();
-    }
-    bool getVertexActivityRandom() const { return VertexActivityRandom; }
 
 private:
-    // this will calculate ALL vertices for the whole square
-    void calculateVertices();
-    // this will calculate the vertices two sections around one vertex (like a great hexagon) --> necessary to calculate
-    // the possible building for a vertex  view this pic to understand the indices
-    //              X=7     X=8     X=9
-    //          X=10    X=1     X=2     X=11
-    //      X=12    X=3     X=0     X=4     X=13
-    //          X=14    X=5     X=6     X=15
-    //              X=16    X=17    X=18
-    template<size_t T_size>
-    void calculateVerticesAround(std::array<Point32, T_size>& newVertices, Position pos);
-    // this will setup the 'active' variable of each vertices depending on 'ChangeSection'
-    void setupVerticesActivity();
-    void modifyHeightRaise(Position pos);
-    void modifyHeightReduce(Position pos);
-    void modifyHeightPlane(Position pos, Uint8 h);
-    void modifyHeightMakeBigHouse(Position pos);
-    void modifyShading(Position pos);
-    void modifyTexture(Position pos, bool rsu, bool usd);
-    void modifyTextureMakeHarbour(Position pos);
-    void modifyObject(Position pos);
-    void modifyAnimal(Position pos);
-    /// Returns whether the vertex is covered by a castle ruin that stands on another vertex
-    bool isCoveredByCastleRuin(Position pos);
-    void modifyBuild(Position pos);
-    /// Set water and fish where they belong and remove ore outside of mountains.
-    /// Returns true if ore can be placed at this position
-    bool adjustResourceToTerrain(Position pos);
-    void modifyResource(Position pos);
-    void modifyPlayer(Position pos);
+    /// Apply a change that can be undone
+    template<class T_Change>
+    void changeMap(const T_Change& change);
+    void undoOrRedo(void (MapHistory::*action)(MapData&));
+    void onLandscapeChanged();
     /// Load the pictures of the landscape of the map
     void loadMapPics();
-    /// Update everything that is calculated from the values in the map file
-    void recalculateMap();
-    /// Copy the points around the position and the positions of all headquarters
-    SavedVertex saveVertices(Position pos) const;
-    /// Restore the last entry of `from` and add the current state to `to`
-    void restoreVertices(std::list<SavedVertex>& from, std::list<SavedVertex>& to);
+    void moveCursor(Position windowPos);
+    void setBrushSize(int size);
+    void updateBrushPoints();
+    void useTool(const BrushPoint& point);
+    /// Move the heights of all points towards their average
+    void levelHeights();
     /// Draw the symbols of the selected tool
     void drawCursor(const DisplayRectangle& shownArea) const;
     void drawStatusText() const;

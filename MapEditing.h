@@ -4,23 +4,54 @@
 
 #pragma once
 
+#include "MapData.h"
 #include <vector>
 
-struct bobMAP;
+/// Create a flat map without objects
+MapData createMap(const Extent& size, MapType type, Uint8 terrain, int borderWidth, Uint8 borderTerrain);
 
-// These functions only change the values that are stored in a map file. Everything that is calculated from them, such
-// as the positions, the light and the building help, has to be updated afterwards.
+/// Raise a point by 1. As the game doesn't allow steep slopes, this also raises its neighbors if they are too low.
+void raiseHeight(MapData& map, Position pos, Uint8 maxHeight = MAX_VERTEX_HEIGHT);
+void lowerHeight(MapData& map, Position pos, Uint8 minHeight = MIN_VERTEX_HEIGHT);
+/// Level the surroundings so that they allow a castle
+void makeSpaceForCastle(MapData& map, Position pos);
+
+/// Change the terrain of the triangle below the point and/or of the one to its right
+void setTerrain(MapData& map, Position pos, Uint8 terrain, bool below, bool right);
+/// Allow a harbor at this point if the terrain is suitable
+void addHarbor(MapData& map, Position pos);
+
+/// Return whether there is neither another object nor a castle ruin that covers this point
+bool canAddObject(const MapData& map, Position pos);
+void addObject(MapData& map, Position pos, Uint8 objectType, Uint8 objectInfo);
+/// Remove everything except a headquarters
+void removeObject(MapData& map, Position pos);
+/// Place an animal if there is none yet
+void addAnimal(MapData& map, Position pos, Uint8 animal);
+
+/// Add one unit of an ore. Another ore is replaced by it.
+/// @param firstUnit Value in the map for the smallest amount of the ore
+void addOre(MapData& map, Position pos, Uint8 firstUnit);
+void removeOre(MapData& map, Position pos);
+/// Set water and fish where they belong and remove ore outside of mountains
+void adjustResource(MapData& map, Position pos);
+
+/// Move the headquarters of the player to this point if there is enough space
+void placeHeadquarters(MapData& map, Position pos, unsigned player);
+void removeHeadquarters(MapData& map, Position pos);
+
+void updateShading(MapData& map);
 
 /// Turn the map by 180 degrees
-void turnMap(bobMAP& map);
+void turnMap(MapData& map);
 
 /// Replace the lower half of the map with the mirrored upper half. The first and the middle row are the mirror lines,
 /// so only the terrain on one side of them changes. Headquarters are not copied and those in the lower half stay there,
 /// because a player can only have one.
-void mirrorUpperHalf(bobMAP& map);
+void mirrorUpperHalf(MapData& map);
 
 /// Same for the left and the right half. The mirror lines go through the middle and the last point of each odd row.
-void mirrorLeftHalf(bobMAP& map);
+void mirrorLeftHalf(MapData& map);
 
 /// Keep only the last headquarters of each player, which is the one the game uses. Returns the players that had more.
-std::vector<unsigned> removeExtraHeadquarters(bobMAP& map);
+std::vector<unsigned> removeExtraHeadquarters(MapData& map);

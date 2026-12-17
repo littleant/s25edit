@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CMap.h"
+#include "MapEditing.h"
 #include "MapView.h"
 #include "globals.h"
 #include <boost/test/unit_test.hpp>
@@ -91,7 +92,7 @@ BOOST_AUTO_TEST_CASE(ShownAreaCoversWindow)
 
 BOOST_AUTO_TEST_CASE(SelectsNearestVertex)
 {
-    CMap map(CMap::generateMap(64, 48, MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0), "");
+    CMap map(createMap(Extent(64, 48), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1), "");
     for(const int steps : {0, 4, -8, -20, 20})
     {
         map.getView().resetZoom(Position(0, 0));
@@ -101,11 +102,11 @@ BOOST_AUTO_TEST_CASE(SelectsNearestVertex)
         motion.x = 400;
         motion.y = 300;
         map.setMouseData(motion);
-        BOOST_TEST(map.getVertexX() == 20);
-        BOOST_TEST(map.getVertexY() == 11);
+        BOOST_TEST(map.getCursorPoint().x == 20);
+        BOOST_TEST(map.getCursorPoint().y == 11);
         motion.x += static_cast<int>(std::lround(2 * TRIANGLE_WIDTH * map.getView().getZoom()));
         map.setMouseData(motion);
-        BOOST_TEST(map.getVertexX() == 22);
+        BOOST_TEST(map.getCursorPoint().x == 22);
     }
 }
 

@@ -13,324 +13,132 @@
 #include "callbacks.h"
 #include "globals.h"
 #include "helpers/format.hpp"
-#include "gameData/LandscapeDesc.h"
-#include "gameData/TerrainDesc.h"
 #include "s25util/utf8.h"
 #include <glad/glad.h>
-#include <algorithm>
-#include <cassert>
-#include <iostream>
+#include <array>
+#include <cstdlib>
 #include <string>
 
-void bobMAP::initVertexCoords()
+CMap::CMap(MapData newMap, const boost::filesystem::path& filepath)
 {
-    width_pixel = width * TRIANGLE_WIDTH;
-    height_pixel = height * TRIANGLE_HEIGHT;
-
-    for(int j = 0; j < height; j++)
-    {
-        for(int i = 0; i < width; i++)
-        {
-            MapNode& curVertex = getVertex(i, j);
-            curVertex.VertexX = i;
-            curVertex.VertexY = j;
-            curVertex.z = PIXELS_PER_HEIGHT * (curVertex.h - GROUND_VERTEX_HEIGHT);
-            // Odd rows are shifted half a triangle to the right
-            curVertex.x = i * TRIANGLE_WIDTH + (j % 2) * TRIANGLE_WIDTH / 2;
-            curVertex.y = j * TRIANGLE_HEIGHT - curVertex.z;
-        }
-    }
-}
-
-Point32 bobMAP::nearestCopy(Point32 pos, Point32 ref) const
-{
-    const Point32 size(width_pixel, height_pixel);
-    const Point32 offset = ref - pos + size / 2;
-    return pos + Point32(floorDiv(offset.x, size.x), floorDiv(offset.y, size.y)) * size;
-}
-
-const TerrainDesc* bobMAP::getTerrain(Uint8 texture) const
-{
-    // Lower 6 bits: terrain, upper 2 bits: flags (RSU: 0x40 harbor, USD: 0x40 mountain road, 0x80 border)
-    const Uint8 s2Id = texture & 0x3F;
-    if(s2Id < s2IdToTerrain.size() && s2IdToTerrain[s2Id])
-        return &global::worldDesc.get(s2IdToTerrain[s2Id]);
-    return nullptr;
-}
-
-CMap::CMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem::path& filepath)
-{
-    constructMap(std::move(newMap), filepath);
+    openMap(std::move(newMap), filepath);
 }
 
 CMap::~CMap()
 {
     // Make sure the cursor is unstuck
     stopScrolling();
-    destructMap();
 }
 
-/// Assign the terrain of the landscape to the terrain IDs used in the map files
-static void initTerrainIds(bobMAP& map)
+void CMap::openMap(MapData newMap, const boost::filesystem::path& filepath)
 {
-    map.s2IdToTerrain.clear();
-    DescIdx<LandscapeDesc> lt(0);
-    for(DescIdx<LandscapeDesc> i(0); i.value < global::worldDesc.landscapes.size(); i.value++)
-    {
-        if(global::worldDesc.get(i).s2Id == map.type)
-        {
-            lt = i;
-            break;
-        }
-    }
-    for(DescIdx<TerrainDesc> i(0); i.value < global::worldDesc.terrain.size(); i.value++)
-    {
-        const TerrainDesc& t = global::worldDesc.get(i);
-        if(t.landscape == lt)
-        {
-            if(map.s2IdToTerrain.size() <= t.s2Id)
-                map.s2IdToTerrain.resize(t.s2Id + 1);
-            map.s2IdToTerrain[t.s2Id] = i;
-        }
-    }
-}
-
-void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem::path& filepath)
-{
-    map = std::move(newMap);
+    map_ = std::move(newMap);
+    history_.clear();
     filepath_ = filepath;
     view_.setWindowSize(global::s2->GameResolution);
-    view_.showMap(Extent(map->width_pixel, map->height_pixel));
-
-    // load the right MAP0x.LST for all pictures
+    view_.showMap(map_.getSizeInPixels());
     loadMapPics();
 
-    playersWithRemovedHQs_ = removeExtraHeadquarters(*map);
-    recalculateMap();
-    // Don't change the resources of a loaded map. A new map has none yet
-    if(filepath.empty())
-    {
-        for(int y = 0; y < map->height; y++)
-        {
-            for(int x = 0; x < map->width; x++)
-                adjustResourceToTerrain(Position(x, y));
-        }
-    }
+    playersWithRemovedHQs_ = removeExtraHeadquarters(map_);
+    updateShading(map_);
 
     active = true;
-    Vertex_ = {10, 10};
+    cursorPoint_ = {10, 10};
     RenderBuildHelp = false;
     RenderBorders = true;
-    ChangeSection_ = 1;
-    lastChangeSection = ChangeSection_;
-    ChangeSectionHexagonMode = true;
-    VertexFillRSU = true;
-    VertexFillUSD = true;
-    VertexFillRandom = false;
-    VertexActivityRandom = false;
-    // calculate the maximum number of vertices for cursor
-    VertexCounter = 0;
-    for(int i = -MAX_CHANGE_SECTION; i <= MAX_CHANGE_SECTION; i++)
-    {
-        if(abs(i) % 2 == 0)
-            for(int j = -MAX_CHANGE_SECTION; j <= MAX_CHANGE_SECTION; j++)
-                VertexCounter++;
-        else
-            for(int j = -MAX_CHANGE_SECTION; j <= MAX_CHANGE_SECTION - 1; j++)
-                VertexCounter++;
-    }
-    Vertices.resize(VertexCounter);
-    calculateVertices();
-    setupVerticesActivity();
+    brush_ = {};
+    lastBrushSize_ = brush_.size;
+    updateBrushPoints();
     mode = EDITOR_MODE_HEIGHT_RAISE;
     lastMode = EDITOR_MODE_HEIGHT_RAISE;
     modeContent = 0x00;
     modeContent2 = 0x00;
-    modify = false;
     MaxRaiseHeight = MAX_VERTEX_HEIGHT;
     MinReduceHeight = MIN_VERTEX_HEIGHT;
-    saveCurrentVertices = false;
-    undoBuffer.clear();
-    redoBuffer.clear();
-
     HorizontalMovementLocked = false;
     VerticalMovementLocked = false;
 }
 
-std::unique_ptr<bobMAP> CMap::loadMap(const boost::filesystem::path& filepath)
-{
-    auto newMap = loadMapFile(filepath);
-    if(!newMap)
-        return nullptr;
-    initTerrainIds(*newMap);
-    for(const MapNode& node : newMap->vertex)
-    {
-        if(!newMap->getTerrain(node.rsuTexture) || !newMap->getTerrain(node.usdTexture))
-            return nullptr;
-    }
-    return newMap;
-}
-
 std::string CMap::getMapname() const
 {
-    return s25util::ansiToUTF8(map->header.getName());
+    return s25util::ansiToUTF8(map_.header.getName());
 }
 
 void CMap::setMapname(const std::string& name)
 {
-    map->header.setName(s25util::utf8ToAnsi(name).substr(0, MAX_MAP_TEXT_LENGTH));
+    map_.header.setName(s25util::utf8ToAnsi(name).substr(0, MAX_MAP_TEXT_LENGTH));
 }
 
 std::string CMap::getAuthor() const
 {
-    return s25util::ansiToUTF8(map->header.getAuthor());
+    return s25util::ansiToUTF8(map_.header.getAuthor());
 }
 
 void CMap::setAuthor(const std::string& author)
 {
-    map->header.setAuthor(s25util::utf8ToAnsi(author).substr(0, MAX_MAP_TEXT_LENGTH));
+    map_.header.setAuthor(s25util::utf8ToAnsi(author).substr(0, MAX_MAP_TEXT_LENGTH));
 }
 
-void CMap::destructMap()
+template<class T_Change>
+void CMap::changeMap(const T_Change& change)
 {
-    undoBuffer.clear();
-    redoBuffer.clear();
-    // free vertex array
-    Vertices.clear();
-    // free map structure memory
-    map.reset();
-    filepath_.clear();
-}
-
-std::unique_ptr<bobMAP> CMap::generateMap(int width, int height, MapType type, TriangleTerrainType texture, int border,
-                                          int border_texture)
-{
-    auto myMap = std::make_unique<bobMAP>();
-
-    myMap->header.setName("Ohne Namen");
-    myMap->width = width;
-    myMap->height = height;
-    myMap->type = type;
-    myMap->header.setAuthor("Niemand");
-
-    myMap->vertex.resize(myMap->width * myMap->height);
-
-    for(int j = 0; j < myMap->height; j++)
-    {
-        for(int i = 0; i < myMap->width; i++)
-        {
-            MapNode& curVertex = myMap->getVertex(i, j);
-            curVertex.h = GROUND_VERTEX_HEIGHT;
-
-            if((j < border || myMap->height - j <= border) || (i < border || myMap->width - i <= border))
-            {
-                curVertex.rsuTexture = border_texture;
-                curVertex.usdTexture = border_texture;
-            } else
-            {
-                curVertex.rsuTexture = texture;
-                curVertex.usdTexture = texture;
-            }
-
-            // initialize all other blocks -- outcommented blocks are recalculated at map load
-            curVertex.road = 0x00;
-            curVertex.objectType = 0x00;
-            curVertex.objectInfo = 0x00;
-            curVertex.animal = 0x00;
-            curVertex.unknown1 = 0x00;
-            // curVertex.build = 0x00;
-            curVertex.unknown2 = 0x07;
-            curVertex.unknown3 = 0x00;
-            // curVertex.resource = 0x00;
-            // curVertex.shading = 0x00;
-        }
-    }
-    myMap->initVertexCoords();
-    initTerrainIds(*myMap);
-
-    return myMap;
-}
-
-void CMap::recalculateMap()
-{
-    map->initVertexCoords();
-    for(int y = 0; y < map->height; y++)
-    {
-        for(int x = 0; x < map->width; x++)
-        {
-            modifyBuild(Position(x, y));
-            modifyShading(Position(x, y));
-        }
-    }
-
-    PlayerHQx.fill(0xFFFF);
-    PlayerHQy.fill(0xFFFF);
-    for(const MapNode& node : map->vertex)
-    {
-        // objectType is the number of the player
-        if(node.objectInfo == 0x80 && node.objectType < MAXPLAYERS)
-        {
-            PlayerHQx[node.objectType] = node.VertexX;
-            PlayerHQy[node.objectType] = node.VertexY;
-        }
-    }
+    stopModifying();
+    history_.startChange(map_);
+    change(map_);
+    history_.finishChange(map_);
 }
 
 void CMap::turn()
 {
-    undoBuffer.clear();
-    redoBuffer.clear();
-    turnMap(*map);
-    recalculateMap();
+    changeMap(turnMap);
 }
 
 void CMap::mirrorUpperHalfToLower()
 {
-    undoBuffer.clear();
-    redoBuffer.clear();
-    mirrorUpperHalf(*map);
-    recalculateMap();
-    // The terrain changed on one side of the mirror lines
-    for(int x = 0; x < map->width; x++)
-    {
-        adjustResourceToTerrain(Position(x, 0));
-        adjustResourceToTerrain(Position(x, map->height / 2));
-    }
+    changeMap(mirrorUpperHalf);
 }
 
 void CMap::mirrorLeftHalfToRight()
 {
-    undoBuffer.clear();
-    redoBuffer.clear();
-    mirrorLeftHalf(*map);
-    recalculateMap();
-    // The terrain changed on one side of the mirror lines. If the width is even, they only go through points in odd
-    // rows
-    for(int y = 0; y < map->height; y++)
-    {
-        // Position in halves of a triangle, because odd rows are shifted by that to the right
-        for(const int mirrorLine : {map->width - 1, 2 * map->width - 1})
-        {
-            if((mirrorLine - y) % 2 == 0)
-                adjustResourceToTerrain(Position(mirrorLine / 2, y));
-        }
-    }
-}
-
-void CMap::loadMapPics()
-{
-    const std::string picFile = "DATA/MAP0" + std::to_string(map->type) + ".LST";
-    loadPalette(picFile, PAL_MAPxx);
-    loadPictures(FILE_MAP, picFile, PAL_MAPxx);
+    changeMap(mirrorLeftHalf);
 }
 
 void CMap::setLandscape(MapType type)
 {
-    map->type = type;
-    initTerrainIds(*map);
+    changeMap([type](MapData& map) { map.setLandscape(type); });
+    onLandscapeChanged();
+}
+
+void CMap::onLandscapeChanged()
+{
+    // These windows show pictures of the landscape
+    callback::EditorCursorMenu(MAP_QUIT);
+    callback::EditorTextureMenu(MAP_QUIT);
+    callback::EditorTreeMenu(MAP_QUIT);
+    callback::EditorLandscapeMenu(MAP_QUIT);
+    callback::MinimapMenu(MAP_QUIT);
+    callback::EditorResourceMenu(MAP_QUIT);
+    callback::EditorAnimalMenu(MAP_QUIT);
+    callback::EditorPlayerMenu(MAP_QUIT);
     loadMapPics();
-    // The same terrain number may allow other buildings in another landscape
-    recalculateMap();
+}
+
+void CMap::undoOrRedo(void (MapHistory::*action)(MapData&))
+{
+    // A change is only complete after the mouse button was released
+    if(isModifying())
+        return;
+    const MapType oldType = map_.type;
+    (history_.*action)(map_);
+    if(map_.type != oldType)
+        onLandscapeChanged();
+}
+
+void CMap::loadMapPics()
+{
+    const std::string picFile = "DATA/MAP0" + std::to_string(map_.type) + ".LST";
+    loadPalette(picFile, PAL_MAPxx);
+    loadPictures(FILE_MAP, picFile, PAL_MAPxx);
 }
 
 void CMap::startScrolling(Position pos)
@@ -359,7 +167,7 @@ void CMap::onMouseMotion(const SDL_MouseMotionEvent& motion)
     // The right button was released outside of the window or while another one had the focus
     if(!(motion.state & SDL_BUTTON_RMASK))
         stopScrolling();
-    // Same for the left button, otherwise we would keep modifying the vertices
+    // Same for the left button, otherwise we would keep changing the map
     if(!(motion.state & SDL_BUTTON_LMASK))
         stopModifying();
 }
@@ -382,7 +190,7 @@ void CMap::setMouseData(const SDL_MouseMotionEvent& motion)
         view_.move(offset);
     }
 
-    storeVerticesFromMouse(isCursorFrozen() ? *startScrollPos : Position(motion.x, motion.y), motion.state);
+    moveCursor(isCursorFrozen() ? *startScrollPos : Position(motion.x, motion.y));
 }
 
 void CMap::onLeftMouseDown(const Point32& pos)
@@ -423,8 +231,7 @@ void CMap::onLeftMouseDown(const Point32& pos)
               && pos.y <= (displaySize.y - 3))
     {
         // the player-mode picture was clicked
-        ChangeSection_ = 0;
-        setupVerticesActivity();
+        setBrushSize(0);
         callback::EditorPlayerMenu(INITIALIZING_CALL);
     } else if(pos.x >= (displaySize.x / 2 + 96) && pos.x <= (displaySize.x / 2 + 133) && pos.y >= (displaySize.y - 35)
               && pos.y <= (displaySize.y - 3))
@@ -453,7 +260,7 @@ void CMap::onLeftMouseDown(const Point32& pos)
     {
         // the bugkill picture was clicked for quickload
         const auto filepath = global::userMapsPath / "quicksave.swd";
-        auto newMap = loadMap(filepath);
+        auto newMap = loadMapFile(filepath);
         if(!newMap)
         {
             callback::ShowStatus(INITIALIZING_CALL);
@@ -473,8 +280,7 @@ void CMap::onLeftMouseDown(const Point32& pos)
         callback::EditorSaveMenu(MAP_QUIT);
         callback::ShowStatus(MAP_QUIT);
 
-        destructMap();
-        constructMap(std::move(newMap), filepath);
+        openMap(std::move(*newMap), filepath);
         callback::PleaseWait(WINDOW_QUIT_MESSAGE);
         if(!playersWithRemovedHQs_.empty())
         {
@@ -487,7 +293,7 @@ void CMap::onLeftMouseDown(const Point32& pos)
         // the bugkill picture was clicked for quicksave
         callback::PleaseWait(INITIALIZING_CALL);
         callback::ShowStatus(MAP_QUIT);
-        if(!saveMapFile(global::userMapsPath / "quicksave.swd", *map).success)
+        if(!saveMapFile(global::userMapsPath / "quicksave.swd", map_).success)
         {
             callback::ShowStatus(INITIALIZING_CALL);
             callback::ShowStatus(callback::SHOW_SAVING_FAILED);
@@ -501,7 +307,7 @@ void CMap::onLeftMouseDown(const Point32& pos)
     } else
     {
         // no picture was clicked
-        // touch vertex data
+        // change the map
         startModifying();
     }
 }
@@ -516,120 +322,10 @@ void CMap::setMouseData(const SDL_MouseButtonEvent& button)
             startScrolling(Position(button.x, button.y));
     } else if(button.state == SDL_RELEASED)
     {
-        // stop touching vertex data
         if(button.button == SDL_BUTTON_LEFT)
             stopModifying();
         else if(button.button == SDL_BUTTON_RIGHT)
             stopScrolling();
-    }
-}
-
-namespace {
-SavedVertex saveVertex(Position pt, const bobMAP& map)
-{
-    SavedVertex res;
-    res.pos = pt;
-    for(int i = pt.x - SavedVertex::NODES_PER_DIR, k = 0; i <= pt.x + SavedVertex::NODES_PER_DIR; i++, k++)
-    {
-        for(int j = pt.y - SavedVertex::NODES_PER_DIR, l = 0; j <= pt.y + SavedVertex::NODES_PER_DIR; j++, l++)
-        {
-            // Correct i and j to take wrap around map borders into account
-            int m = i;
-            if(m < 0)
-                m += map.width;
-            else if(m >= map.width)
-                m -= map.width;
-            int n = j;
-            if(n < 0)
-                n += map.height;
-            else if(n >= map.height)
-                n -= map.height;
-            res.PointsArroundVertex[l][k] = map.getVertex(m, n);
-        }
-    }
-    return res;
-}
-
-void restoreVertex(const SavedVertex& vertex, bobMAP& map)
-{
-    for(int i = vertex.pos.x - SavedVertex::NODES_PER_DIR, k = 0; i <= vertex.pos.x + SavedVertex::NODES_PER_DIR;
-        i++, k++)
-    {
-        for(int j = vertex.pos.y - SavedVertex::NODES_PER_DIR, l = 0; j <= vertex.pos.y + SavedVertex::NODES_PER_DIR;
-            j++, l++)
-        {
-            int m = i;
-            if(m < 0)
-                m += map.width;
-            else if(m >= map.width)
-                m -= map.width;
-            int n = j;
-            if(n < 0)
-                n += map.height;
-            else if(n >= map.height)
-                n -= map.height;
-            map.getVertex(m, n) = vertex.PointsArroundVertex[l][k];
-        }
-    }
-}
-} // namespace
-
-SavedVertex CMap::saveVertices(Position pos) const
-{
-    SavedVertex result = saveVertex(pos, *map);
-    result.PlayerHQx = PlayerHQx;
-    result.PlayerHQy = PlayerHQy;
-    return result;
-}
-
-void CMap::restoreVertices(std::list<SavedVertex>& from, std::list<SavedVertex>& to)
-{
-    // A change is only complete after the mouse button was released
-    if(modify || from.empty())
-        return;
-    const SavedVertex saved = std::move(from.back());
-    from.pop_back();
-    to.push_back(saveVertices(saved.pos));
-
-    // A headquarters can be moved further than the saved points, so move all of them back separately
-    for(int i = 0; i < MAXPLAYERS; i++)
-    {
-        if(PlayerHQx[i] != 0xFFFF)
-        {
-            MapNode& node = map->getVertex(PlayerHQx[i], PlayerHQy[i]);
-            node.objectType = 0x00;
-            node.objectInfo = 0x00;
-        }
-    }
-    restoreVertex(saved, *map);
-    for(int i = 0; i < MAXPLAYERS; i++)
-    {
-        if(saved.PlayerHQx[i] != 0xFFFF)
-        {
-            MapNode& node = map->getVertex(saved.PlayerHQx[i], saved.PlayerHQy[i]);
-            node.objectType = i;
-            node.objectInfo = 0x80;
-        }
-    }
-    PlayerHQx = saved.PlayerHQx;
-    PlayerHQy = saved.PlayerHQy;
-
-    // Update the building help at the old and the new positions
-    const SavedVertex& replaced = to.back();
-    for(int i = 0; i < MAXPLAYERS; i++)
-    {
-        if(PlayerHQx[i] == replaced.PlayerHQx[i] && PlayerHQy[i] == replaced.PlayerHQy[i])
-            continue;
-        for(const Position pos :
-            {Position(PlayerHQx[i], PlayerHQy[i]), Position(replaced.PlayerHQx[i], replaced.PlayerHQy[i])})
-        {
-            if(pos.x == 0xFFFF)
-                continue;
-            std::array<Point32, 19> vertices;
-            calculateVerticesAround(vertices, pos);
-            for(const Point32& vertex : vertices)
-                modifyBuild(vertex);
-        }
     }
 }
 
@@ -702,9 +398,8 @@ void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
                 if(mode != EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE && mode != EDITOR_MODE_TEXTURE_MAKE_HARBOUR)
                 {
                     lastMode = mode;
-                    lastChangeSection = ChangeSection_;
-                    ChangeSection_ = 0;
-                    setupVerticesActivity();
+                    lastBrushSize_ = brush_.size;
+                    setBrushSize(0);
                     mode = EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE;
                 }
                 break;
@@ -712,9 +407,8 @@ void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
                 if(mode != EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE && mode != EDITOR_MODE_TEXTURE_MAKE_HARBOUR)
                 {
                     lastMode = mode;
-                    lastChangeSection = ChangeSection_;
-                    ChangeSection_ = 0;
-                    setupVerticesActivity();
+                    lastBrushSize_ = brush_.size;
+                    setBrushSize(0);
                     mode = EDITOR_MODE_TEXTURE_MAKE_HARBOUR;
                 }
                 break;
@@ -733,65 +427,8 @@ void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
                 mirrorLeftHalfToRight();
                 callback::PleaseWait(WINDOW_QUIT_MESSAGE);
                 break;
-            case SDLK_KP_PLUS:
-                if(ChangeSection_ < MAX_CHANGE_SECTION)
-                {
-                    ChangeSection_++;
-                    setupVerticesActivity();
-                }
-                break;
-            case SDLK_KP_MINUS:
-                if(ChangeSection_ > 0)
-                {
-                    ChangeSection_--;
-                    setupVerticesActivity();
-                }
-                break;
-            case SDLK_1:
-            case SDLK_KP_1:
-                ChangeSection_ = 0;
-                setupVerticesActivity();
-                break;
-            case SDLK_2:
-            case SDLK_KP_2:
-                ChangeSection_ = 1;
-                setupVerticesActivity();
-                break;
-            case SDLK_3:
-            case SDLK_KP_3:
-                ChangeSection_ = 2;
-                setupVerticesActivity();
-                break;
-            case SDLK_4:
-            case SDLK_KP_4:
-                ChangeSection_ = 3;
-                setupVerticesActivity();
-                break;
-            case SDLK_5:
-            case SDLK_KP_5:
-                ChangeSection_ = 4;
-                setupVerticesActivity();
-                break;
-            case SDLK_6:
-            case SDLK_KP_6:
-                ChangeSection_ = 5;
-                setupVerticesActivity();
-                break;
-            case SDLK_7:
-            case SDLK_KP_7:
-                ChangeSection_ = 6;
-                setupVerticesActivity();
-                break;
-            case SDLK_8:
-            case SDLK_KP_8:
-                ChangeSection_ = 7;
-                setupVerticesActivity();
-                break;
-            case SDLK_9:
-            case SDLK_KP_9:
-                ChangeSection_ = 8;
-                setupVerticesActivity();
-                break;
+            case SDLK_KP_PLUS: setBrushSize(std::min(brush_.size + 1, MAX_CHANGE_SECTION)); break;
+            case SDLK_KP_MINUS: setBrushSize(std::max(brush_.size - 1, 0)); break;
             case SDLK_SPACE: RenderBuildHelp = !RenderBuildHelp; break;
             case SDLK_F11: RenderBorders = !RenderBorders; break;
             case SDLK_q:
@@ -813,22 +450,9 @@ void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
             case SDLK_F1: // help menu
                 callback::EditorHelpMenu(INITIALIZING_CALL);
                 break;
-            case SDLK_g:
-            case SDLK_o:
-            case SDLK_w:
-                // These windows show pictures of the landscape
-                callback::EditorCursorMenu(MAP_QUIT);
-                callback::EditorTextureMenu(MAP_QUIT);
-                callback::EditorTreeMenu(MAP_QUIT);
-                callback::EditorLandscapeMenu(MAP_QUIT);
-                callback::MinimapMenu(MAP_QUIT);
-                callback::EditorResourceMenu(MAP_QUIT);
-                callback::EditorAnimalMenu(MAP_QUIT);
-                callback::EditorPlayerMenu(MAP_QUIT);
-                setLandscape(key.keysym.sym == SDLK_g ? MAP_GREENLAND :
-                             key.keysym.sym == SDLK_o ? MAP_WASTELAND :
-                                                        MAP_WINTERLAND);
-                break;
+            case SDLK_g: setLandscape(MAP_GREENLAND); break;
+            case SDLK_o: setLandscape(MAP_WASTELAND); break;
+            case SDLK_w: setLandscape(MAP_WINTERLAND); break;
             case SDLK_F9: // lock horizontal movement
                 HorizontalMovementLocked = !HorizontalMovementLocked;
 
@@ -836,7 +460,12 @@ void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
             case SDLK_F10: // lock vertical movement
                 VerticalMovementLocked = !VerticalMovementLocked;
                 break;
-            default: break;
+            default:
+                if(key.keysym.sym >= SDLK_1 && key.keysym.sym <= SDLK_9)
+                    setBrushSize(key.keysym.sym - SDLK_1);
+                else if(key.keysym.sym >= SDLK_KP_1 && key.keysym.sym <= SDLK_KP_9)
+                    setBrushSize(key.keysym.sym - SDLK_KP_1);
+                break;
         }
     } else if(key.type == SDL_KEYUP)
     {
@@ -863,77 +492,61 @@ void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
                 // Keep a tool that was selected while the key was pressed
                 if(mode == EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE || mode == EDITOR_MODE_TEXTURE_MAKE_HARBOUR)
                     mode = lastMode;
-                ChangeSection_ = lastChangeSection;
-                setupVerticesActivity();
+                setBrushSize(lastBrushSize_);
                 break;
             default: break;
         }
     }
 }
 
-void CMap::storeVerticesFromMouse(Position mousePos, Uint8 /*MouseState*/)
+void CMap::moveCursor(Position windowPos)
 {
-    // if user raises or reduces the height of a vertex, don't let the cursor jump to another vertex
-    // if ( (MouseState == SDL_PRESSED) && (mode == EDITOR_MODE_HEIGHT_RAISE || mode == EDITOR_MODE_HEIGHT_REDUCE) )
-    // return;
-
-    int X = 0, xInOddRows = 0, xInEvenRows = 0;
-    int Y = 0, MousePosY = 0;
-
-    const Position mapPos = view_.toMapPos(mousePos);
-    lastMousePos_ = mousePos;
-
-    // Columns of the nearest vertex in odd and even rows: Dividing rounds down, which gives the nearest vertex in odd
-    // rows because they are shifted half a triangle to the right.
-    // Even rows add half a triangle first to round to the nearest vertex.
-    // Important: Divide AFTER positiveModulo, because dividing a negative value rounds towards 0 instead of down.
-    xInOddRows = positiveModulo(mapPos.x, map->width_pixel) / TRIANGLE_WIDTH;
-    xInEvenRows = positiveModulo(mapPos.x + TRIANGLE_WIDTH / 2, map->width_pixel) / TRIANGLE_WIDTH;
-
-    MousePosY = positiveModulo(mapPos.y, map->height_pixel);
-
-    // Lowering/raising terrain moves the last/first rows of the map copy above/below over the map edge: Check them too.
-    const int loweredTolerance = PIXELS_PER_HEIGHT * GROUND_VERTEX_HEIGHT;
-    for(int row = floorDiv(-loweredTolerance, TRIANGLE_HEIGHT) - 1;; row++)
-    {
-        const int mapRow = positiveModulo(row, map->height);
-        const int column = mapRow % 2 == 0 ? xInEvenRows : xInOddRows;
-        const int vertexY = map->getVertex(column, mapRow).y + floorDiv(row, map->height) * map->height_pixel;
-        // At most half a row below this vertex: The next row is not closer
-        if(MousePosY - TRIANGLE_HEIGHT / 2 <= vertexY)
-        {
-            X = column;
-            Y = mapRow;
-            break;
-        }
-    }
-
-    Vertex_ = {X, Y};
-
-    calculateVertices();
+    lastMousePos_ = windowPos;
+    setCursorPoint(map_.findNearestPoint(view_.toMapPos(windowPos)));
 }
 
-void CMap::centerOn(Position vertexPos)
+void CMap::setCursorPoint(Position point)
 {
-    const auto& vertex = map->getVertex(vertexPos);
-    view_.setCenter(Position(vertex.x, vertex.y));
+    cursorPoint_ = point;
+    updateBrushPoints();
+}
+
+void CMap::setBrush(const Brush& brush)
+{
+    brush_ = brush;
+    updateBrushPoints();
+}
+
+void CMap::setBrushSize(int size)
+{
+    brush_.size = size;
+    updateBrushPoints();
+}
+
+void CMap::updateBrushPoints()
+{
+    brushPoints_ = getBrushPoints(brush_, map_, cursorPoint_);
+}
+
+void CMap::centerOn(Position point)
+{
+    view_.setCenter(map_.getPixelPos(point));
 }
 
 void CMap::draw()
 {
     view_.setWindowSize(global::s2->GameResolution);
 
-    // touch vertex data if user modifies it
-    if(modify)
-        modifyVertex();
+    if(isModifying())
+        useTool();
 
     const DisplayRectangle shownArea = view_.getShownArea();
     const PointF start = view_.toWindowPos(shownArea.getOrigin());
     glPushMatrix();
     glTranslatef(start.x, start.y, 0.f);
     glScalef(view_.getZoom(), view_.getZoom(), 1.f);
-    drawTerrain(*map, shownArea, RenderBorders);
-    drawObjects(*map, shownArea, RenderBuildHelp);
+    drawTerrain(map_, shownArea, RenderBorders);
+    drawObjects(map_, shownArea, RenderBuildHelp);
     drawCursor(shownArea);
     glPopMatrix();
     drawMapFrame(view_.getWindowSize());
@@ -965,24 +578,19 @@ void CMap::drawCursor(const DisplayRectangle& shownArea) const
         default: symbol_index = CURSOR_SYMBOL_ARROW_UP; break;
     }
     const Position mousePos = view_.toMapPos(lastMousePos_);
-    // Positioned at draw time so that the symbols move with vertices being raised or lowered
-    for(int i = 0; i < VertexCounter; i++)
+    // Positioned at draw time so that the symbols move with points being raised or lowered
+    for(const BrushPoint& point : brushPoints_)
     {
-        if(Vertices[i].active)
-        {
-            const auto& vertex = map->getVertex(Vertices[i]);
-            const Position pos =
-              map->nearestCopy(Position(vertex.x, vertex.y), mousePos) - shownArea.getOrigin();
-            getTexture(symbol_index).draw(pos - Position::all(10));
-            if(symbol_index2 >= 0)
-                getTexture(symbol_index2).draw(pos - Position(0, 7));
-        }
+        const Position pos = map_.nearestCopy(map_.getPixelPos(point.pos), mousePos) - shownArea.getOrigin();
+        getTexture(symbol_index).draw(pos - Position::all(10));
+        if(symbol_index2 >= 0)
+            getTexture(symbol_index2).draw(pos - Position(0, 7));
     }
 }
 
 void CMap::drawStatusText() const
 {
-    CFont::draw(helpers::format("%d    %d", Vertex_.x, Vertex_.y), Position(20, 20));
+    CFont::draw(helpers::format("%d    %d", cursorPoint_.x, cursorPoint_.y), Position(20, 20));
     CFont::draw(helpers::format("min. height: %#04x/0x3C  max. height: %#04x/0x3C  NormalNull: 0x0A",
                                 unsigned(MinReduceHeight), unsigned(MaxRaiseHeight)),
                 Position(100, 20));
@@ -997,1346 +605,142 @@ void CMap::drawStatusText() const
         CFont::draw(lockText, Position(20, 40), FontSize::Large, FontColor::Orange);
 }
 
-static bool nodeHasTerrainFlag(const bobMAP& map, const MapNode& node, ETerrain flag, bool checkBoth = true)
+void CMap::startModifying()
 {
-    const auto* rsu = map.getTerrain(node.rsuTexture);
-    const auto* usd = map.getTerrain(node.usdTexture);
-    if(checkBoth)
-        return rsu && usd && rsu->is(flag) && usd->is(flag);
-    return (rsu && rsu->is(flag)) || (usd && usd->is(flag));
-}
-
-void CMap::drawMinimap(std::vector<uint32_t>& pixels, int w, int h, int& scale)
-{
-    // Scale factor to keep minimap within a reasonable size
-    int sx = (map->width > 256 ? map->width / 256 : 1);
-    int sy = (map->height > 256 ? map->height / 256 : 1);
-
-    // Keep aspect ratio uniform
-    scale = (sx > sy ? sx : sy);
-
-    // Ensure pixel buffer is the right size
-    pixels.assign(static_cast<size_t>(w) * h, 0);
-
-    for(int y = 0; y < map->height; y++)
-    {
-        if(y % scale != 0)
-            continue;
-
-        for(int x = 0; x < map->width; x++)
-        {
-            if(x % scale != 0)
-                continue;
-
-            const int py = y / scale;
-            const int px = x / scale;
-            if(py >= h || px >= w)
-                continue;
-
-            const MapNode& node = map->getVertex(x, y);
-            // Same colors as in the game
-            const TerrainDesc* terrain = map->getTerrain(node.rsuTexture);
-            const unsigned terrainColor = terrain ? terrain->minimapColor : 0x808080;
-            unsigned color = 0xFF;
-            for(const int shift : {16, 8, 0})
-            {
-                const int value = static_cast<int>((terrainColor >> shift) & 0xFF) + node.shading - 0x40;
-                color = (color << 8) | std::clamp(value, 0, 0xFF);
-            }
-            pixels[static_cast<size_t>(py) * w + px] = color;
-        }
-    }
+    history_.startChange(map_);
+    wasToolUsed_ = false;
 }
 
 void CMap::stopModifying()
 {
+    if(!isModifying())
+        return;
     // A short click can end before the map is drawn
-    if(modify && saveCurrentVertices)
-        modifyVertex();
-    modify = false;
+    if(!wasToolUsed_)
+        useTool();
+    history_.finishChange(map_);
 }
 
-void CMap::modifyVertex()
+void CMap::useTool()
 {
-    // save vertices for "undo"
-    if(saveCurrentVertices)
+    wasToolUsed_ = true;
+    switch(mode)
     {
-        // Cannot redo anymore
-        redoBuffer.clear();
-        undoBuffer.push_back(saveVertices(Vertex_));
-        saveCurrentVertices = false;
-    }
-
-    if(mode == EDITOR_MODE_HEIGHT_RAISE)
-    {
-        for(int i = 0; i < VertexCounter; i++)
-            if(Vertices[i].active)
-                modifyHeightRaise(Vertices[i]);
-    } else if(mode == EDITOR_MODE_HEIGHT_REDUCE)
-    {
-        for(int i = 0; i < VertexCounter; i++)
-            if(Vertices[i].active)
-                modifyHeightReduce(Vertices[i]);
-    } else if(mode == EDITOR_MODE_HEIGHT_PLANE)
-    {
-        // calculate height average over all vertices
-        int h_sum = 0;
-        int h_count = 0;
-        Uint8 h_avg = 0x00;
-
-        for(int i = 0; i < VertexCounter; i++)
-        {
-            if(Vertices[i].active)
-            {
-                h_sum += map->getVertex(Vertices[i]).h;
-                h_count++;
-            }
-        }
-
-        if(h_count > 0)
-        {
-            h_avg = h_sum / h_count;
-
-            for(int i = 0; i < VertexCounter; i++)
-                if(Vertices[i].active)
-                    modifyHeightPlane(Vertices[i], h_avg);
-        }
-    } else if(mode == EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE)
-    {
-        modifyHeightMakeBigHouse(Vertex_);
-    } else if(mode == EDITOR_MODE_TEXTURE_MAKE_HARBOUR)
-    {
-        modifyHeightMakeBigHouse(Vertex_);
-        modifyTextureMakeHarbour(Vertex_);
-    }
-    // at this time we need a modeContent to set
-    else if(mode == EDITOR_MODE_CUT)
-    {
-        for(int i = 0; i < VertexCounter; i++)
-        {
-            if(Vertices[i].active)
-            {
-                modifyObject(Vertices[i]);
-                modifyAnimal(Vertices[i]);
-            }
-        }
-    } else if(mode == EDITOR_MODE_TEXTURE)
-    {
-        for(int i = 0; i < VertexCounter; i++)
-            if(Vertices[i].active)
-                modifyTexture(Vertices[i], Vertices[i].fill_rsu, Vertices[i].fill_usd);
-    } else if(mode == EDITOR_MODE_TREE)
-    {
-        for(int i = 0; i < VertexCounter; i++)
-            if(Vertices[i].active)
-                modifyObject(Vertices[i]);
-    } else if(mode == EDITOR_MODE_LANDSCAPE)
-    {
-        for(int i = 0; i < VertexCounter; i++)
-            if(Vertices[i].active)
-                modifyObject(Vertices[i]);
-    } else if(mode == EDITOR_MODE_RESOURCE_RAISE || mode == EDITOR_MODE_RESOURCE_REDUCE)
-    {
-        for(int i = 0; i < VertexCounter; i++)
-            if(Vertices[i].active)
-                modifyResource(Vertices[i]);
-    } else if(mode == EDITOR_MODE_ANIMAL)
-    {
-        for(int i = 0; i < VertexCounter; i++)
-            if(Vertices[i].active)
-                modifyAnimal(Vertices[i]);
-    } else if(mode == EDITOR_MODE_FLAG || mode == EDITOR_MODE_FLAG_DELETE)
-    {
-        modifyPlayer(Vertex_);
+        case EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE: makeSpaceForCastle(map_, cursorPoint_); break;
+        case EDITOR_MODE_TEXTURE_MAKE_HARBOUR:
+            makeSpaceForCastle(map_, cursorPoint_);
+            addHarbor(map_, cursorPoint_);
+            break;
+        case EDITOR_MODE_FLAG: placeHeadquarters(map_, cursorPoint_, modeContent); break;
+        case EDITOR_MODE_FLAG_DELETE: removeHeadquarters(map_, cursorPoint_); break;
+        case EDITOR_MODE_HEIGHT_PLANE: levelHeights(); break;
+        default:
+            for(const BrushPoint& point : brushPoints_)
+                useTool(point);
     }
 }
 
-void CMap::modifyHeightRaise(Position pos)
+void CMap::levelHeights()
 {
-    // vertex count for the points
-    int X, Y;
-    MapNode* tempP = &map->getVertex(pos.x, pos.y);
-    // this is to setup the building depending on the vertices around
-    std::array<Point32, 19> tempVertices;
-    calculateVerticesAround(tempVertices, pos);
-
-    bool even = false;
-    if(pos.y % 2 == 0)
-        even = true;
-
-    // DO IT
-    if(tempP->h >= MaxRaiseHeight) // user specified maximum reached
+    if(brushPoints_.empty())
         return;
-
-    if(tempP->h >= MAX_VERTEX_HEIGHT) // maximum reached
-        return;
-
-    tempP->y -= PIXELS_PER_HEIGHT;
-    tempP->z += PIXELS_PER_HEIGHT;
-    tempP->h += 0x01;
-
-    // after (5*PIXELS_PER_HEIGHT) pixel all vertices around will be raised too
-    // update first vertex left upside
-    X = pos.x - (even ? 1 : 0);
-    if(X < 0)
-        X += map->width;
-    Y = pos.y - 1;
-    if(Y < 0)
-        Y += map->height;
-    // only modify if the other point is lower than the middle point of the hexagon (-5 cause point was raised a few
-    // lines before)
-    if(map->getVertex(X, Y).z < tempP->z - (5 * PIXELS_PER_HEIGHT)) //-V807
-        modifyHeightRaise(Position(X, Y));
-    // update second vertex right upside
-    X = pos.x + (even ? 0 : 1);
-    if(X >= map->width)
-        X -= map->width;
-    Y = pos.y - 1;
-    if(Y < 0)
-        Y += map->height;
-    // only modify if the other point is lower than the middle point of the hexagon (-5 cause point was raised a few
-    // lines before)
-    if(map->getVertex(X, Y).z < tempP->z - (5 * PIXELS_PER_HEIGHT))
-        modifyHeightRaise(Position(X, Y));
-    // update third point bottom left
-    X = pos.x - 1;
-    if(X < 0)
-        X += map->width;
-    Y = pos.y;
-    // only modify if the other point is lower than the middle point of the hexagon (-5 cause point was raised a few
-    // lines before)
-    if(map->getVertex(X, Y).z < tempP->z - (5 * PIXELS_PER_HEIGHT))
-        modifyHeightRaise(Position(X, Y));
-    // update fourth point bottom right
-    X = pos.x + 1;
-    if(X >= map->width)
-        X -= map->width;
-    Y = pos.y;
-    // only modify if the other point is lower than the middle point of the hexagon (-5 cause point was raised a few
-    // lines before)
-    if(map->getVertex(X, Y).z < tempP->z - (5 * PIXELS_PER_HEIGHT))
-        modifyHeightRaise(Position(X, Y));
-    // update fifth point down left
-    X = pos.x - (even ? 1 : 0);
-    if(X < 0)
-        X += map->width;
-    Y = pos.y + 1;
-    if(Y >= map->height)
-        Y -= map->height;
-    // only modify if the other point is lower than the middle point of the hexagon (-5 cause point was raised a few
-    // lines before)
-    if(map->getVertex(X, Y).z < tempP->z - (5 * PIXELS_PER_HEIGHT))
-        modifyHeightRaise(Position(X, Y));
-    // update sixth point down right
-    X = pos.x + (even ? 0 : 1);
-    if(X >= map->width)
-        X -= map->width;
-    Y = pos.y + 1;
-    if(Y >= map->height)
-        Y -= map->height;
-    // only modify if the other point is lower than the middle point of the hexagon (-5 cause point was raised a few
-    // lines before)
-    if(map->getVertex(X, Y).z < tempP->z - (5 * PIXELS_PER_HEIGHT))
-        modifyHeightRaise(Position(X, Y));
-
-    // at least setup the possible building and shading at the vertex and 2 sections around
-    for(int i = 0; i < 19; i++)
+    int sum = 0;
+    for(const BrushPoint& point : brushPoints_)
+        sum += map_.getVertex(point.pos).h;
+    const int average = sum / static_cast<int>(brushPoints_.size());
+    for(const BrushPoint& point : brushPoints_)
     {
-        modifyBuild(tempVertices[i]);
-        modifyShading(tempVertices[i]);
+        // Only one step at a time, so that the user sees how the terrain is leveled
+        if(map_.getVertex(point.pos).h < average)
+            raiseHeight(map_, point.pos, MaxRaiseHeight);
+        if(map_.getVertex(point.pos).h > average)
+            lowerHeight(map_, point.pos, MinReduceHeight);
     }
 }
 
-void CMap::modifyHeightReduce(Position pos)
+namespace {
+/// Return the terrain number that is written to the map
+Uint8 selectTerrain(int content)
 {
-    // vertex count for the points
-    int X, Y;
-    MapNode* tempP = &map->getVertex(pos.x, pos.y);
-    // this is to setup the building depending on the vertices around
-    std::array<Point32, 19> tempVertices;
-    calculateVerticesAround(tempVertices, pos);
-
-    bool even = false;
-    if(pos.y % 2 == 0)
-        even = true;
-
-    // DO IT
-    if(tempP->h <= MinReduceHeight) // user specified minimum reached
-        return;
-
-    if(tempP->h <= MIN_VERTEX_HEIGHT) // minimum reached
-        return;
-
-    tempP->y += PIXELS_PER_HEIGHT;
-    tempP->z -= PIXELS_PER_HEIGHT;
-    tempP->h -= 0x01;
-    // after (5*PIXELS_PER_HEIGHT) pixel all vertices around will be reduced too
-    // update first vertex left upside
-    X = pos.x - (even ? 1 : 0);
-    if(X < 0)
-        X += map->width;
-    Y = pos.y - 1;
-    if(Y < 0)
-        Y += map->height;
-    // only modify if the other point is higher than the middle point of the hexagon (+5 cause point was reduced a few
-    // lines before)
-    if(map->getVertex(X, Y).z > tempP->z + (5 * PIXELS_PER_HEIGHT)) //-V807
-        modifyHeightReduce(Position(X, Y));
-    // update second vertex right upside
-    X = pos.x + (even ? 0 : 1);
-    if(X >= map->width)
-        X -= map->width;
-    Y = pos.y - 1;
-    if(Y < 0)
-        Y += map->height;
-    // only modify if the other point is higher than the middle point of the hexagon (+5 cause point was reduced a few
-    // lines before)
-    if(map->getVertex(X, Y).z > tempP->z + (5 * PIXELS_PER_HEIGHT))
-        modifyHeightReduce(Position(X, Y));
-    // update third point bottom left
-    X = pos.x - 1;
-    if(X < 0)
-        X += map->width;
-    Y = pos.y;
-    // only modify if the other point is higher than the middle point of the hexagon (+5 cause point was reduced a few
-    // lines before)
-    if(map->getVertex(X, Y).z > tempP->z + (5 * PIXELS_PER_HEIGHT))
-        modifyHeightReduce(Position(X, Y));
-    // update fourth point bottom right
-    X = pos.x + 1;
-    if(X >= map->width)
-        X -= map->width;
-    Y = pos.y;
-    // only modify if the other point is higher than the middle point of the hexagon (+5 cause point was reduced a few
-    // lines before)
-    if(map->getVertex(X, Y).z > tempP->z + (5 * PIXELS_PER_HEIGHT))
-        modifyHeightReduce(Position(X, Y));
-    // update fifth point down left
-    X = pos.x - (even ? 1 : 0);
-    if(X < 0)
-        X += map->width;
-    Y = pos.y + 1;
-    if(Y >= map->height)
-        Y -= map->height;
-    // only modify if the other point is higher than the middle point of the hexagon (+5 cause point was reduced a few
-    // lines before)
-    if(map->getVertex(X, Y).z > tempP->z + (5 * PIXELS_PER_HEIGHT))
-        modifyHeightReduce(Position(X, Y));
-    // update sixth point down right
-    X = pos.x + (even ? 0 : 1);
-    if(X >= map->width)
-        X -= map->width;
-    Y = pos.y + 1;
-    if(Y >= map->height)
-        Y -= map->height;
-    // only modify if the other point is higher than the middle point of the hexagon (+5 cause point was reduced a few
-    // lines before)
-    if(map->getVertex(X, Y).z > tempP->z + (5 * PIXELS_PER_HEIGHT))
-        modifyHeightReduce(Position(X, Y));
-
-    // at least setup the possible building and shading at the vertex and 2 sections around
-    for(int i = 0; i < 19; i++)
+    switch(content)
     {
-        modifyBuild(tempVertices[i]);
-        modifyShading(tempVertices[i]);
+        case TRIANGLE_TEXTURE_MEADOW_MIXED: return TRIANGLE_TEXTURE_MEADOW1 + rand() % 3;
+        case TRIANGLE_TEXTURE_MEADOW_MIXED_HARBOUR: return TRIANGLE_TEXTURE_MEADOW1_HARBOUR + rand() % 3;
+        default: return content;
     }
 }
 
-void CMap::modifyHeightPlane(Position pos, Uint8 h)
+struct ObjectValues
 {
-    // we could do "while" but "if" looks better during planing (optical effect)
-    if(map->getVertex(pos.x, pos.y).h < h)
-        modifyHeightRaise(pos);
-    // we could do "while" but "if" looks better during planing (optical effect)
-    if(map->getVertex(pos.x, pos.y).h > h)
-        modifyHeightReduce(pos);
-}
+    int type, info;
+};
 
-void CMap::modifyHeightMakeBigHouse(Position pos)
+ObjectValues selectTree(int type, int info)
 {
-    // at first save all vertices we need to calculate the new building
-    std::array<Point32, 19> tempVertices;
-    calculateVerticesAround(tempVertices, pos);
-
-    MapNode& middleVertex = map->getVertex(pos.x, pos.y);
-    Uint8 height = middleVertex.h;
-
-    // calculate the building using the height of the vertices
-
-    // test the whole section
-    for(int i = 0; i < 6; i++)
+    if(type == 0xFF)
     {
-        MapNode& vertex = map->getVertex(tempVertices[i]);
-        for(int j = height - vertex.h; j >= 0x04; --j)
-            modifyHeightRaise(tempVertices[i]);
-
-        for(int j = vertex.h - height; j >= 0x04; --j)
-            modifyHeightReduce(tempVertices[i]);
-    }
-
-    // test vertex lower right
-    MapNode& vertex = map->getVertex(tempVertices[6]);
-    for(int j = height - vertex.h; j >= 0x04; --j)
-        modifyHeightRaise(tempVertices[6]);
-
-    for(int j = vertex.h - height; j >= 0x02; --j)
-        modifyHeightReduce(tempVertices[6]);
-
-    // now test the second section around the vertex
-
-    // test the whole section
-    for(int i = 7; i < 19; i++)
-    {
-        MapNode& vertex = map->getVertex(tempVertices[i]);
-        for(int j = height - vertex.h; j >= 0x03; --j)
-            modifyHeightRaise(tempVertices[i]);
-
-        for(int j = vertex.h - height; j >= 0x03; --j)
-            modifyHeightReduce(tempVertices[i]);
-    }
-
-    // remove harbour if there is one
-    if(middleVertex.rsuTexture & 0x40)
-    {
-        middleVertex.rsuTexture &= ~0x40;
-    }
-}
-
-void CMap::modifyShading(Position pos)
-{
-    // temporary to keep the lines short
-    int X, Y;
-    // this is to setup the shading depending on the vertices around (2 sections from the cursor)
-    std::array<Point32, 19> tempVertices;
-    calculateVerticesAround(tempVertices, pos);
-    MapNode& middleVertex = map->getVertex(pos.x, pos.y);
-
-    // shading stakes
-    int A, B, C, D, Result;
-
-    // shading stake of point right upside (first section)
-    X = tempVertices[2].x;
-    Y = tempVertices[2].y;
-    A = 9 * (map->getVertex(X, Y).h - middleVertex.h); //-V807
-    // shading stake of point left (first section)
-    X = tempVertices[3].x;
-    Y = tempVertices[3].y;
-    B = -6 * (map->getVertex(X, Y).h - middleVertex.h);
-    // shading stake of point left (second section)
-    X = tempVertices[12].x;
-    Y = tempVertices[12].y;
-    C = -3 * (map->getVertex(X, Y).h - middleVertex.h);
-    // shading stake of point bottom/middle left (second section)
-    X = tempVertices[14].x;
-    Y = tempVertices[14].y;
-    D = -9 * (map->getVertex(X, Y).h - middleVertex.h);
-
-    Result = 0x40 + A + B + C + D;
-    if(Result > 0x80)
-        Result = 0x80;
-    else if(Result < 0x00)
-        Result = 0x00;
-
-    middleVertex.shading = Result;
-}
-
-void CMap::modifyTexture(Position pos, bool rsu, bool usd)
-{
-    if(modeContent == TRIANGLE_TEXTURE_MEADOW_MIXED || modeContent == TRIANGLE_TEXTURE_MEADOW_MIXED_HARBOUR)
-    {
-        int newContent = rand() % 3;
-        if(newContent == 0)
-        {
-            if(modeContent == TRIANGLE_TEXTURE_MEADOW_MIXED)
-                newContent = TRIANGLE_TEXTURE_MEADOW1;
-            else
-                newContent = TRIANGLE_TEXTURE_MEADOW1_HARBOUR;
-        } else if(newContent == 1)
-        {
-            if(modeContent == TRIANGLE_TEXTURE_MEADOW_MIXED)
-                newContent = TRIANGLE_TEXTURE_MEADOW2;
-            else
-                newContent = TRIANGLE_TEXTURE_MEADOW2_HARBOUR;
-        } else
-        {
-            if(modeContent == TRIANGLE_TEXTURE_MEADOW_MIXED)
-                newContent = TRIANGLE_TEXTURE_MEADOW3;
-            else
-                newContent = TRIANGLE_TEXTURE_MEADOW3_HARBOUR;
-        }
-        if(rsu)
-            map->getVertex(pos.x, pos.y).rsuTexture = newContent;
-        if(usd)
-            map->getVertex(pos.x, pos.y).usdTexture = newContent;
-    } else
-    {
-        if(rsu)
-            map->getVertex(pos.x, pos.y).rsuTexture = modeContent;
-        if(usd)
-            map->getVertex(pos.x, pos.y).usdTexture = modeContent;
-    }
-
-    // at least setup the possible building and the resources at the vertex and 1 section/2 sections around
-    std::array<Point32, 19> tempVertices;
-    calculateVerticesAround(tempVertices, pos);
-    for(int i = 0; i < 19; i++)
-    {
-        if(i < 7)
-            modifyBuild(tempVertices[i]);
-        adjustResourceToTerrain(tempVertices[i]);
-    }
-}
-
-void CMap::modifyTextureMakeHarbour(Position pos)
-{
-    MapNode& vertex = map->getVertex(pos.x, pos.y);
-    const auto* desc = map->getTerrain(vertex.rsuTexture);
-    if(desc && desc->kind == TerrainKind::Land && desc->is(ETerrain::Buildable))
-    {
-        vertex.rsuTexture |= 0x40;
-    }
-}
-
-void CMap::modifyObject(Position pos)
-{
-    MapNode& curVertex = map->getVertex(pos.x, pos.y);
-    if(mode == EDITOR_MODE_CUT)
-    {
-        // prevent cutting a player position
-        if(curVertex.objectInfo != 0x80)
-        {
-            curVertex.objectType = 0x00;
-            curVertex.objectInfo = 0x00;
-        }
-    }
-    // Don't replace other objects or place new ones on vertices covered by a castle ruin
-    else if(curVertex.objectInfo != 0x00 || isCoveredByCastleRuin(pos))
-        return;
-    else if(mode == EDITOR_MODE_TREE)
-    {
-        if(modeContent == 0xFF)
-        {
-            // mixed wood
-            if(modeContent2 == 0xC4)
-            {
-                int newContent = rand() % 3;
-                if(newContent == 0)
-                    newContent = 0x30;
-                else if(newContent == 1)
-                    newContent = 0x70;
-                else
-                    newContent = 0xB0;
-                // we set different start pictures for the tree, cause the trees should move different, so we add a
-                // random value that walks from 0 to 7
-                curVertex.objectType = newContent + rand() % 8;
-                curVertex.objectInfo = modeContent2;
-            }
-            // mixed palm
-            else // if (modeContent2 == 0xC5)
-            {
-                int newContent = rand() % 2;
-                int newContent2;
-                if(newContent == 0)
-                {
-                    newContent = 0x30;
-                    newContent2 = 0xC5;
-                } else
-                {
-                    newContent = 0xF0;
-                    newContent2 = 0xC4;
-                }
-                // we set different start pictures for the tree, cause the trees should move different, so we add a
-                // random value that walks from 0 to 7
-                curVertex.objectType = newContent + rand() % 8;
-                curVertex.objectInfo = newContent2;
-            }
-        } else
-        {
-            // we set different start pictures for the tree, cause the trees should move different, so we add a random
-            // value that walks from 0 to 7
-            curVertex.objectType = modeContent + rand() % 8;
-            curVertex.objectInfo = modeContent2;
-        }
-    } else if(mode == EDITOR_MODE_LANDSCAPE)
-    {
-        if(modeContent == 0x01)
-        {
-            int newContent = modeContent + rand() % 6;
-            int newContent2 = 0xCC + rand() % 2;
-
-            curVertex.objectType = newContent;
-            curVertex.objectInfo = newContent2;
-
-            // now set up the buildings around the granite
-            modifyBuild(pos);
-        } else if(modeContent == 0x05)
-        {
-            int newContent = modeContent + rand() % 2;
-
-            curVertex.objectType = newContent;
-            curVertex.objectInfo = modeContent2;
-        } else if(modeContent == 0x02)
-        {
-            int newContent = modeContent + rand() % 3;
-
-            curVertex.objectType = newContent;
-            curVertex.objectInfo = modeContent2;
-        } else if(modeContent == 0x0C)
-        {
-            int newContent = modeContent + rand() % 2;
-
-            curVertex.objectType = newContent;
-            curVertex.objectInfo = modeContent2;
-        } else if(modeContent == 0x25)
-        {
-            int newContent = modeContent + rand() % 3;
-
-            curVertex.objectType = newContent;
-            curVertex.objectInfo = modeContent2;
-        } else if(modeContent == 0x10)
-        {
-            int newContent = rand() % 4;
-            if(newContent == 0)
-                newContent = 0x10;
-            else if(newContent == 1)
-                newContent = 0x11;
-            else if(newContent == 2)
-                newContent = 0x12;
-            else
-                newContent = 0x0A;
-
-            curVertex.objectType = newContent;
-            curVertex.objectInfo = modeContent2;
-        } else if(modeContent == 0x0E)
-        {
-            int newContent = rand() % 4;
-            if(newContent == 0)
-                newContent = 0x0E;
-            else if(newContent == 1)
-                newContent = 0x0F;
-            else if(newContent == 2)
-                newContent = 0x13;
-            else
-                newContent = 0x14;
-
-            curVertex.objectType = newContent;
-            curVertex.objectInfo = modeContent2;
-        } else if(modeContent == 0x07)
-        {
-            int newContent = modeContent + rand() % 2;
-
-            curVertex.objectType = newContent;
-            curVertex.objectInfo = modeContent2;
-        } else if(modeContent == 0x00)
-        {
-            int newContent = rand() % 3;
-            if(newContent == 0)
-                newContent = 0x00;
-            else if(newContent == 1)
-                newContent = 0x01;
-            else
-                newContent = 0x22;
-
-            curVertex.objectType = newContent;
-            curVertex.objectInfo = modeContent2;
-        } else if(modeContent == 0x18)
-        {
-            int newContent = modeContent + rand() % 7;
-
-            curVertex.objectType = newContent;
-            curVertex.objectInfo = modeContent2;
-        } else if(modeContent == 0x09)
-        {
-            curVertex.objectType = modeContent;
-            curVertex.objectInfo = modeContent2;
-        }
-    }
-    // The castle ruin affects buildings up to 2 vertices away
-    std::array<Point32, 19> tempVertices;
-    calculateVerticesAround(tempVertices, pos);
-    for(const Point32& vertex : tempVertices)
-        modifyBuild(vertex);
-}
-
-void CMap::modifyAnimal(Position pos)
-{
-    if(mode == EDITOR_MODE_CUT)
-    {
-        map->getVertex(pos.x, pos.y).animal = 0x00;
-    } else if(mode == EDITOR_MODE_ANIMAL)
-    {
-        // if there is another object at the vertex, return
-        if(map->getVertex(pos.x, pos.y).animal != 0x00)
-            return;
-
-        if(modeContent > 0x00 && modeContent <= 0x06)
-            map->getVertex(pos.x, pos.y).animal = modeContent;
-    }
-}
-
-/// Returns whether a landscape object of this type prevents building on its vertex
-static bool isBlockingLandscapeObject(Uint8 objectType)
-{
-    return objectType == 0x0B                             // big rock
-           || (objectType >= 0x15 && objectType <= 0x21)  // ship, gates, stalagmites, big dead trees and rib cage
-           || (objectType >= 0x2C && objectType <= 0x35); // tent, ruins, doll, viking, scrolls, whales, cave
-}
-
-bool CMap::isCoveredByCastleRuin(Position pos)
-{
-    // The castle ruin also covers the vertices to its left, upper left and upper right, so look for it in the opposite
-    // directions
-    std::array<Point32, 7> verticesAround;
-    calculateVerticesAround(verticesAround, pos);
-    for(int i = 4; i < 7; i++)
-    {
-        const MapNode& neighbor = map->getVertex(verticesAround[i]);
-        if(neighbor.objectInfo == 0xC8 && neighbor.objectType == 0x2F)
-            return true;
-    }
-    return false;
-}
-
-void CMap::modifyBuild(Position pos)
-{
-    // at first save all vertices we need to calculate the new building
-    std::array<Point32, 19> tempVertices;
-    calculateVerticesAround(tempVertices, pos);
-
-    /// evtl. keine festen werte sondern addition und subtraktion wegen originalkompatibilitaet (bei baeumen bspw. keine
-    /// 0x00 sondern 0x68)
-
-    Uint8 building;
-    MapNode& curVertex = map->getVertex(pos.x, pos.y);
-    const Uint8 height = curVertex.h;
-    std::array<const MapNode*, 7> mapVertices;
-    for(unsigned i = 0; i < mapVertices.size(); i++)
-        mapVertices[i] = &map->getVertex(tempVertices[i]);
-
-    // Determine building quality from terrain following s25client's BQCalculator:
-    // Check the 6 terrain triangles around the point (same layout as World::getTerrainsAround):
-    //   {nwNode.t1, nwNode.t2, neNode.t1, curNode.t2, curNode.t1, wNode.t2}
-    // where t1 = rsuTexture, t2 = usdTexture
-    int buildingHits = 0, mineHits = 0, flagHits = 0;
-    bool danger = false;
-
-    auto checkTerrainBQ = [&](const TerrainDesc* desc) {
-        if(!desc)
-            return;
-        switch(desc->getBQ())
-        {
-            case TerrainBQ::Castle: ++buildingHits; break;
-            case TerrainBQ::Mine: ++mineHits; break;
-            case TerrainBQ::Flag: ++flagHits; break;
-            case TerrainBQ::Danger: danger = true; break;
-            default: break; // Nothing
-        }
-    };
-
-    checkTerrainBQ(map->getTerrain(mapVertices[1]->rsuTexture)); // nwNode.t1
-    checkTerrainBQ(map->getTerrain(mapVertices[1]->usdTexture)); // nwNode.t2
-    checkTerrainBQ(map->getTerrain(mapVertices[2]->rsuTexture)); // neNode.t1
-    checkTerrainBQ(map->getTerrain(mapVertices[0]->usdTexture)); // curNode.t2
-    checkTerrainBQ(map->getTerrain(mapVertices[0]->rsuTexture)); // curNode.t1
-    checkTerrainBQ(map->getTerrain(mapVertices[3]->usdTexture)); // wNode.t2
-
-    if(danger)
-        building = 0x00;
-    else
-    {
-        if(mineHits == 6)
-            building = 0x05;
-        else if(buildingHits == 6)
-            building = 0x04;
-        else if(buildingHits || mineHits || flagHits)
-            building = 0x01;
-        else
-            building = 0x00;
-    }
-    // Now reduce BQ based on altitude (matching s25client altitude checks)
-    if(building == 0x04) // Castle
-    {
-        // flag point (SE neighbour) more than 1 higher? -> Flag
-        if(mapVertices[6]->h > height + 1)
-            building = 0x01;
+        if(info == 0xC4) // mixed wood
+            type = std::array{0x30, 0x70, 0xB0}[rand() % 3];
+        else if(rand() % 2 == 0) // mixed palms
+            type = 0x30;
         else
         {
-            // Direct neighbours: Flag for altitude difference > 3
-            for(int i = 1; i < 7; i++)
-            {
-                const auto tmpHeight = mapVertices[i]->h;
-                if(height > tmpHeight + 3 || tmpHeight > height + 3)
-                {
-                    building = 0x01;
-                    break;
-                }
-            }
-
-            if(building == 0x04)
-            {
-                // Radius-2 neighbours: Hut (small house) for altitude difference > 2
-                for(int i = 7; i < 19; i++)
-                {
-                    const auto tmpHeight = map->getVertex(tempVertices[i]).h;
-                    if(height > tmpHeight + 2 || tmpHeight > height + 2)
-                    {
-                        building = 0x02;
-                        break;
-                    }
-                }
-            }
-        }
-    } else if(building == 0x05) // Mine
-    {
-        // Mines only possible till altitude diff of 3 to SE neighbour
-        if(mapVertices[6]->h > height + 3)
-            building = 0x01;
-    }
-
-    enum class Blocking
-    {
-        None,
-        Single, // blocks only its own vertex
-        Tree,
-        Granite
-    };
-    const auto getBlocking = [&](unsigned i) {
-        // The game removes trees and granite covered by a castle ruin, so check for the ruin first
-        if(isCoveredByCastleRuin(tempVertices[i]))
-            return Blocking::Single;
-        switch(mapVertices[i]->objectInfo)
-        {
-            case 0xC4:
-            case 0xC5:
-            case 0xC6: return Blocking::Tree;
-            case 0xCC:
-            case 0xCD: return Blocking::Granite;
-            case 0xC8: return isBlockingLandscapeObject(mapVertices[i]->objectType) ? Blocking::Single : Blocking::None;
-            default: return Blocking::None;
-        }
-    };
-
-    if(getBlocking(0) != Blocking::None)
-        building = 0x00;
-    for(unsigned i = 1; i < 7 && building > 0x01; i++)
-    {
-        const Blocking blocking = getBlocking(i);
-        // the flag of a building is at the lower right
-        if(blocking == Blocking::Granite || (i == 6 && blocking != Blocking::None))
-            building = 0x01;
-        // mines are possible next to trees
-        else if(blocking == Blocking::Tree && building != 0x05)
-            building = 0x02;
-        // a castle also covers the vertices to its left, upper left and upper right
-        else if(blocking == Blocking::Single && building == 0x04 && i <= 3)
-            building = 0x03;
-    }
-
-    // test for headquarters around the point
-    // NOTE: In EDITORMODE don't test AT the point, cause in Original game we need a big house AT the point, otherwise
-    // the game wouldn't set a player there
-    if(building > 0x00)
-    {
-        for(int i = 1; i < 7; i++)
-        {
-            if(map->getVertex(tempVertices[i]).objectInfo == 0x80)
-                building = 0x00;
+            type = 0xF0;
+            info = 0xC4;
         }
     }
-
-    // test for headquarters around (second section)
-    if(building > 0x01)
-    {
-        for(int i = 7; i < 19; i++)
-        {
-            if(map->getVertex(tempVertices[i]).objectInfo == 0x80)
-            {
-                if(i == 15 || i == 17 || i == 18)
-                    building = 0x01;
-                else
-                {
-                    // make middle house, but only if it's not a mine
-                    if(building > 0x03 && building < 0x05)
-                        building = 0x03;
-                }
-            }
-        }
-    }
-
-    // Some additional information for "ingame"-building-calculation:
-    // There is no difference between small, middle and big houses. If you set a small house on a vertex, the
-    // buildings around will change like this where a middle or a big house.
-    // Only a flag has another algorithm.
-    //--Flagge einfuegen!!!
-
-    curVertex.build = building;
+    // The lowest bits are the picture the tree starts with, so that not all trees move in the same way
+    return {type + rand() % 8, info};
 }
 
-bool CMap::adjustResourceToTerrain(Position pos)
+/// Return one of the similar objects that belong to the selected one
+ObjectValues selectLandscapeObject(int type, int info)
 {
-    // at first save all vertices we need to check
-    std::array<Point32, 19> tempVertices;
-    calculateVerticesAround(tempVertices, pos);
-    MapNode& curVertex = map->getVertex(pos.x, pos.y);
-    std::array<const MapNode*, 7> mapVertices;
-    for(unsigned i = 0; i < mapVertices.size(); i++)
-        mapVertices[i] = &map->getVertex(tempVertices[i]);
-
-    // SPECIAL CASE: test if we should set water only
-    // test if vertex is surrounded by meadow and meadow-like textures
-    // Original logic: both triangles for v0/v1, only rsu for v2, only usd for v3
-    if(map->getTerrain(mapVertices[0]->rsuTexture)->is(ETerrain::Buildable)
-       && map->getTerrain(mapVertices[0]->usdTexture)->is(ETerrain::Buildable)
-       && map->getTerrain(mapVertices[1]->rsuTexture)->is(ETerrain::Buildable)
-       && map->getTerrain(mapVertices[1]->usdTexture)->is(ETerrain::Buildable)
-       && map->getTerrain(mapVertices[2]->rsuTexture)->is(ETerrain::Buildable)
-       && map->getTerrain(mapVertices[3]->usdTexture)->is(ETerrain::Buildable))
+    switch(type)
     {
-        curVertex.resource = 0x21;
-    }
-    // SPECIAL CASE: test if we should set fishes only
-    // test if vertex is surrounded by water (first section) and at least one non-water texture in the second section
-    // Original logic: both triangles for v0/v1, only rsu for v2, only usd for v3
-    else if(nodeHasTerrainFlag(*map, *mapVertices[0], ETerrain::Shippable, true)
-            && nodeHasTerrainFlag(*map, *mapVertices[1], ETerrain::Shippable, true)
-            && map->getTerrain(mapVertices[2]->rsuTexture)->is(ETerrain::Shippable)
-            && map->getTerrain(mapVertices[3]->usdTexture)->is(ETerrain::Shippable)
-            && (!nodeHasTerrainFlag(*map, *mapVertices[2], ETerrain::Shippable, false)
-                || !nodeHasTerrainFlag(*map, *mapVertices[3], ETerrain::Shippable, false)
-                || !nodeHasTerrainFlag(*map, *mapVertices[4], ETerrain::Shippable, false)
-                || !nodeHasTerrainFlag(*map, *mapVertices[5], ETerrain::Shippable, false)
-                || !nodeHasTerrainFlag(*map, *mapVertices[6], ETerrain::Shippable, false)
-                || !nodeHasTerrainFlag(*map, map->getVertex(tempVertices[7]), ETerrain::Shippable, false)
-                || !nodeHasTerrainFlag(*map, map->getVertex(tempVertices[8]), ETerrain::Shippable, false)
-                || !nodeHasTerrainFlag(*map, map->getVertex(tempVertices[9]), ETerrain::Shippable, false)
-                || !nodeHasTerrainFlag(*map, map->getVertex(tempVertices[10]), ETerrain::Shippable, false)
-                || !nodeHasTerrainFlag(*map, map->getVertex(tempVertices[11]), ETerrain::Shippable, false)
-                || !nodeHasTerrainFlag(*map, map->getVertex(tempVertices[12]), ETerrain::Shippable, false)
-                || !nodeHasTerrainFlag(*map, map->getVertex(tempVertices[14]), ETerrain::Shippable, false)))
-    {
-        curVertex.resource = 0x87;
-    }
-    // test if vertex is surrounded by mining textures
-    // Original logic: both triangles for v0/v1, only rsu for v2, only usd for v3
-    else if(map->getTerrain(mapVertices[0]->rsuTexture)->is(ETerrain::Mineable)
-            && map->getTerrain(mapVertices[0]->usdTexture)->is(ETerrain::Mineable)
-            && map->getTerrain(mapVertices[1]->rsuTexture)->is(ETerrain::Mineable)
-            && map->getTerrain(mapVertices[1]->usdTexture)->is(ETerrain::Mineable)
-            && map->getTerrain(mapVertices[2]->rsuTexture)->is(ETerrain::Mineable)
-            && map->getTerrain(mapVertices[3]->usdTexture)->is(ETerrain::Mineable))
-    {
-        if(curVertex.resource == 0x00)
-            curVertex.resource = 0x40;
-        return true;
-    } else
-        curVertex.resource = 0x00;
-    return false;
-}
-
-void CMap::modifyResource(Position pos)
-{
-    if(!adjustResourceToTerrain(pos))
-        return;
-
-    MapNode& curVertex = map->getVertex(pos.x, pos.y);
-    if(mode == EDITOR_MODE_RESOURCE_RAISE)
-    {
-        // if there is no or another resource at the moment
-        if(curVertex.resource == 0x40 || curVertex.resource < modeContent || curVertex.resource > modeContent + 6)
-        {
-            curVertex.resource = modeContent;
-        } else if(curVertex.resource >= modeContent && curVertex.resource <= modeContent + 6)
-        {
-            // maximum not reached?
-            if(curVertex.resource != modeContent + 6)
-                curVertex.resource++;
-        }
-    } else if(mode == EDITOR_MODE_RESOURCE_REDUCE)
-    {
-        // minimum not reached?
-        if(curVertex.resource != 0x40)
-        {
-            curVertex.resource--;
-            // minimum now reached? if so, set it to 0x40
-            if(curVertex.resource == 0x48 || curVertex.resource == 0x50 || curVertex.resource == 0x58
-               // in case of coal we already have a 0x40, so don't check this
-            )
-                curVertex.resource = 0x40;
-        }
+        case 0x00: return {std::array{0x00, 0x01, 0x22}[rand() % 3], info};
+        case 0x01: // granite
+            type += rand() % 6;
+            return {type, 0xCC + rand() % 2};
+        case 0x02:
+        case 0x25: return {type + rand() % 3, info};
+        case 0x05:
+        case 0x07:
+        case 0x0C: return {type + rand() % 2, info};
+        case 0x0E: return {std::array{0x0E, 0x0F, 0x13, 0x14}[rand() % 4], info};
+        case 0x10: return {std::array{0x10, 0x11, 0x12, 0x0A}[rand() % 4], info};
+        case 0x18: return {type + rand() % 7, info};
+        default: return {type, info};
     }
 }
+} // namespace
 
-void CMap::modifyPlayer(Position pos)
+void CMap::useTool(const BrushPoint& point)
 {
-    // if we have repositioned a player, we need the old position to recalculate the buildings there
-    bool PlayerRePositioned = false;
-    int oldPositionX = 0;
-    int oldPositionY = 0;
-    MapNode& vertex = map->getVertex(pos.x, pos.y);
-
-    // set player position
-    if(mode == EDITOR_MODE_FLAG)
+    switch(mode)
     {
-        // only allowed on big houses (0x04) --> but in cheat mode within the game also small houses (0x02) are allowed
-        if(modeContent >= 0 && modeContent < MAXPLAYERS && vertex.build % 8 == 0x04 && vertex.objectInfo != 0x80)
+        case EDITOR_MODE_HEIGHT_RAISE: raiseHeight(map_, point.pos, MaxRaiseHeight); break;
+        case EDITOR_MODE_HEIGHT_REDUCE: lowerHeight(map_, point.pos, MinReduceHeight); break;
+        case EDITOR_MODE_CUT:
+            removeObject(map_, point.pos);
+            map_.getVertex(point.pos).animal = 0x00;
+            break;
+        case EDITOR_MODE_TEXTURE:
+            setTerrain(map_, point.pos, selectTerrain(modeContent), point.fillBelow, point.fillRight);
+            break;
+        case EDITOR_MODE_TREE:
+        case EDITOR_MODE_LANDSCAPE:
         {
-            vertex.objectType = modeContent;
-            vertex.objectInfo = 0x80;
-
-            // save old position if exists
-            if(PlayerHQx[modeContent] != 0xFFFF && PlayerHQy[modeContent] != 0xFFFF)
-            {
-                oldPositionX = PlayerHQx[modeContent];
-                oldPositionY = PlayerHQy[modeContent];
-                map->getVertex(oldPositionX, oldPositionY).objectType = 0x00;
-                map->getVertex(oldPositionX, oldPositionY).objectInfo = 0x00;
-                PlayerRePositioned = true;
-            }
-            PlayerHQx[modeContent] = pos.x;
-            PlayerHQy[modeContent] = pos.y;
+            if(!canAddObject(map_, point.pos))
+                break;
+            const auto [type, info] = (mode == EDITOR_MODE_TREE) ? selectTree(modeContent, modeContent2) :
+                                                                   selectLandscapeObject(modeContent, modeContent2);
+            addObject(map_, point.pos, type, info);
+            break;
         }
+        case EDITOR_MODE_RESOURCE_RAISE: addOre(map_, point.pos, modeContent); break;
+        case EDITOR_MODE_RESOURCE_REDUCE: removeOre(map_, point.pos); break;
+        case EDITOR_MODE_ANIMAL: addAnimal(map_, point.pos, modeContent); break;
+        default: break;
     }
-    // delete player position
-    else if(mode == EDITOR_MODE_FLAG_DELETE)
-    {
-        if(vertex.objectInfo == 0x80)
-        {
-            // at first delete the player position using the number of the player as saved in objectType
-            if(vertex.objectType < MAXPLAYERS)
-            {
-                PlayerHQx[vertex.objectType] = 0xFFFF;
-                PlayerHQy[vertex.objectType] = 0xFFFF;
-            }
-
-            vertex.objectType = 0x00;
-            vertex.objectInfo = 0x00;
-        }
-    }
-
-    // at least setup the possible building at the vertex and 2 sections around
-    std::array<Point32, 19> tempVertices;
-    calculateVerticesAround(tempVertices, pos);
-    for(int i = 0; i < 19; i++)
-        modifyBuild(tempVertices[i]);
-
-    if(PlayerRePositioned)
-    {
-        calculateVerticesAround(tempVertices, Position(oldPositionX, oldPositionY));
-        for(int i = 0; i < 19; i++)
-            modifyBuild(tempVertices[i]);
-    }
-}
-
-void CMap::calculateVertices()
-{
-    const bool even = Vertex_.y % 2 == 0;
-
-    int index = 0;
-    for(int i = -MAX_CHANGE_SECTION; i <= MAX_CHANGE_SECTION; i++)
-    {
-        if(abs(i) % 2 == 0)
-        {
-            for(int j = -MAX_CHANGE_SECTION; j <= MAX_CHANGE_SECTION; j++, index++)
-            {
-                static_cast<Position&>(Vertices[index]) = Vertex_ + Position(j, i);
-                if(Vertices[index].x < 0)
-                    Vertices[index].x += map->width;
-                else if(Vertices[index].x >= map->width)
-                    Vertices[index].x -= map->width;
-                if(Vertices[index].y < 0)
-                    Vertices[index].y += map->height;
-                else if(Vertices[index].y >= map->height)
-                    Vertices[index].y -= map->height;
-            }
-        } else
-        {
-            for(int j = -MAX_CHANGE_SECTION; j <= MAX_CHANGE_SECTION - 1; j++, index++)
-            {
-                static_cast<Position&>(Vertices[index]) = Vertex_ + Position(even ? j : j + 1, i);
-                if(Vertices[index].x < 0)
-                    Vertices[index].x += map->width;
-                else if(Vertices[index].x >= map->width)
-                    Vertices[index].x -= map->width;
-                if(Vertices[index].y < 0)
-                    Vertices[index].y += map->height;
-                else if(Vertices[index].y >= map->height)
-                    Vertices[index].y -= map->height;
-            }
-        }
-    }
-    // check if cursor vertices should change randomly
-    if(VertexActivityRandom || VertexFillRandom)
-        setupVerticesActivity();
-}
-
-template<size_t T_size>
-void CMap::calculateVerticesAround(std::array<Point32, T_size>& newVertices, Position pos)
-{
-    int x = pos.x, y = pos.y;
-    static_assert(T_size == 1u || T_size == 7u || T_size == 19u, "Only 1, 7 or 19 are allowed");
-    bool even = false;
-    if(y % 2 == 0)
-        even = true;
-
-    newVertices[0].x = x;
-    newVertices[0].y = y;
-
-    if(T_size >= 7u)
-    {
-        newVertices[1].x = x - (even ? 1 : 0);
-        if(newVertices[1].x < 0)
-            newVertices[1].x += map->width;
-        newVertices[1].y = y - 1;
-        if(newVertices[1].y < 0)
-            newVertices[1].y += map->height;
-        newVertices[2].x = x + (even ? 0 : 1);
-        if(newVertices[2].x >= map->width)
-            newVertices[2].x -= map->width;
-        newVertices[2].y = y - 1;
-        if(newVertices[2].y < 0)
-            newVertices[2].y += map->height;
-        newVertices[3].x = x - 1;
-        if(newVertices[3].x < 0)
-            newVertices[3].x += map->width;
-        newVertices[3].y = y;
-        newVertices[4].x = x + 1;
-        if(newVertices[4].x >= map->width)
-            newVertices[4].x -= map->width;
-        newVertices[4].y = y;
-        newVertices[5].x = x - (even ? 1 : 0);
-        if(newVertices[5].x < 0)
-            newVertices[5].x += map->width;
-        newVertices[5].y = y + 1;
-        if(newVertices[5].y >= map->height)
-            newVertices[5].y -= map->height;
-        newVertices[6].x = x + (even ? 0 : 1);
-        if(newVertices[6].x >= map->width)
-            newVertices[6].x -= map->width;
-        newVertices[6].y = y + 1;
-        if(newVertices[6].y >= map->height)
-            newVertices[6].y -= map->height;
-    }
-    if(T_size >= 19)
-    {
-        newVertices[7].x = x - 1;
-        if(newVertices[7].x < 0)
-            newVertices[7].x += map->width;
-        newVertices[7].y = y - 2;
-        if(newVertices[7].y < 0)
-            newVertices[7].y += map->height;
-        newVertices[8].x = x;
-        newVertices[8].y = y - 2;
-        if(newVertices[8].y < 0)
-            newVertices[8].y += map->height;
-        newVertices[9].x = x + 1;
-        if(newVertices[9].x >= map->width)
-            newVertices[9].x -= map->width;
-        newVertices[9].y = y - 2;
-        if(newVertices[9].y < 0)
-            newVertices[9].y += map->height;
-        newVertices[10].x = x - (even ? 2 : 1);
-        if(newVertices[10].x < 0)
-            newVertices[10].x += map->width;
-        newVertices[10].y = y - 1;
-        if(newVertices[10].y < 0)
-            newVertices[10].y += map->height;
-        newVertices[11].x = x + (even ? 1 : 2);
-        if(newVertices[11].x >= map->width)
-            newVertices[11].x -= map->width;
-        newVertices[11].y = y - 1;
-        if(newVertices[11].y < 0)
-            newVertices[11].y += map->height;
-        newVertices[12].x = x - 2;
-        if(newVertices[12].x < 0)
-            newVertices[12].x += map->width;
-        newVertices[12].y = y;
-        newVertices[13].x = x + 2;
-        if(newVertices[13].x >= map->width)
-            newVertices[13].x -= map->width;
-        newVertices[13].y = y;
-        newVertices[14].x = x - (even ? 2 : 1);
-        if(newVertices[14].x < 0)
-            newVertices[14].x += map->width;
-        newVertices[14].y = y + 1;
-        if(newVertices[14].y >= map->height)
-            newVertices[14].y -= map->height;
-        newVertices[15].x = x + (even ? 1 : 2);
-        if(newVertices[15].x >= map->width)
-            newVertices[15].x -= map->width;
-        newVertices[15].y = y + 1;
-        if(newVertices[15].y >= map->height)
-            newVertices[15].y -= map->height;
-        newVertices[16].x = x - 1;
-        if(newVertices[16].x < 0)
-            newVertices[16].x += map->width;
-        newVertices[16].y = y + 2;
-        if(newVertices[16].y >= map->height)
-            newVertices[16].y -= map->height;
-        newVertices[17].x = x;
-        newVertices[17].y = y + 2;
-        if(newVertices[17].y >= map->height)
-            newVertices[17].y -= map->height;
-        newVertices[18].x = x + 1;
-        if(newVertices[18].x >= map->width)
-            newVertices[18].x -= map->width;
-        newVertices[18].y = y + 2;
-        if(newVertices[18].y >= map->height)
-            newVertices[18].y -= map->height;
-    }
-}
-
-void CMap::setupVerticesActivity()
-{
-    int index = 0;
-    for(int i = -MAX_CHANGE_SECTION; i <= MAX_CHANGE_SECTION; i++)
-    {
-        if(abs(i) % 2 == 0)
-        {
-            for(int j = -MAX_CHANGE_SECTION; j <= MAX_CHANGE_SECTION; j++, index++)
-            {
-                if(abs(i) <= ChangeSection_ && abs(j) <= ChangeSection_ - (ChangeSectionHexagonMode ? abs(i / 2) : 0))
-                {
-                    // check if cursor vertices should change randomly
-                    if(VertexActivityRandom)
-                        Vertices[index].active = (rand() % 2 == 1);
-                    else
-                        Vertices[index].active = true;
-
-                    // decide which triangle-textures will be filled at this vertex (necessary for border)
-                    Vertices[index].fill_rsu = VertexFillRSU || (VertexFillRandom && (rand() % 2 == 1));
-                    Vertices[index].fill_usd = VertexFillUSD || (VertexFillRandom && (rand() % 2 == 1));
-
-                    // if we have a ChangeSection greater than zero
-                    if(ChangeSection_)
-                    {
-                        // if we are in hexagon mode
-                        if(ChangeSectionHexagonMode)
-                        {
-                            // if we walk through the upper rows of the cursor field
-                            if(i < 0)
-                            {
-                                // right vertex of the row
-                                if(j == ChangeSection_ - abs(i / 2))
-                                    Vertices[index].fill_usd = false;
-                            }
-                            // if we are at the last lower row
-                            else if(i == ChangeSection_)
-                            {
-                                Vertices[index].fill_rsu = false;
-                                Vertices[index].fill_usd = false;
-                            }
-                            // if we walk through the lower rows of the cursor field
-                            else // if (i >= 0 && i != ChangeSection)
-                            {
-                                // left vertex of the row
-                                if(j == -ChangeSection_ + abs(i / 2))
-                                    Vertices[index].fill_rsu = false;
-                                // right vertex of the row
-                                else if(j == ChangeSection_ - abs(i / 2))
-                                {
-                                    Vertices[index].fill_rsu = false;
-                                    Vertices[index].fill_usd = false;
-                                }
-                            }
-                        }
-                        // we are in square mode
-                        else
-                        {
-                            // if we are at the last lower row or right vertex of the row
-                            if(i == ChangeSection_ || j == ChangeSection_)
-                            {
-                                Vertices[index].fill_rsu = false;
-                                Vertices[index].fill_usd = false;
-                            }
-                            // left vertex of the row
-                            else if(j == -ChangeSection_)
-                                Vertices[index].fill_rsu = false;
-                        }
-                    }
-                } else
-                {
-                    Vertices[index].active = false;
-                    Vertices[index].fill_rsu = false;
-                    Vertices[index].fill_usd = false;
-                }
-            }
-        } else
-        {
-            for(int j = -MAX_CHANGE_SECTION; j <= MAX_CHANGE_SECTION - 1; j++, index++)
-            {
-                if(abs(i) <= ChangeSection_
-                   && (j < 0 ? abs(j) <= ChangeSection_ - (ChangeSectionHexagonMode ? abs(i / 2) : 0) :
-                               j <= ChangeSection_ - 1 - (ChangeSectionHexagonMode ? abs(i / 2) : 0)))
-                {
-                    // check if cursor vertices should change randomly
-                    if(VertexActivityRandom)
-                        Vertices[index].active = (rand() % 2 == 1);
-                    else
-                        Vertices[index].active = true;
-
-                    // decide which triangle-textures will be filled at this vertex (necessary for border)
-                    Vertices[index].fill_rsu = VertexFillRSU || (VertexFillRandom && (rand() % 2 == 1));
-                    Vertices[index].fill_usd = VertexFillUSD || (VertexFillRandom && (rand() % 2 == 1));
-
-                    // if we have a ChangeSection greater than zero
-                    if(ChangeSection_)
-                    {
-                        // if we are in hexagon mode
-                        if(ChangeSectionHexagonMode)
-                        {
-                            // if we walk through the upper rows of the cursor field
-                            if(i < 0)
-                            {
-                                // right vertex of the row
-                                if(j == ChangeSection_ - 1 - abs(i / 2))
-                                    Vertices[index].fill_usd = false;
-                            }
-                            // if we are at the last lower row
-                            else if(i == ChangeSection_)
-                            {
-                                Vertices[index].fill_rsu = false;
-                                Vertices[index].fill_usd = false;
-                            }
-                            // if we walk through the lower rows of the cursor field
-                            else // if (i >= 0 && i != ChangeSection)
-                            {
-                                // left vertex of the row
-                                if(j == -ChangeSection_ + abs(i / 2))
-                                    Vertices[index].fill_rsu = false;
-                                // right vertex of the row
-                                else if(j == ChangeSection_ - 1 - abs(i / 2))
-                                {
-                                    Vertices[index].fill_rsu = false;
-                                    Vertices[index].fill_usd = false;
-                                }
-                            }
-                        }
-                        // we are in square mode
-                        else
-                        {
-                            // if we are at the last lower row
-                            if(i == ChangeSection_)
-                            {
-                                Vertices[index].fill_rsu = false;
-                                Vertices[index].fill_usd = false;
-                            }
-                            // right vertex of the row
-                            else if(j == ChangeSection_ - 1)
-                                Vertices[index].fill_usd = false;
-                        }
-                    }
-                } else
-                {
-                    Vertices[index].active = false;
-                    Vertices[index].fill_rsu = false;
-                    Vertices[index].fill_usd = false;
-                }
-            }
-        }
-    }
-    // NOTE: to understand this '-(ChangeSectionHexagonMode ? abs(i/2) : 0)'
-    // if we don't change the cursor size in square-mode, but in hexagon mode,
-    // at each row there have to be missing as much vertices as the row number is
-    // i = row number --> so at the left side of the row there are missing i/2
-    // and at the right side there are missing i/2. That makes it look like an hexagon.
 }

@@ -4,7 +4,6 @@
 
 #include "MapFile.h"
 #include "S2Layers.h"
-#include "defines.h"
 #include <libsiedler2/ArchivItem_Map.h>
 #include <libsiedler2/ArchivItem_Map_Header.h>
 #include <libsiedler2/ErrorCodes.h>
@@ -39,19 +38,23 @@ constexpr std::array<std::pair<MapLayer, Uint8 MapNode::*>, ArchivItem_Map::NUM_
 }};
 
 /// The header contains the number of players and the headquarters of the first players
-void setPlayers(ArchivItem_Map_Header& header, const bobMAP& map)
+void setPlayers(ArchivItem_Map_Header& header, const MapData& map)
 {
     for(unsigned i = 0; i < ArchivItem_Map_Header::maxPlayers; i++)
         header.setPlayerHQ(i, 0xFFFF, 0xFFFF);
     std::set<unsigned> players;
-    for(const MapNode& node : map.vertex)
+    for(unsigned y = 0; y < map.height; y++)
     {
-        if(node.objectInfo != 0x80)
-            continue;
-        const unsigned player = node.objectType;
-        players.insert(player);
-        if(player < ArchivItem_Map_Header::maxPlayers)
-            header.setPlayerHQ(player, node.VertexX, node.VertexY);
+        for(unsigned x = 0; x < map.width; x++)
+        {
+            const MapNode& node = map.getVertex(x, y);
+            if(node.objectInfo != 0x80)
+                continue;
+            const unsigned player = node.objectType;
+            players.insert(player);
+            if(player < ArchivItem_Map_Header::maxPlayers)
+                header.setPlayerHQ(player, x, y);
+        }
     }
     header.setNumPlayers(static_cast<uint8_t>(players.size()));
 }
@@ -67,7 +70,7 @@ bool writeMap(const bfs::path& filepath, const ArchivItem_Map& map)
 }
 } // namespace
 
-std::unique_ptr<bobMAP> loadMapFile(const bfs::path& filepath)
+std::optional<MapData> loadMapFile(const bfs::path& filepath)
 {
     try
     {
@@ -76,7 +79,7 @@ std::unique_ptr<bobMAP> loadMapFile(const bfs::path& filepath)
         if(const int errorCode = fileMap.load(file, false))
         {
             std::cerr << "Could not read " << filepath << ": " << libsiedler2::getErrorString(errorCode) << std::endl;
-            return nullptr;
+            return std::nullopt;
         }
 
         const ArchivItem_Map_Header& header = fileMap.getHeader();
@@ -86,31 +89,38 @@ std::unique_ptr<bobMAP> loadMapFile(const bfs::path& filepath)
            || header.getHeight() % 2 != 0)
         {
             std::cerr << "Invalid landscape or size in " << filepath << std::endl;
-            return nullptr;
+            return std::nullopt;
         }
-        auto map = std::make_unique<bobMAP>();
-        map->header = header;
-        map->type = MapType(header.getGfxSet());
-        map->width = header.getWidth();
-        map->height = header.getHeight();
-        map->vertex.resize(map->width * map->height);
+        MapData map;
+        map.header = header;
+        map.width = header.getWidth();
+        map.height = header.getHeight();
+        map.setLandscape(MapType(header.getGfxSet()));
+        map.vertex.resize(map.width * map.height);
         for(const auto& [layer, member] : nodeLayers)
         {
             // Throws an exception if the layer is missing
             const auto& values = fileMap.getLayer(layer);
-            for(size_t i = 0; i < map->vertex.size(); i++)
-                map->vertex[i].*member = values[i];
+            for(size_t i = 0; i < map.vertex.size(); i++)
+                map.vertex[i].*member = values[i];
         }
-        map->initVertexCoords();
+        for(const MapNode& node : map.vertex)
+        {
+            if(!map.getTerrain(node.rsuTexture) || !map.getTerrain(node.usdTexture))
+            {
+                std::cerr << "Unknown terrain in " << filepath << std::endl;
+                return std::nullopt;
+            }
+        }
         return map;
     } catch(const std::exception& e)
     {
         std::cerr << "Could not read " << filepath << ": " << e.what() << std::endl;
-        return nullptr;
+        return std::nullopt;
     }
 }
 
-MapSaveResult saveMapFile(const bfs::path& filepath, const bobMAP& map)
+MapSaveResult saveMapFile(const bfs::path& filepath, const MapData& map)
 {
     auto header = std::make_unique<ArchivItem_Map_Header>(map.header);
     header->setWidth(map.width);

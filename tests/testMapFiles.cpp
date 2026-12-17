@@ -29,12 +29,12 @@ BOOST_AUTO_TEST_CASE(OpeningAndSavingKeepsTheMap)
     {
         BOOST_TEST_CONTEXT("Map " << filepath)
         {
-            auto loadedMap = CMap::loadMap(filepath);
+            auto loadedMap = loadMapFile(filepath);
             BOOST_TEST_REQUIRE(!!loadedMap);
-            CMap editorMap(std::move(loadedMap), filepath);
+            CMap editorMap(std::move(*loadedMap), filepath);
             TmpFile savedFile(".swd");
             savedFile.close();
-            BOOST_TEST_REQUIRE(saveMapFile(savedFile.filePath, *editorMap.getMap()).success);
+            BOOST_TEST_REQUIRE(saveMapFile(savedFile.filePath, editorMap.getMap()).success);
 
             libsiedler2::Archiv originalArchiv, savedArchiv;
             const ArchivItem_Map& original = readMap(filepath, originalArchiv);
@@ -67,41 +67,40 @@ BOOST_AUTO_TEST_CASE(UnusualFiles)
 {
     TmpFile file(".swd");
     file.close();
-    auto map = CMap::generateMap();
-    map->header.setName("12345678901234567890");
-    map->getVertex(5, 5).rsuTexture |= 0x80;
-    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, *map).success);
-    map = CMap::loadMap(file.filePath);
-    BOOST_TEST_REQUIRE(!!map);
-    BOOST_TEST(map->header.getName() == "12345678901234567890");
-    BOOST_TEST(CMap(std::move(map), file.filePath).getMap()->getVertex(5, 5).rsuTexture
-               == (TRIANGLE_TEXTURE_MEADOW1 | 0x80));
+    MapData map = makeMap();
+    map.header.setName("12345678901234567890");
+    map.getVertex(5, 5).rsuTexture |= 0x80;
+    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, map).success);
+    const auto loaded = loadMapFile(file.filePath);
+    BOOST_TEST_REQUIRE(!!loaded);
+    BOOST_TEST(loaded->header.getName() == "12345678901234567890");
+    BOOST_TEST(loaded->getVertex(5, 5).rsuTexture == (TRIANGLE_TEXTURE_MEADOW1 | 0x80));
 
     // Only the mark for the end of the file is missing
     const uintmax_t fileSize = bfs::file_size(file.filePath);
     bfs::resize_file(file.filePath, fileSize - 1);
-    BOOST_TEST(!!CMap::loadMap(file.filePath));
+    BOOST_TEST(!!loadMapFile(file.filePath));
     // Incomplete layer, incomplete header, empty and missing file
     for(const uintmax_t newSize : {fileSize - 2, uintmax_t(1000), uintmax_t(0)})
     {
         bfs::resize_file(file.filePath, newSize);
-        BOOST_TEST(!CMap::loadMap(file.filePath));
+        BOOST_TEST(!loadMapFile(file.filePath));
     }
-    BOOST_TEST(!CMap::loadMap(file.filePath.parent_path() / "missing.swd"));
+    BOOST_TEST(!loadMapFile(file.filePath.parent_path() / "missing.swd"));
 
     // The game can't use maps with an odd height. An odd width is possible
-    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, *CMap::generateMap(33, 32)).success);
-    BOOST_TEST(!!CMap::loadMap(file.filePath));
-    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, *CMap::generateMap(32, 33)).success);
-    BOOST_TEST(!CMap::loadMap(file.filePath));
+    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, makeMap(33, 32)).success);
+    BOOST_TEST(!!loadMapFile(file.filePath));
+    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, makeMap(32, 33)).success);
+    BOOST_TEST(!loadMapFile(file.filePath));
 }
 
 BOOST_AUTO_TEST_CASE(NewMapHasNoOwner)
 {
     TmpFile file(".swd");
     file.close();
-    CMap map(CMap::generateMap(64, 48), "");
-    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, *map.getMap()).success);
+    CMap map(makeMap(64, 48), "");
+    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, map.getMap()).success);
     libsiedler2::Archiv archiv;
     const ArchivItem_Map& saved = readMap(file.filePath, archiv);
     BOOST_TEST(saved.getHeader().getWidth() == 64);
@@ -113,7 +112,7 @@ BOOST_AUTO_TEST_CASE(NewMapHasNoOwner)
 
 BOOST_AUTO_TEST_CASE(LongNamesAreCut)
 {
-    CMap map(CMap::generateMap(), "");
+    CMap map(makeMap(), "");
     map.setMapname("A name with 23 letters.");
     BOOST_TEST(map.getMapname() == "A name with 23 lett");
     map.setAuthor("An author with 26 letters.");
@@ -122,7 +121,7 @@ BOOST_AUTO_TEST_CASE(LongNamesAreCut)
 
 BOOST_AUTO_TEST_CASE(NamesWithUmlauts)
 {
-    CMap map(CMap::generateMap(), "");
+    CMap map(makeMap(), "");
     // 19 characters, but 25 bytes
     const std::string name = u8"\u00C4\u00D6\u00DC\u00DF\u00E9 Gro\u00DFe Inseln!";
     map.setMapname(name);
@@ -130,7 +129,7 @@ BOOST_AUTO_TEST_CASE(NamesWithUmlauts)
     BOOST_TEST(map.getMapname() == name);
 
     TmpFile file(".swd");
-    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, *map.getMap()).success);
+    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, map.getMap()).success);
     // The file contains the characters of the original game
     std::array<char, 56> header;
     boost::nowide::ifstream stream(file.filePath, std::ios::binary);
@@ -140,7 +139,7 @@ BOOST_AUTO_TEST_CASE(NamesWithUmlauts)
                   "e Inseln!");
     BOOST_TEST(std::string(&header[36]) == "J\x94rg ?");
 
-    CMap loaded(CMap::loadMap(file.filePath), "");
+    CMap loaded(loadMapFile(file.filePath).value(), "");
     BOOST_TEST(loaded.getMapname() == name);
     BOOST_TEST(loaded.getAuthor() == u8"J\u00F6rg ?");
 }
@@ -149,21 +148,21 @@ BOOST_AUTO_TEST_CASE(FailedSavingKeepsTheOldFile)
 {
     TmpFile file(".swd");
     file.close();
-    const auto map = CMap::generateMap();
-    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, *map).success);
+    const auto map = makeMap();
+    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, map).success);
     const uintmax_t fileSize = bfs::file_size(file.filePath);
 
     // The temporary file can't be created if a folder with this name exists
     bfs::path blockingFolder = file.filePath;
     blockingFolder += ".tmp";
     bfs::create_directories(blockingFolder / "content");
-    const bool saved = saveMapFile(file.filePath, *CMap::generateMap(64, 64)).success;
+    const bool saved = saveMapFile(file.filePath, makeMap(64, 64)).success;
     BOOST_TEST(bfs::exists(blockingFolder / "content"));
     bfs::remove_all(blockingFolder);
     BOOST_TEST(!saved);
     BOOST_TEST(bfs::file_size(file.filePath) == fileSize);
 
-    BOOST_TEST(!saveMapFile(file.filePath.parent_path() / "missing folder" / "map.swd", *map).success);
+    BOOST_TEST(!saveMapFile(file.filePath.parent_path() / "missing folder" / "map.swd", map).success);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

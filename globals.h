@@ -19,9 +19,3 @@ extern boost::filesystem::path gameDataFilePath;
 extern boost::filesystem::path userMapsPath;
 extern WorldDescription worldDesc;
 } // namespace global
-
-/// Size of a triangle in pixels
-constexpr int TRIANGLE_WIDTH = 56;
-constexpr int TRIANGLE_HEIGHT = 28;
-/// Number of pixels that a point is moved up when its height is raised by 1
-constexpr int PIXELS_PER_HEIGHT = 5;

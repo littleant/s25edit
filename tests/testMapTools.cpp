@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CMap.h"
+#include "MapEditing.h"
 #include "MapFile.h"
-#include "gameData/TerrainDesc.h"
 #include "helpers.h"
+#include "gameData/TerrainDesc.h"
 #include "s25util/tmpFile.h"
 #include <libsiedler2/Archiv.h>
 #include <libsiedler2/ArchivItem_Map.h>
@@ -21,40 +22,25 @@ using libsiedler2::ArchivItem_Map_Header;
 using libsiedler2::MapLayer;
 
 namespace {
-/// Everything the editor changes, calculates and shows
-using Content = std::vector<std::array<int, 10>>;
+using Content = std::vector<MapNode>;
 
-Content getContent(const bobMAP& map)
+Content getContent(const MapData& map)
 {
-    Content result;
-    for(const MapNode& node : map.vertex)
-    {
-        result.push_back({node.h, node.z, node.rsuTexture, node.usdTexture, node.objectType, node.objectInfo,
-                          node.animal, node.resource, node.shading, node.build});
-    }
-    return result;
+    return map.vertex;
 }
 
-using HQPositions = std::pair<std::array<Uint16, MAXPLAYERS>, std::array<Uint16, MAXPLAYERS>>;
-
-/// Returns the known positions of the headquarters after checking them
-HQPositions getCheckedHQs(CMap& map)
+/// Returns the positions of the headquarters after checking that each player has only one
+Headquarters getCheckedHQs(CMap& map)
 {
-    HQPositions expected;
-    expected.first.fill(0xFFFF);
-    expected.second.fill(0xFFFF);
-    for(const MapNode& node : map.getMap()->vertex)
+    std::array<unsigned, MAXPLAYERS> numHeadquarters{};
+    for(const MapNode& node : map.getMap().vertex)
     {
         // Some maps contain invalid player numbers, which the game ignores too
-        if(node.objectInfo != 0x80 || node.objectType >= MAXPLAYERS)
-            continue;
-        BOOST_TEST(expected.first[node.objectType] == 0xFFFF, "Player " << +node.objectType << " has several HQs");
-        expected.first[node.objectType] = node.VertexX;
-        expected.second[node.objectType] = node.VertexY;
+        if(node.objectInfo == 0x80 && node.objectType < MAXPLAYERS)
+            numHeadquarters[node.objectType]++;
     }
-    BOOST_TEST((expected.first == map.getPlayerHQx()));
-    BOOST_TEST((expected.second == map.getPlayerHQy()));
-    return expected;
+    BOOST_TEST(*std::max_element(numHeadquarters.begin(), numHeadquarters.end()) <= 1u);
+    return getHeadquarters(map.getMap());
 }
 
 struct Tool
@@ -87,9 +73,9 @@ void selectTool(CMap& map, const Tool& tool)
 void click(CMap& map, const Tool& tool, Position pos)
 {
     selectTool(map, tool);
-    map.setCursorVertex(pos);
+    map.setCursorPoint(pos);
     map.startModifying();
-    map.modifyVertex();
+    map.useTool();
     map.stopModifying();
 }
 
@@ -103,7 +89,7 @@ const ArchivItem_Map& saveAndRead(CMap& map, libsiedler2::Archiv& archiv)
 {
     TmpFile file(".swd");
     file.close();
-    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, *map.getMap()).success);
+    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, map.getMap()).success);
     return readMap(file.filePath, archiv);
 }
 
@@ -129,8 +115,8 @@ BOOST_AUTO_TEST_CASE(TurnRttrMaps)
     {
         BOOST_TEST_CONTEXT("Map " << filepath)
         {
-            CMap map(CMap::loadMap(filepath), filepath);
-            const Content content = getContent(*map.getMap());
+            CMap map(loadMapFile(filepath).value(), filepath);
+            const Content content = getContent(map.getMap());
             libsiedler2::Archiv archiv, turnedArchiv;
             const ArchivItem_Map& original = saveAndRead(map, archiv);
 
@@ -148,7 +134,7 @@ BOOST_AUTO_TEST_CASE(TurnRttrMaps)
             }
 
             map.turn();
-            BOOST_TEST((getContent(*map.getMap()) == content));
+            BOOST_TEST((getContent(map.getMap()) == content));
         }
     }
 }
@@ -156,60 +142,54 @@ BOOST_AUTO_TEST_CASE(TurnRttrMaps)
 BOOST_AUTO_TEST_CASE(MirroringCorrectsResourcesOnlyOnTheMirrorLines)
 {
     // Upper left part: Mountain with gold up to the mirror lines
-    const auto createMap = [] {
-        auto newMap = CMap::generateMap(32, 32, MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0);
-        for(int y = 0; y < 16; y++)
-        {
-            for(int x = 0; x < 16; x++)
-            {
-                newMap->getVertex(x, y).rsuTexture = TRIANGLE_TEXTURE_MINING1;
-                newMap->getVertex(x, y).usdTexture = TRIANGLE_TEXTURE_MINING1;
-            }
-        }
-        return newMap;
-    };
-    CMap map(createMap(), "");
-    for(MapNode& node : map.getMap()->vertex)
+    MapData newMap = createMap(Extent(32, 32), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, 0);
+    for(int y = 0; y < 16; y++)
+    {
+        for(int x = 0; x < 16; x++)
+            setTerrain(newMap, {x, y}, TRIANGLE_TEXTURE_MINING1, true, true);
+    }
+    CMap map(std::move(newMap), "");
+    for(MapNode& node : map.getMap().vertex)
     {
         if(node.resource == 0x40)
             node.resource = 0x55;
     }
     const auto countOre = [&map] {
-        const auto& nodes = map.getMap()->vertex;
+        const auto& nodes = map.getMap().vertex;
         return std::count_if(nodes.begin(), nodes.end(), [](const MapNode& node) { return node.resource == 0x55; });
     };
-    BOOST_TEST(+map.getMap()->getVertex(5, 8).resource == 0x55);
-    BOOST_TEST(+map.getMap()->getVertex(5, 16).resource == 0x00);
+    BOOST_TEST(+map.getMap().getVertex(5, 8).resource == 0x55);
+    BOOST_TEST(+map.getMap().getVertex(5, 16).resource == 0x00);
     const auto numOre = countOre();
 
     map.mirrorUpperHalfToLower();
-    BOOST_TEST(+map.getMap()->getVertex(5, 8).resource == 0x55);
-    BOOST_TEST(+map.getMap()->getVertex(5, 24).resource == 0x55);
+    BOOST_TEST(+map.getMap().getVertex(5, 8).resource == 0x55);
+    BOOST_TEST(+map.getMap().getVertex(5, 24).resource == 0x55);
     // Now inside of the mountain
-    BOOST_TEST(+map.getMap()->getVertex(5, 16).resource == 0x40);
-    BOOST_TEST(+map.getMap()->getVertex(5, 0).resource == 0x40);
+    BOOST_TEST(+map.getMap().getVertex(5, 16).resource == 0x40);
+    BOOST_TEST(+map.getMap().getVertex(5, 0).resource == 0x40);
     BOOST_TEST(countOre() == 2 * numOre);
 
     map.mirrorLeftHalfToRight();
-    BOOST_TEST(+map.getMap()->getVertex(26, 8).resource == 0x55);
-    BOOST_TEST(+map.getMap()->getVertex(15, 9).resource == 0x40);
+    BOOST_TEST(+map.getMap().getVertex(26, 8).resource == 0x55);
+    BOOST_TEST(+map.getMap().getVertex(15, 9).resource == 0x40);
     // The triangles centered on the mirror line keep their meadow
-    BOOST_TEST(+map.getMap()->getVertex(31, 9).resource == 0x00);
+    BOOST_TEST(+map.getMap().getVertex(31, 9).resource == 0x00);
     BOOST_TEST(countOre() == 4 * numOre);
 
-    // Can't be undone, so older changes can't either
-    const Content content = getContent(*map.getMap());
     map.undo();
-    BOOST_TEST((getContent(*map.getMap()) == content));
+    BOOST_TEST(countOre() == 2 * numOre);
+    map.undo();
+    BOOST_TEST(countOre() == numOre);
 }
 
 BOOST_AUTO_TEST_CASE(UndoOfMovedHeadquarters)
 {
-    CMap map(CMap::generateMap(128, 128, MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0), "");
-    std::vector<Content> contents = {getContent(*map.getMap())};
-    std::vector<HQPositions> positions = {getCheckedHQs(map)};
+    CMap map(createMap(Extent(128, 128), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1), "");
+    std::vector<Content> contents = {getContent(map.getMap())};
+    std::vector<Headquarters> positions = {getCheckedHQs(map)};
     const auto save = [&] {
-        contents.push_back(getContent(*map.getMap()));
+        contents.push_back(getContent(map.getMap()));
         positions.push_back(getCheckedHQs(map));
     };
     placeHQ(map, 0, {20, 20});
@@ -224,19 +204,19 @@ BOOST_AUTO_TEST_CASE(UndoOfMovedHeadquarters)
     map.startModifying();
     for(int x = 40; x < 120; x += 10)
     {
-        map.setCursorVertex({x, 60});
-        map.modifyVertex();
+        map.setCursorPoint({x, 60});
+        map.useTool();
         // Can't be undone before the mouse button is released
-        const Content content = getContent(*map.getMap());
+        const Content content = getContent(map.getMap());
         map.undo();
-        BOOST_TEST((getContent(*map.getMap()) == content));
+        BOOST_TEST((getContent(map.getMap()) == content));
     }
     map.stopModifying();
     save();
-    BOOST_TEST(map.getPlayerHQx()[1] == 110);
+    BOOST_TEST(getHeadquarters(map.getMap())[1]->x == 110);
     click(map, {EDITOR_MODE_FLAG_DELETE}, {100, 100});
     save();
-    BOOST_TEST(map.getPlayerHQx()[0] == 0xFFFF);
+    BOOST_TEST(!getHeadquarters(map.getMap())[0]);
 
     const size_t numChanges = contents.size() - 1;
     for(unsigned round = 0; round < 2; round++)
@@ -244,13 +224,13 @@ BOOST_AUTO_TEST_CASE(UndoOfMovedHeadquarters)
         for(size_t i = numChanges; i-- > 0;)
         {
             map.undo();
-            BOOST_TEST((getContent(*map.getMap()) == contents[i]), "Undo " << i);
+            BOOST_TEST((getContent(map.getMap()) == contents[i]), "Undo " << i);
             BOOST_TEST((getCheckedHQs(map) == positions[i]), "Undo " << i);
         }
         for(size_t i = 1; i <= numChanges; i++)
         {
             map.redo();
-            BOOST_TEST((getContent(*map.getMap()) == contents[i]), "Redo " << i);
+            BOOST_TEST((getContent(map.getMap()) == contents[i]), "Redo " << i);
             BOOST_TEST((getCheckedHQs(map) == positions[i]), "Redo " << i);
         }
     }
@@ -259,10 +239,20 @@ BOOST_AUTO_TEST_CASE(UndoOfMovedHeadquarters)
 BOOST_AUTO_TEST_CASE(RandomChanges)
 {
     std::mt19937 rng(1);
-    CMap map(CMap::generateMap(64, 64), "");
+    CMap map(makeMap(64, 64), "");
+    std::vector<Content> contents = {getContent(map.getMap())};
+    size_t current = 0;
+    const auto saveChange = [&] {
+        getCheckedHQs(map);
+        Content content = getContent(map.getMap());
+        // Nothing can be undone if nothing was changed
+        if(content == contents[current])
+            return;
+        contents.resize(++current);
+        contents.push_back(std::move(content));
+    };
     for(unsigned round = 0; round < 20; round++)
     {
-        std::vector<Content> contents = {getContent(*map.getMap())};
         for(unsigned i = 0; i < 40; i++)
         {
             // Place many headquarters
@@ -270,10 +260,8 @@ BOOST_AUTO_TEST_CASE(RandomChanges)
             if(tool.mode == EDITOR_MODE_FLAG)
                 tool.content = rng() % 3;
             click(map, tool, Position(rng() % 64, rng() % 64));
-            getCheckedHQs(map);
-            contents.push_back(getContent(*map.getMap()));
+            saveChange();
         }
-        size_t current = contents.size() - 1;
         for(unsigned i = 0; i < 200; i++)
         {
             if(rng() % 2 == 0)
@@ -287,16 +275,16 @@ BOOST_AUTO_TEST_CASE(RandomChanges)
                 if(current + 1 < contents.size())
                     current++;
             }
-            BOOST_TEST_REQUIRE((getContent(*map.getMap()) == contents[current]));
+            BOOST_TEST_REQUIRE((getContent(map.getMap()) == contents[current]));
             getCheckedHQs(map);
         }
-        for(unsigned i = 0; i < map.getMap()->vertex.size(); i++)
+        for(unsigned i = 0; i < map.getMap().vertex.size(); i++)
         {
-            const MapNode& node = map.getMap()->vertex[i];
-            const int y = node.VertexY, x = node.VertexX;
-            const MapNode& right = map.getMap()->getVertex((x + 1) % 64, y);
-            const MapNode& lowerRight = map.getMap()->getVertex((x + y % 2) % 64, (y + 1) % 64);
-            const MapNode& lowerLeft = map.getMap()->getVertex((x + 63 + y % 2) % 64, (y + 1) % 64);
+            const MapNode& node = map.getMap().vertex[i];
+            const int y = i / 64, x = i % 64;
+            const MapNode& right = map.getMap().getVertex((x + 1) % 64, y);
+            const MapNode& lowerRight = map.getMap().getVertex((x + y % 2) % 64, (y + 1) % 64);
+            const MapNode& lowerLeft = map.getMap().getVertex((x + 63 + y % 2) % 64, (y + 1) % 64);
             for(const MapNode* neighbor : {&right, &lowerRight, &lowerLeft})
                 BOOST_TEST(std::abs(node.h - neighbor->h) <= 5, "Too steep at " << x << "," << y);
         }
@@ -306,7 +294,7 @@ BOOST_AUTO_TEST_CASE(RandomChanges)
             case 1: map.mirrorUpperHalfToLower(); break;
             default: map.mirrorLeftHalfToRight(); break;
         }
-        getCheckedHQs(map);
+        saveChange();
     }
 }
 
@@ -318,8 +306,10 @@ BOOST_AUTO_TEST_CASE(SameResultAtTheMapEdge)
         // An even number of rows, because odd rows are shifted
         const Position offset(size / 2, size / 2);
         const Position middle = Position((corner.x + offset.x) % size, (corner.y + offset.y) % size);
-        CMap edgeMap(CMap::generateMap(size, size, MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0), "");
-        CMap middleMap(CMap::generateMap(size, size, MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0), "");
+        CMap edgeMap(
+          createMap(Extent(size, size), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1), "");
+        CMap middleMap(
+          createMap(Extent(size, size), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1), "");
         for(unsigned i = 0; i < tools.size(); i++)
         {
             BOOST_TEST_CONTEXT("Tool " << i << " at " << corner.x << "," << corner.y)
@@ -331,7 +321,7 @@ BOOST_AUTO_TEST_CASE(SameResultAtTheMapEdge)
                 std::srand(i);
                 for(unsigned k = 0; k < 8; k++)
                     click(middleMap, tools[i], middle);
-                const Content edge = getContent(*edgeMap.getMap()), center = getContent(*middleMap.getMap());
+                const Content edge = getContent(edgeMap.getMap()), center = getContent(middleMap.getMap());
                 bool isEqual = true;
                 for(int y = 0; y < size; y++)
                 {
@@ -349,31 +339,37 @@ BOOST_AUTO_TEST_CASE(SameResultAtTheMapEdge)
 BOOST_AUTO_TEST_CASE(ChangeLandscape)
 {
     // A mountain meadow in Greenland, but snow in the winter world
-    CMap map(CMap::generateMap(32, 32, MAP_GREENLAND, TRIANGLE_TEXTURE_MINING_MEADOW, 0), "");
-    const Content oldContent = getContent(*map.getMap());
-    const auto getKind = [&] { return map.getMap()->getTerrain(TRIANGLE_TEXTURE_MINING_MEADOW)->kind; };
+    CMap map(
+      createMap(Extent(32, 32), MAP_GREENLAND, TRIANGLE_TEXTURE_MINING_MEADOW, 0, TRIANGLE_TEXTURE_MINING_MEADOW), "");
+    const Content oldContent = getContent(map.getMap());
+    const auto getKind = [&] { return map.getMap().getTerrain(TRIANGLE_TEXTURE_MINING_MEADOW)->kind; };
     BOOST_TEST((getKind() == TerrainKind::Mountain));
     map.setLandscape(MAP_WINTERLAND);
     BOOST_TEST((getKind() == TerrainKind::Snow));
+    BOOST_TEST((getContent(map.getMap()) == oldContent));
+    map.undo();
+    BOOST_TEST((getKind() == TerrainKind::Mountain));
+    map.redo();
+    BOOST_TEST((getKind() == TerrainKind::Snow));
     map.setLandscape(MAP_GREENLAND);
-    BOOST_TEST((getContent(*map.getMap()) == oldContent));
+    BOOST_TEST((getKind() == TerrainKind::Mountain));
 }
 
 BOOST_AUTO_TEST_CASE(OpenMapWithSeveralHeadquarters)
 {
-    auto newMap = CMap::generateMap(64, 64);
+    MapData newMap = makeMap(64, 64);
     for(const int x : {20, 40})
     {
-        newMap->getVertex(x, 20).objectInfo = 0x80;
-        newMap->getVertex(x, 20).objectType = 1;
+        newMap.getVertex(x, 20).objectInfo = 0x80;
+        newMap.getVertex(x, 20).objectType = 1;
     }
     CMap map(std::move(newMap), "map.swd");
     BOOST_TEST((map.getPlayersWithRemovedHQs() == std::vector<unsigned>{1}));
     getCheckedHQs(map);
-    BOOST_TEST(map.getPlayerHQx()[1] == 40);
+    BOOST_TEST(getHeadquarters(map.getMap())[1]->x == 40);
     // There is space for another one at the position of the removed one
     placeHQ(map, 0, {20, 20});
-    BOOST_TEST(map.getPlayerHQx()[0] == 20);
+    BOOST_TEST(getHeadquarters(map.getMap())[0]->x == 20);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

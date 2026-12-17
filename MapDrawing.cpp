@@ -4,6 +4,7 @@
 
 #include "MapDrawing.h"
 #include "CIO/CFont.h"
+#include "MapRules.h"
 #include "Pictures.h"
 #include "RttrConfig.h"
 #include "globals.h"
@@ -51,12 +52,9 @@ struct RepeatedPoint
     Position pos;
 };
 
-RepeatedPoint getRepeatedPoint(const bobMAP& map, Position point)
+RepeatedPoint getRepeatedPoint(const MapData& map, Position point)
 {
-    const Position mapCopy(floorDiv(point.x, map.width), floorDiv(point.y, map.height));
-    const Position size(map.width, map.height);
-    const MapNode& node = map.getVertex(point - mapCopy * size);
-    return {&node, Position(node.x, node.y) + mapCopy * Position(map.width_pixel, map.height_pixel)};
+    return {&map.getVertex(map.wrap(point)), map.getPixelPos(point)};
 }
 
 /// Return all points (column and row) of the repeated map that may be shown in the view.
@@ -140,7 +138,7 @@ void drawOnPoint(int picture, Position pos)
 
 /// Return the current picture of a tree, at the same speed as in the game
 /// @param tree Number of the tree type
-int getTreePicture(unsigned tree, const MapNode& node)
+int getTreePicture(unsigned tree, Position point)
 {
     constexpr std::array<int, 9> trees = {MAPPIC_TREE_PINE,    MAPPIC_TREE_BIRCH,  MAPPIC_TREE_OAK,
                                           MAPPIC_TREE_PALM1,   MAPPIC_TREE_PALM2,  MAPPIC_TREE_PINEAPPLE,
@@ -148,8 +146,8 @@ int getTreePicture(unsigned tree, const MapNode& node)
     if(tree >= trees.size())
         return 0;
     // Neighboring trees move at different speeds and start with different pictures
-    const unsigned x = node.VertexX;
-    const unsigned y = node.VertexY;
+    const unsigned x = point.x;
+    const unsigned y = point.y;
     constexpr unsigned numPictures = 8;
     const unsigned duration = 630 * (7 - x % 2) / (3 + y % 3);
     const unsigned offset = x * y * 10 * tree;
@@ -157,8 +155,9 @@ int getTreePicture(unsigned tree, const MapNode& node)
 }
 
 /// Return the picture for an object of the map or 0 if nothing is shown
-int getObjectPicture(const MapNode& node)
+int getObjectPicture(const MapData& map, Position point)
 {
+    const MapNode& node = map.getVertex(point);
     const Uint8 objectType = node.objectType;
     const Uint8 objectInfo = node.objectInfo;
     switch(objectInfo)
@@ -168,7 +167,7 @@ int getObjectPicture(const MapNode& node)
         case 0xC5:
         case 0xC6:
             // Bits 6 and 7 of the type and the lowest bits of the info select the tree
-            return ((objectType & 0x38) == 0x30) ? getTreePicture((objectInfo - 0xC4) * 4 + (objectType >> 6), node) :
+            return ((objectType & 0x38) == 0x30) ? getTreePicture((objectInfo - 0xC4) * 4 + (objectType >> 6), point) :
                                                    0;
         // landscape objects
         case 0xC8:
@@ -214,15 +213,16 @@ int getResourcePicture(Uint8 resource)
 }
 
 /// Return the picture for the building help or 0 if nothing can be built
-int getBuildHelpPicture(const MapNode& node)
+int getBuildHelpPicture(const MapData& map, Position point)
 {
-    switch(node.build % 8)
+    switch(getBuildingPlace(map, point))
     {
-        case 0x01: return MAPPIC_FLAG;
-        case 0x02: return MAPPIC_HOUSE_SMALL;
-        case 0x03: return MAPPIC_HOUSE_MIDDLE;
-        case 0x04: return (node.rsuTexture & 0x40) ? MAPPIC_HOUSE_HARBOUR : MAPPIC_HOUSE_BIG;
-        case 0x05: return MAPPIC_MINE;
+        case BuildingPlace::Flag: return MAPPIC_FLAG;
+        case BuildingPlace::Small: return MAPPIC_HOUSE_SMALL;
+        case BuildingPlace::Medium: return MAPPIC_HOUSE_MIDDLE;
+        case BuildingPlace::Castle:
+            return (map.getVertex(point).rsuTexture & 0x40) ? MAPPIC_HOUSE_HARBOUR : MAPPIC_HOUSE_BIG;
+        case BuildingPlace::Mine: return MAPPIC_MINE;
         default: return 0;
     }
 }
@@ -382,7 +382,7 @@ bool loadTerrainTextures()
     return std::none_of(terrainTextures.begin(), terrainTextures.end(), [](const auto& t) { return t.empty(); });
 }
 
-void drawTerrain(const bobMAP& map, const DisplayRectangle& view, bool showBorders)
+void drawTerrain(const MapData& map, const DisplayRectangle& view, bool showBorders)
 {
     Triangles triangles, borders;
     const int viewHeight = static_cast<int>(view.getSize().y);
@@ -464,20 +464,20 @@ void drawTerrain(const bobMAP& map, const DisplayRectangle& view, bool showBorde
     glMatrixMode(GL_MODELVIEW);
 }
 
-void drawObjects(const bobMAP& map, const DisplayRectangle& view, bool showBuildHelp)
+void drawObjects(const MapData& map, const DisplayRectangle& view, bool showBuildHelp)
 {
     const auto area = getShownPoints(view, objectMarginPx);
     for(int row = area.top; row < area.bottom; row++)
     {
         for(int column = area.left; column < area.right; column++)
         {
-            const auto [nodePtr, mapPos] = getRepeatedPoint(map, {column, row});
-            const MapNode& node = *nodePtr;
-            const Position pos = mapPos - view.getOrigin();
+            const Position pos = map.getPixelPos({column, row}) - view.getOrigin();
             if(pos.y < -objectMarginPx || pos.y > static_cast<int>(view.getSize().y) + objectMarginPx)
                 continue;
 
-            if(const int picture = getObjectPicture(node))
+            const Position point = map.wrap({column, row});
+            const MapNode& node = map.getVertex(point);
+            if(const int picture = getObjectPicture(map, point))
             {
                 if(node.objectInfo != 0x80) // The flag of a headquarters has no shadow
                     drawOnPoint(getShadowPicture(picture), pos);
@@ -492,7 +492,7 @@ void drawObjects(const bobMAP& map, const DisplayRectangle& view, bool showBuild
                 drawOnPoint(PICTURE_SMALL_BEAR + node.animal, pos);
             if(showBuildHelp)
             {
-                if(const int picture = getBuildHelpPicture(node))
+                if(const int picture = getBuildHelpPicture(map, point))
                     drawOnPoint(picture, pos);
             }
         }
