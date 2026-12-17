@@ -10,6 +10,7 @@
 #include "defines.h"
 #include <boost/filesystem/path.hpp>
 #include <Point.h>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -49,6 +50,8 @@ public:
     /// @param filepath Empty for a new map
     void openMap(MapData map, const boost::filesystem::path& filepath = {});
     void openMapFile(const boost::filesystem::path& filepath);
+    /// Call the function if the map has no unsaved changes or the user doesn't need them
+    void discardMap(std::function<void()> onDiscard);
     /// Return to the main menu
     void closeMap();
     void saveMap(const boost::filesystem::path& filepath);
@@ -105,6 +108,8 @@ private:
     /// Maximum number of milliseconds to wait for an input before the picture is drawn again
     int getTimeUntilNextFrame() const;
     void limitFrameRate();
+    /// Save a copy of a changed map regularly
+    void autosave();
     void Render();
 
     SDL_GLContext glContext_ = nullptr;
@@ -112,6 +117,7 @@ private:
     bool isRunning_ = true;
     bool showLoadScreen = true;
     Uint32 lastFrameTime = 0;
+    Uint32 lastAutosaveTime_ = 0;
     Extent appliedResolution_ = Extent{0, 0}; ///< Last resolution we applied to the window/display
 
     struct

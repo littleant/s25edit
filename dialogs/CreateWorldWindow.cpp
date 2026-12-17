@@ -127,6 +127,10 @@ void CreateWorldWindow::showValues()
 
 void CreateWorldWindow::createWorld()
 {
-    getGame().openMap(createMap(Extent(width_, height_), landscape_, selectableTerrains[terrain_], borderWidth_,
-                                selectableTerrains[borderTerrain_]));
+    // This window may already be closed when the map is created
+    getGame().discardMap([&game = getGame(), size = Extent(width_, height_), landscape = landscape_,
+                          terrain = selectableTerrains[terrain_], borderWidth = borderWidth_,
+                          borderTerrain = selectableTerrains[borderTerrain_]] {
+        game.openMap(createMap(size, landscape, terrain, borderWidth, borderTerrain));
+    });
 }

@@ -41,6 +41,12 @@ public:
     std::string getAuthor() const;
     void setAuthor(const std::string& author);
 
+    /// Whether the map differs from the saved one
+    bool hasUnsavedChanges() const;
+    void setSaved();
+    bool wasChangedSinceAutosave() const { return wasChangedSinceAutosave_; }
+    void setAutosaved() { wasChangedSinceAutosave_ = false; }
+
     const Tool& getTool() const { return tool_; }
     void setTool(Tool tool);
     /// Return the tool that a click uses. While some keys are pressed, it is not the selected one
@@ -106,6 +112,9 @@ private:
     MapData map_;
     std::vector<unsigned> playersWithRemovedHQs_;
     MapHistory history_;
+    /// The map when it was opened or saved for the last time
+    MapData savedMap_;
+    bool wasChangedSinceAutosave_ = false;
     MapView view_;
 
     Tool tool_;

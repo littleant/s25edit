@@ -472,6 +472,27 @@ BOOST_AUTO_TEST_CASE(KeysLimitTheSelectedTool)
     BOOST_TEST(+map.getMap().getVertex(20, 20).h == MAX_VERTEX_HEIGHT - 49);
 }
 
+BOOST_AUTO_TEST_CASE(UnsavedChanges)
+{
+    OpenedMap map(makeMap());
+    BOOST_TEST(!map.hasUnsavedChanges());
+    click(map, {{}}, {10, 10});
+    BOOST_TEST(map.hasUnsavedChanges());
+    map.undo();
+    BOOST_TEST(!map.hasUnsavedChanges());
+    map.redo();
+    map.setSaved();
+    BOOST_TEST(!map.hasUnsavedChanges());
+    map.undo();
+    BOOST_TEST(map.hasUnsavedChanges());
+    map.setSaved();
+    map.setAuthor("Author");
+    BOOST_TEST(map.hasUnsavedChanges());
+    map.setSaved();
+    map.setLandscape(MAP_WINTERLAND);
+    BOOST_TEST(map.hasUnsavedChanges());
+}
+
 BOOST_AUTO_TEST_CASE(ToolsInWindows)
 {
     for(const MapType landscape : {MAP_GREENLAND, MAP_WASTELAND, MAP_WINTERLAND})

@@ -19,7 +19,10 @@ LoadWindow::LoadWindow(CGame& game)
       loadButton_(addButton(
         [this] {
             if(!selectedFile_.empty())
-                getGame().openMapFile(global::userMapsPath / selectedFile_);
+            {
+                getGame().discardMap(
+                  [&game = getGame(), filepath = global::userMapsPath / selectedFile_] { game.openMapFile(filepath); });
+            }
         },
         Position(0, 0), Extent(90, 20), BUTTON_GREY, "Load")),
       abortButton_(addButton([this] { close(); }, Position(0, 0), Extent(90, 20), BUTTON_RED1, "Abort"))

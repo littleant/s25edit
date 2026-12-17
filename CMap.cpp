@@ -25,6 +25,7 @@ CMap::CMap(CGame& game, MapData newMap, const boost::filesystem::path& filepath)
     loadMapPics();
     updateShading(map_);
     updateBrushPoints();
+    setSaved();
 }
 
 CMap::~CMap()
@@ -53,6 +54,19 @@ void CMap::setAuthor(const std::string& author)
     map_.header.setAuthor(s25util::utf8ToAnsi(author).substr(0, MAX_MAP_TEXT_LENGTH));
 }
 
+bool CMap::hasUnsavedChanges() const
+{
+    return map_.vertex != savedMap_.vertex || map_.type != savedMap_.type
+           || map_.header.getName() != savedMap_.header.getName()
+           || map_.header.getAuthor() != savedMap_.header.getAuthor();
+}
+
+void CMap::setSaved()
+{
+    savedMap_ = map_;
+    setAutosaved();
+}
+
 template<class T_Change>
 void CMap::changeMap(const T_Change& change)
 {
@@ -60,6 +74,7 @@ void CMap::changeMap(const T_Change& change)
     history_.startChange(map_);
     change(map_);
     history_.finishChange(map_);
+    wasChangedSinceAutosave_ = true;
 }
 
 void CMap::turn()
@@ -90,6 +105,7 @@ void CMap::undoOrRedo(void (MapHistory::*action)(MapData&))
         return;
     const MapType oldType = map_.type;
     (history_.*action)(map_);
+    wasChangedSinceAutosave_ = true;
     if(map_.type != oldType)
         loadMapPics();
 }
@@ -368,6 +384,7 @@ void CMap::stopModifying()
     if(!wasToolUsed_)
         useTool();
     history_.finishChange(map_);
+    wasChangedSinceAutosave_ = true;
 }
 
 void CMap::useTool()

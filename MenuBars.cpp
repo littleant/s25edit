@@ -74,7 +74,7 @@ const std::vector<MenuBarButton> rightBar = {
   {126, {}},
   {163,
    {{MENUBAR_BUGKILL, {-1, -1}}},
-   [](CGame& game) { game.openMapFile(global::userMapsPath / "quicksave.swd"); },
+   [](CGame& game) { game.discardMap([&game] { game.openMapFile(global::userMapsPath / "quicksave.swd"); }); },
    "Load"},
   {200, {{MENUBAR_BUGKILL, {-1, 0}}}, [](CGame& game) { game.quickSave(); }, "Save"},
 };
