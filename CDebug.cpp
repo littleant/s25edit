@@ -8,6 +8,7 @@
 #include "CIO/CFont.h"
 #include "CIO/CWindow.h"
 #include "CMap.h"
+#include "MapRules.h"
 #include "defines.h"
 #include "globals.h"
 #include "helpers/format.hpp"
@@ -53,7 +54,6 @@ CDebug::CDebug(void dbgCallback(int), int quitParam)
     editorModeText = nullptr;
     fontsize = FontSize::Small;
     MapObj = global::s2->MapObj.get();
-    map = nullptr;
     global::s2->RegisterCallback(dbgCallback);
 
     // add buttons for in-/decrementing msWait
@@ -180,38 +180,39 @@ void CDebug::actualizeData()
     MapObj = global::s2->MapObj.get();
     if(MapObj)
     {
-        map = MapObj->getMap();
-        const MapNode& vertex = map->getVertex(MapObj->Vertex_);
+        const MapData& map = MapObj->getMap();
+        const Position point = MapObj->getCursorPoint();
+        const MapNode& vertex = map.getVertex(point);
 
         if(!MapNameText)
             MapNameText = dbgWnd->addText("", Position(260, 10), fontsize);
-        MapNameText->setText("Map Name: " + map->header.getName());
+        MapNameText->setText("Map Name: " + map.header.getName());
         if(!MapSizeText)
             MapSizeText = dbgWnd->addText("", Position(260, 20), fontsize);
-        MapSizeText->setText(helpers::format("Width: %d  Height: %d", map->width, map->height));
+        MapSizeText->setText(helpers::format("Width: %d  Height: %d", map.width, map.height));
         if(!MapAuthorText)
             MapAuthorText = dbgWnd->addText("", Position(260, 30), fontsize);
-        MapAuthorText->setText("Author: " + map->header.getAuthor());
+        MapAuthorText->setText("Author: " + map.header.getAuthor());
         if(!MapTypeText)
             MapTypeText = dbgWnd->addText("", Position(260, 40), fontsize);
         const char* ltStr =
-          map->type == MAP_GREENLAND ?
+          map.type == MAP_GREENLAND ?
             "Greenland" :
-            (map->type == MAP_WASTELAND ? "Wasteland" : (map->type == MAP_WINTERLAND ? "Winterland" : "Unknown"));
-        MapTypeText->setText(helpers::format("Type: %d (%s)", map->type, ltStr));
-        const auto& playerHQx = MapObj->getPlayerHQx();
+            (map.type == MAP_WASTELAND ? "Wasteland" : (map.type == MAP_WINTERLAND ? "Winterland" : "Unknown"));
+        MapTypeText->setText(helpers::format("Type: %d (%s)", map.type, ltStr));
+        const Headquarters headquarters = getHeadquarters(map);
         const auto playerCount =
-          std::count_if(playerHQx.begin(), playerHQx.end(), [](const auto hqX) { return hqX != 0xFFFF; });
+          std::count_if(headquarters.begin(), headquarters.end(), [](const auto& hq) { return hq.has_value(); });
         if(!MapPlayerText)
             MapPlayerText = dbgWnd->addText("", Position(260, 50), fontsize);
         MapPlayerText->setText(helpers::format("Player: %d", playerCount));
         if(!VertexText)
             VertexText = dbgWnd->addText("", Position(260, 60), fontsize);
-        VertexText->setText(helpers::format("Vertex: %d, %d", MapObj->Vertex_.x, MapObj->Vertex_.y));
+        VertexText->setText(helpers::format("Vertex: %d, %d", point.x, point.y));
         if(!VertexDataText)
             VertexDataText = dbgWnd->addText("", Position(260, 70), fontsize);
-        VertexDataText->setText(
-          helpers::format("Vertex Data: x=%d, y=%d, z=%d h=%#04x", vertex.x, vertex.y, vertex.z, vertex.h));
+        const Position pixelPos = map.getPixelPos(point);
+        VertexDataText->setText(helpers::format("Vertex Data: x=%d, y=%d, h=%#04x", pixelPos.x, pixelPos.y, vertex.h));
         if(!rsuTextureText)
             rsuTextureText = dbgWnd->addText("", Position(260, 100), fontsize);
         rsuTextureText->setText(helpers::format("RSU-Texture: %#04x", vertex.rsuTexture));
@@ -235,7 +236,7 @@ void CDebug::actualizeData()
         unknown1Text->setText(helpers::format("unknown1: %#04x", vertex.unknown1));
         if(!buildText)
             buildText = dbgWnd->addText("", Position(260, 170), fontsize);
-        buildText->setText(helpers::format("build: %#04x", vertex.build));
+        buildText->setText(helpers::format("build: %#04x", static_cast<int>(getBuildingPlace(map, point))));
         if(!unknown2Text)
             unknown2Text = dbgWnd->addText("", Position(260, 180), fontsize);
         unknown2Text->setText(helpers::format("unknown2: %#04x", vertex.unknown2));

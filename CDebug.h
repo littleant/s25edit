@@ -10,7 +10,6 @@
 class CFont;
 class CWindow;
 class CMap;
-struct bobMAP;
 
 class CDebug
 {
@@ -68,7 +67,6 @@ private:
     // temporary pointer to Map-Object
     CMap* MapObj;
     // temporary pointer to map
-    bobMAP* map;
 
     // enumeration for messages sent to the debugger
     enum

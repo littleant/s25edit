@@ -1,0 +1,36 @@
+// Copyright (C) 2026 Settlers Freaks <sf-team at siedler25.org>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "MapData.h"
+
+/// What can be built at a point according to the rules of the game
+enum class BuildingPlace
+{
+    Nothing,
+    Flag,
+    Small,
+    Medium,
+    Castle,
+    Mine
+};
+/// Objects and headquarters are respected, but not a headquarters at the point itself
+BuildingPlace getBuildingPlace(const MapData& map, Position pos);
+
+/// Return whether the point is covered by a castle ruin that stands on another point
+bool isCoveredByCastleRuin(const MapData& map, Position pos);
+
+enum class ResourceKind
+{
+    Nothing,
+    Water,
+    Fish,
+    Ore
+};
+/// Return what the terrain around the point can contain
+ResourceKind getPossibleResource(const MapData& map, Position pos);
+
+/// Return the light of a point, which depends on the heights of its neighbors
+Uint8 calcShading(const MapData& map, Position pos);

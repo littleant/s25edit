@@ -1,0 +1,205 @@
+// Copyright (C) 2026 Settlers Freaks <sf-team at siedler25.org>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "MapRules.h"
+#include "gameData/TerrainDesc.h"
+#include <algorithm>
+#include <cstdlib>
+
+namespace {
+/// Return the 6 triangles that touch a point
+/// @param points Result of getPointsAround
+std::array<const TerrainDesc*, 6> getTerrainsAround(const MapData& map, const std::array<Position, 19>& points)
+{
+    const MapNode& node = map.getVertex(points[0]);
+    const MapNode& upperLeft = map.getVertex(points[1]);
+    return {map.getTerrain(upperLeft.rsuTexture),
+            map.getTerrain(upperLeft.usdTexture),
+            map.getTerrain(map.getVertex(points[2]).rsuTexture),
+            map.getTerrain(node.usdTexture),
+            map.getTerrain(node.rsuTexture),
+            map.getTerrain(map.getVertex(points[3]).usdTexture)};
+}
+
+BuildingPlace getPlaceFromTerrain(const std::array<const TerrainDesc*, 6>& terrains)
+{
+    unsigned numBuilding = 0, numMine = 0, numFlag = 0;
+    for(const TerrainDesc* terrain : terrains)
+    {
+        switch(terrain ? terrain->getBQ() : TerrainBQ::Nothing)
+        {
+            case TerrainBQ::Castle: numBuilding++; break;
+            case TerrainBQ::Mine: numMine++; break;
+            case TerrainBQ::Flag: numFlag++; break;
+            case TerrainBQ::Danger: return BuildingPlace::Nothing;
+            default: break;
+        }
+    }
+    if(numMine == terrains.size())
+        return BuildingPlace::Mine;
+    if(numBuilding == terrains.size())
+        return BuildingPlace::Castle;
+    return (numBuilding || numMine || numFlag) ? BuildingPlace::Flag : BuildingPlace::Nothing;
+}
+
+BuildingPlace limitByHeight(const MapData& map, const std::array<Position, 19>& points, BuildingPlace place)
+{
+    const auto getHeightDiff = [&](unsigned i) { return map.getVertex(points[i]).h - map.getVertex(points[0]).h; };
+    // The flag of a building is at the lower right
+    const int flagDiff = getHeightDiff(6);
+    if(place == BuildingPlace::Mine && flagDiff > 3)
+        return BuildingPlace::Flag;
+    if(place != BuildingPlace::Castle)
+        return place;
+    if(flagDiff > 1)
+        return BuildingPlace::Flag;
+    for(unsigned i = 1; i < 7; i++)
+    {
+        if(std::abs(getHeightDiff(i)) > 3)
+            return BuildingPlace::Flag;
+    }
+    for(unsigned i = 7; i < points.size(); i++)
+    {
+        if(std::abs(getHeightDiff(i)) > 2)
+            return BuildingPlace::Small;
+    }
+    return place;
+}
+
+/// Returns whether a landscape object of this type prevents building on its point
+bool isBlockingLandscapeObject(Uint8 objectType)
+{
+    return objectType == 0x0B                             // big rock
+           || (objectType >= 0x15 && objectType <= 0x21)  // ship, gates, stalagmites, big dead trees and rib cage
+           || (objectType >= 0x2C && objectType <= 0x35); // tent, ruins, doll, viking, scrolls, whales, cave
+}
+
+enum class Blocking
+{
+    None,
+    Single, // blocks only its own point
+    Tree,
+    Granite
+};
+
+Blocking getBlocking(const MapData& map, Position pos)
+{
+    // The game removes trees and granite covered by a castle ruin, so check for the ruin first
+    if(isCoveredByCastleRuin(map, pos))
+        return Blocking::Single;
+    const MapNode& node = map.getVertex(pos);
+    switch(node.objectInfo)
+    {
+        case 0xC4:
+        case 0xC5:
+        case 0xC6: return Blocking::Tree;
+        case 0xCC:
+        case 0xCD: return Blocking::Granite;
+        case 0xC8: return isBlockingLandscapeObject(node.objectType) ? Blocking::Single : Blocking::None;
+        default: return Blocking::None;
+    }
+}
+
+BuildingPlace limitByObjects(const MapData& map, const std::array<Position, 19>& points, BuildingPlace place)
+{
+    if(place == BuildingPlace::Nothing || getBlocking(map, points[0]) != Blocking::None)
+        return BuildingPlace::Nothing;
+    for(unsigned i = 1; i < 7 && place != BuildingPlace::Flag; i++)
+    {
+        const Blocking blocking = getBlocking(map, points[i]);
+        // the flag of a building is at the lower right
+        if(blocking == Blocking::Granite || (i == 6 && blocking != Blocking::None))
+            place = BuildingPlace::Flag;
+        // mines are possible next to trees
+        else if(blocking == Blocking::Tree && place != BuildingPlace::Mine)
+            place = BuildingPlace::Small;
+        // a castle also covers the points to its left, upper left and upper right
+        else if(blocking == Blocking::Single && place == BuildingPlace::Castle && i <= 3)
+            place = BuildingPlace::Medium;
+    }
+    return place;
+}
+
+BuildingPlace limitByHeadquarters(const MapData& map, const std::array<Position, 19>& points, BuildingPlace place)
+{
+    const auto hasHeadquarters = [&](unsigned i) { return map.getVertex(points[i]).objectInfo == 0x80; };
+    for(unsigned i = 1; i < 7; i++)
+    {
+        if(hasHeadquarters(i))
+            return BuildingPlace::Nothing;
+    }
+    if(place == BuildingPlace::Nothing)
+        return place;
+    for(unsigned i = 7; i < points.size(); i++)
+    {
+        if(!hasHeadquarters(i))
+            continue;
+        if(i == 15 || i == 17 || i == 18)
+            return BuildingPlace::Flag;
+        if(place == BuildingPlace::Castle)
+            place = BuildingPlace::Medium;
+    }
+    return place;
+}
+} // namespace
+
+BuildingPlace getBuildingPlace(const MapData& map, Position pos)
+{
+    const auto points = getPointsAround(map, pos);
+    BuildingPlace result = getPlaceFromTerrain(getTerrainsAround(map, points));
+    result = limitByHeight(map, points, result);
+    result = limitByObjects(map, points, result);
+    return limitByHeadquarters(map, points, result);
+}
+
+bool isCoveredByCastleRuin(const MapData& map, Position pos)
+{
+    // The castle ruin also covers the points to its left, upper left and upper right, so look for it in the opposite
+    // directions
+    for(const unsigned i : {4, 5, 6})
+    {
+        const MapNode& neighbor = map.getVertex(getPointAround(map, pos, i));
+        if(neighbor.objectInfo == 0xC8 && neighbor.objectType == 0x2F)
+            return true;
+    }
+    return false;
+}
+
+ResourceKind getPossibleResource(const MapData& map, Position pos)
+{
+    const auto points = getPointsAround(map, pos);
+    const auto terrains = getTerrainsAround(map, points);
+    const auto areAll = [&](ETerrain property) {
+        return std::all_of(terrains.begin(), terrains.end(),
+                           [property](const TerrainDesc* terrain) { return terrain && terrain->is(property); });
+    };
+    if(areAll(ETerrain::Buildable))
+        return ResourceKind::Water;
+    if(areAll(ETerrain::Mineable))
+        return ResourceKind::Ore;
+    if(areAll(ETerrain::Shippable))
+    {
+        // Fish only live near the coast
+        const auto isWater = [&](Uint8 texture) {
+            const TerrainDesc* terrain = map.getTerrain(texture);
+            return terrain && terrain->is(ETerrain::Shippable);
+        };
+        for(const unsigned i : {2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14})
+        {
+            const MapNode& node = map.getVertex(points[i]);
+            if(!isWater(node.rsuTexture) && !isWater(node.usdTexture))
+                return ResourceKind::Fish;
+        }
+    }
+    return ResourceKind::Nothing;
+}
+
+Uint8 calcShading(const MapData& map, Position pos)
+{
+    const int height = map.getVertex(pos).h;
+    const auto getHeightDiff = [&](unsigned i) { return map.getVertex(getPointAround(map, pos, i)).h - height; };
+    const int result =
+      0x40 + 9 * getHeightDiff(2) - 6 * getHeightDiff(3) - 3 * getHeightDiff(12) - 9 * getHeightDiff(14);
+    return static_cast<Uint8>(std::clamp(result, 0x00, 0x80));
+}

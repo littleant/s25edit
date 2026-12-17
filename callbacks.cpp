@@ -16,6 +16,7 @@
 #include "CIO/CWindow.h"
 #include "CMap.h"
 #include "CollisionDetection.h"
+#include "MapEditing.h"
 #include "MapFile.h"
 #include "Pictures.h"
 #include "globals.h"
@@ -204,7 +205,10 @@ void callback::mainmenu(int Param)
             global::s2->Running = false;
             break;
 
-        case STARTEDITOR: global::s2->enterEditor(CMap::generateMap()); break;
+        case STARTEDITOR:
+            global::s2->enterEditor(
+              createMap(Extent(32, 32), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 4, TRIANGLE_TEXTURE_WATER));
+            break;
 
         case LOADMAP: EditorLoadMenu(INITIALIZING_CALL); break;
 
@@ -417,7 +421,7 @@ void callback::EditorHelpMenu(int Param)
             addLine("Turn map by 180 degrees", "R");
             addLine("Mirror upper half of map onto lower half", "X");
             addLine("Mirror left half of map onto right half", "Y");
-            SelectBoxHelp->addOption("(overwrites the other half, can't be undone)");
+            SelectBoxHelp->addOption("(overwrites the other half)");
             addLine("Convert map \"on-the-fly\"  (Greenland/Winterworld/Wasteland)", "G/W/O");
             addLine("Lock/Unlock horizontal movement", "F9");
             addLine("Lock/Unlock vertical movement", "F10");
@@ -600,7 +604,7 @@ void callback::EditorLoadMenu(int Param)
             if(curFilename.empty())
                 return;
             const bfs::path filepath = global::userMapsPath / curFilename;
-            auto newMap = CMap::loadMap(filepath);
+            auto newMap = loadMapFile(filepath);
             if(!newMap)
             {
                 ShowStatus(INITIALIZING_CALL);
@@ -621,7 +625,7 @@ void callback::EditorLoadMenu(int Param)
             EditorSaveMenu(MAP_QUIT);
             EditorCreateMenu(MAP_QUIT);
 
-            global::s2->enterEditor(std::move(newMap), filepath);
+            global::s2->enterEditor(std::move(*newMap), filepath);
 
             // we need to check which of these windows was active before
             /*
@@ -722,7 +726,7 @@ void callback::EditorSaveMenu(int Param)
                 MapObj->setAuthor(TXTF_Author->getText());
             const bfs::path filepath = global::userMapsPath / filename;
             MapObj->setFilepath(filepath);
-            const MapSaveResult result = saveMapFile(filepath, *MapObj->getMap());
+            const MapSaveResult result = saveMapFile(filepath, MapObj->getMap());
             playersWithoutSpaceInS2 = result.playersWithoutSpaceInS2;
 
             ShowStatus(INITIALIZING_CALL);
@@ -801,7 +805,6 @@ void callback::EditorTextureMenu(int Param)
 {
     static CWindow* WNDTexture = nullptr;
     static CMap* MapObj = nullptr;
-    static bobMAP* map = nullptr;
     static int textureIndex = 0;
     static int lastContent = 0x00;
     static Position Pos{0, 0};
@@ -829,10 +832,7 @@ void callback::EditorTextureMenu(int Param)
     };
 
     if(Param != INITIALIZING_CALL && Param != MAP_QUIT)
-    {
         assert(MapObj);
-        assert(map);
-    }
 
     switch(Param)
     {
@@ -843,8 +843,7 @@ void callback::EditorTextureMenu(int Param)
               std::make_unique<CWindow>(EditorTextureMenu, WINDOWQUIT, Pos, Extent(220, 135), "Terrain", WINDOW_GREEN1,
                                         WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
             MapObj = global::s2->getMapObj();
-            map = MapObj->getMap();
-            switch(map->type)
+            switch(MapObj->getMap().type)
             {
                 case MAP_GREENLAND: textureIndex = PICTURE_GREENLAND_TEXTURE_SNOW; break;
                 case MAP_WASTELAND: textureIndex = PICTURE_WASTELAND_TEXTURE_SNOW; break;
@@ -870,7 +869,7 @@ void callback::EditorTextureMenu(int Param)
             WNDTexture->addPicture(EditorTextureMenu, PICMINING_MEADOW, Position(36, 70), textureIndex++);
             WNDTexture->addPicture(EditorTextureMenu, PICWATER, Position(70, 70), textureIndex++);
             WNDTexture->addPicture(EditorTextureMenu, PICLAVA, Position(104, 70), textureIndex++);
-            if(map->type != MAP_WASTELAND)
+            if(MapObj->getMap().type != MAP_WASTELAND)
                 WNDTexture->addPicture(EditorTextureMenu, PICMEADOW_MIXED, Position(138, 70), textureIndex);
             WNDTexture->initToolPictures(toolCellSize, PICSNOW);
             break;
@@ -912,7 +911,6 @@ void callback::EditorTextureMenu(int Param)
             MapObj->setModeContent(0x00);
             lastContent = 0x00;
             MapObj = nullptr;
-            map = nullptr;
             textureIndex = 0;
             break;
 
@@ -926,7 +924,6 @@ void callback::EditorTextureMenu(int Param)
             }
             lastContent = 0x00;
             MapObj = nullptr;
-            map = nullptr;
             textureIndex = 0;
             break;
 
@@ -940,7 +937,6 @@ void callback::EditorTreeMenu(int Param)
 {
     static CWindow* WNDTree = nullptr;
     static CMap* MapObj = nullptr;
-    static bobMAP* map = nullptr;
     static int lastContent = 0x00;
     static int lastContent2 = 0x00;
     static Position Pos{230, 0};
@@ -964,7 +960,7 @@ void callback::EditorTreeMenu(int Param)
     };
 
     if(Param != INITIALIZING_CALL && Param != MAP_QUIT)
-        assert(WNDTree && MapObj && map);
+        assert(WNDTree && MapObj);
 
     switch(Param)
     {
@@ -975,8 +971,7 @@ void callback::EditorTreeMenu(int Param)
               std::make_unique<CWindow>(EditorTreeMenu, WINDOWQUIT, Pos, Extent(150, 140), "Trees", WINDOW_GREEN1,
                                         WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
             MapObj = global::s2->getMapObj();
-            map = MapObj->getMap();
-            switch(map->type)
+            switch(MapObj->getMap().type)
             {
                 case MAP_GREENLAND:
                     WNDTree->addPicture(EditorTreeMenu, PICPINE, Position(2, 2), PICTURE_TREE_PINE);
@@ -1012,7 +1007,7 @@ void callback::EditorTreeMenu(int Param)
             MapObj->setModeContent2(0xC4);
             lastContent = 0x30;
             lastContent2 = 0xC4;
-            WNDTree->initToolPictures(toolCellSize, map->type == MAP_WASTELAND ? PICSPIDER : PICPINE);
+            WNDTree->initToolPictures(toolCellSize, MapObj->getMap().type == MAP_WASTELAND ? PICSPIDER : PICPINE);
             break;
 
         case PICPINE:
@@ -1116,7 +1111,6 @@ void callback::EditorTreeMenu(int Param)
             lastContent = 0x00;
             lastContent2 = 0x00;
             MapObj = nullptr;
-            map = nullptr;
             break;
 
         case MAP_QUIT:
@@ -1130,7 +1124,6 @@ void callback::EditorTreeMenu(int Param)
             lastContent = 0x00;
             lastContent2 = 0x00;
             MapObj = nullptr;
-            map = nullptr;
             break;
 
         default: break;
@@ -1235,7 +1228,6 @@ void callback::EditorLandscapeMenu(int Param)
 {
     static CWindow* WNDLandscape = nullptr;
     static CMap* MapObj = nullptr;
-    static bobMAP* map = nullptr;
     static int lastContent = 0x00;
     static int lastContent2 = 0x00;
     static Position Pos{390, 0};
@@ -1257,7 +1249,7 @@ void callback::EditorLandscapeMenu(int Param)
     };
 
     if(Param != INITIALIZING_CALL && Param != MAP_QUIT)
-        assert(WNDLandscape && MapObj && map);
+        assert(WNDLandscape && MapObj);
 
     switch(Param)
     {
@@ -1268,8 +1260,7 @@ void callback::EditorLandscapeMenu(int Param)
               std::make_unique<CWindow>(EditorLandscapeMenu, WINDOWQUIT, Pos, Extent(116, 174), "Landscape",
                                         WINDOW_GREEN1, WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
             MapObj = global::s2->getMapObj();
-            map = MapObj->getMap();
-            switch(map->type)
+            switch(MapObj->getMap().type)
             {
                 case MAP_GREENLAND:
                     WNDLandscape->addPicture(EditorLandscapeMenu, PICGRANITE, Position(2, 2),
@@ -1419,7 +1410,6 @@ void callback::EditorLandscapeMenu(int Param)
             lastContent = 0x00;
             lastContent2 = 0x00;
             MapObj = nullptr;
-            map = nullptr;
             break;
 
         case MAP_QUIT:
@@ -1433,7 +1423,6 @@ void callback::EditorLandscapeMenu(int Param)
             lastContent = 0x00;
             lastContent2 = 0x00;
             MapObj = nullptr;
-            map = nullptr;
             break;
 
         default: break;
@@ -1551,8 +1540,6 @@ void callback::EditorPlayerMenu(int Param)
     static CMap* MapObj = nullptr;
     static int PlayerIdx = 0x00;
     static CFont* PlayerNumberText = nullptr;
-    static Uint16* PlayerHQx = nullptr;
-    static Uint16* PlayerHQy = nullptr;
     static Position Pos{0, 210};
 
     enum
@@ -1575,8 +1562,6 @@ void callback::EditorPlayerMenu(int Param)
               std::make_unique<CWindow>(EditorPlayerMenu, WINDOWQUIT, Pos, Extent(100, 80), "Players", WINDOW_GREEN1,
                                         WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
             MapObj = global::s2->getMapObj();
-            PlayerHQx = MapObj->getPlayerHQx().data();
-            PlayerHQy = MapObj->getPlayerHQy().data();
 
             MapObj->setMode(EDITOR_MODE_FLAG);
             MapObj->setModeContent(PlayerIdx);
@@ -1611,10 +1596,8 @@ void callback::EditorPlayerMenu(int Param)
             break;
 
         case GOTO_PLAYER: // test if player exists on map
-            if(PlayerHQx[PlayerIdx] != 0xFFFF && PlayerHQy[PlayerIdx] != 0xFFFF)
-            {
-                MapObj->centerOn(Position(PlayerHQx[PlayerIdx], PlayerHQy[PlayerIdx]));
-            }
+            if(const auto hq = getHeadquarters(MapObj->getMap())[PlayerIdx])
+                MapObj->centerOn(*hq);
             break;
 
         case WINDOW_CLICKED_CALL:
@@ -1638,8 +1621,6 @@ void callback::EditorPlayerMenu(int Param)
             MapObj = nullptr;
             PlayerIdx = 0x01;
             PlayerNumberText = nullptr;
-            PlayerHQx = nullptr;
-            PlayerHQy = nullptr;
             break;
 
         case MAP_QUIT:
@@ -1653,8 +1634,6 @@ void callback::EditorPlayerMenu(int Param)
             MapObj = nullptr;
             PlayerIdx = 0x01;
             PlayerNumberText = nullptr;
-            PlayerHQx = nullptr;
-            PlayerHQy = nullptr;
             break;
 
         default: break;
@@ -1683,6 +1662,19 @@ void callback::EditorCursorMenu(int Param)
     if(Param != INITIALIZING_CALL && Param != MAP_QUIT)
         assert(WNDCursor && MapObj);
 
+    const auto setBrush = [](const auto& change) {
+        Brush brush = MapObj->getBrush();
+        change(brush);
+        MapObj->setBrush(brush);
+    };
+    const auto setFilling = [&](bool below, bool right, bool random) {
+        setBrush([=](Brush& brush) {
+            brush.fillsBelow = below;
+            brush.fillsRight = right;
+            brush.fillsRandom = random;
+        });
+    };
+
     switch(Param)
     {
         case INITIALIZING_CALL:
@@ -1700,14 +1692,11 @@ void callback::EditorCursorMenu(int Param)
             WNDCursor->addButton(EditorCursorMenu, TRIANGLE, Position(2, 66), Extent(32, 32), BUTTON_GREY, nullptr);
             trianglePictureArrowUp = WNDCursor->addStaticPicture(Position(8, 74), CURSOR_SYMBOL_ARROW_UP);
             trianglePictureArrowDown = WNDCursor->addStaticPicture(Position(17, 77), CURSOR_SYMBOL_ARROW_DOWN);
-            if(MapObj)
-            {
-                MapObj->setVertexFillRSU(true);
-                MapObj->setVertexFillUSD(true);
-                MapObj->setVertexFillRandom(false);
-                MapObj->setHexagonMode(true);
-                MapObj->setVertexActivityRandom(false);
-            }
+            setBrush([](Brush& brush) {
+                const int size = brush.size;
+                brush = {};
+                brush.size = size;
+            });
             break;
 
         case TRIANGLE:
@@ -1723,9 +1712,7 @@ void callback::EditorCursorMenu(int Param)
                 // add random if necessary
                 if(!triangleTextRandom)
                     triangleTextRandom = WNDCursor->addText("?", Position(14, 76), FontSize::Large);
-                MapObj->setVertexFillRSU(false);
-                MapObj->setVertexFillUSD(false);
-                MapObj->setVertexFillRandom(true);
+                setFilling(false, false, true);
             } else if(trianglePictureArrowUp == -1 && !triangleTextRandom)
             {
                 // only arrow down is shown, so upgrade to both arrows
@@ -1734,9 +1721,7 @@ void callback::EditorCursorMenu(int Param)
                 // add arrow down if necessary
                 if(trianglePictureArrowDown == -1)
                     trianglePictureArrowDown = WNDCursor->addStaticPicture(Position(17, 77), CURSOR_SYMBOL_ARROW_DOWN);
-                MapObj->setVertexFillRSU(true);
-                MapObj->setVertexFillUSD(true);
-                MapObj->setVertexFillRandom(false);
+                setFilling(true, true, false);
             } else if(trianglePictureArrowDown == -1 && !triangleTextRandom)
             {
                 // only arrow up is shown, so delete arrow up and add arrow down
@@ -1747,9 +1732,7 @@ void callback::EditorCursorMenu(int Param)
                     trianglePictureArrowUp = -1;
                 }
                 trianglePictureArrowDown = WNDCursor->addStaticPicture(Position(17, 77), CURSOR_SYMBOL_ARROW_DOWN);
-                MapObj->setVertexFillRSU(false);
-                MapObj->setVertexFillUSD(true);
-                MapObj->setVertexFillRandom(false);
+                setFilling(false, true, false);
             } else
             {
                 // the interrogation point is shown, so set to arrow up
@@ -1764,9 +1747,7 @@ void callback::EditorCursorMenu(int Param)
                     WNDCursor->delStaticPicture(trianglePictureArrowDown);
                     trianglePictureArrowDown = -1;
                 }
-                MapObj->setVertexFillRSU(true);
-                MapObj->setVertexFillUSD(false);
-                MapObj->setVertexFillRandom(false);
+                setFilling(true, false, false);
             }
             break;
 
@@ -1776,16 +1757,16 @@ void callback::EditorCursorMenu(int Param)
                 WNDCursor->delButton(CursorModeButton);
                 CursorModeButton = nullptr;
             }
-            if(MapObj->getHexagonMode())
+            if(MapObj->getBrush().isHexagon)
             {
                 CursorModeButton = WNDCursor->addButton(EditorCursorMenu, CURSORMODE, Position(2, 2), Extent(96, 32),
                                                         BUTTON_GREY, "Square");
-                MapObj->setHexagonMode(false);
+                setBrush([](Brush& brush) { brush.isHexagon = false; });
             } else
             {
                 CursorModeButton = WNDCursor->addButton(EditorCursorMenu, CURSORMODE, Position(2, 2), Extent(96, 32),
                                                         BUTTON_GREY, "Hexagon");
-                MapObj->setHexagonMode(true);
+                setBrush([](Brush& brush) { brush.isHexagon = true; });
             }
             break;
         case CURSORRANDOM:
@@ -1794,16 +1775,16 @@ void callback::EditorCursorMenu(int Param)
                 WNDCursor->delButton(CursorRandomButton);
                 CursorRandomButton = nullptr;
             }
-            if(MapObj->getVertexActivityRandom())
+            if(MapObj->getBrush().usesRandomPoints)
             {
                 CursorRandomButton = WNDCursor->addButton(EditorCursorMenu, CURSORRANDOM, Position(2, 34),
                                                           Extent(196, 32), BUTTON_GREY, "Cursor-Activity: static");
-                MapObj->setVertexActivityRandom(false);
+                setBrush([](Brush& brush) { brush.usesRandomPoints = false; });
             } else
             {
                 CursorRandomButton = WNDCursor->addButton(EditorCursorMenu, CURSORRANDOM, Position(2, 34),
                                                           Extent(196, 32), BUTTON_GREY, "Cursor-Activity: random");
-                MapObj->setVertexActivityRandom(true);
+                setBrush([](Brush& brush) { brush.usesRandomPoints = true; });
             }
             break;
 
@@ -2531,9 +2512,7 @@ void callback::EditorCreateMenu(int Param)
             EditorSaveMenu(MAP_QUIT);
             ShowStatus(MAP_QUIT);
 
-            MapObj->destructMap();
-            MapObj->constructMap(CMap::generateMap(width, height, MapType(LandscapeType), TriangleTerrainType(texture),
-                                                   border, border_texture));
+            MapObj->openMap(createMap(Extent(width, height), MapType(LandscapeType), texture, border, border_texture));
 
             // we need to check which of these windows was active before
             /*
@@ -2604,11 +2583,11 @@ void callback::MinimapMenu(int Param)
             {
                 // this variables are needed to reduce the size of minimap-windows of big maps
                 MapObj = global::s2->getMapObj();
-                bobMAP* map = MapObj->getMap();
-                scaleNum = std::max(std::max(map->width / 256, map->height / 256), 1);
+                const MapData& map = MapObj->getMap();
+                scaleNum = std::max(std::max(map.width / 256, map.height / 256), 1);
 
-                width = map->width / scaleNum;
-                height = map->height / scaleNum;
+                width = map.width / scaleNum;
+                height = map.height / scaleNum;
                 //--> 12px is width of left and right window frame and 30px is height of the upper and lower window
                 // frame
                 if((static_cast<int>(global::s2->getRes().x) - 12 < width)

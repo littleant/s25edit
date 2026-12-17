@@ -6,11 +6,9 @@
 
 #include "../Texture.h"
 #include "CWindow.h"
-#include <vector>
 
 class CMinimapWindow final : public CWindow
 {
-    std::vector<uint32_t> pixels_; ///< Pixel buffer for minimap terrain
     Texture minimapTex_;
 
     void draw(Position parentOrigin) override;

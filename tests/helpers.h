@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "MapData.h"
 #include <boost/filesystem/path.hpp>
 #include <vector>
 
@@ -16,3 +17,5 @@ class ArchivItem_Map;
 std::vector<boost::filesystem::path> getRttrMaps();
 /// Read a map with libsiedler2. The map belongs to the archive
 const libsiedler2::ArchivItem_Map& readMap(const boost::filesystem::path& filepath, libsiedler2::Archiv& archiv);
+/// A new map like the one the editor starts with
+MapData makeMap(unsigned width = 32, unsigned height = 32);

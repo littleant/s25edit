@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "helpers.h"
+#include "MapEditing.h"
 #include "RttrConfig.h"
 #include <libsiedler2/Archiv.h>
 #include <libsiedler2/ArchivItem_Map.h>
@@ -32,4 +33,9 @@ const ArchivItem_Map& readMap(const bfs::path& filepath, libsiedler2::Archiv& ar
     const auto* map = dynamic_cast<const ArchivItem_Map*>(archiv[0]);
     BOOST_TEST_REQUIRE(map);
     return *map;
+}
+
+MapData makeMap(unsigned width, unsigned height)
+{
+    return createMap(Extent(width, height), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 4, TRIANGLE_TEXTURE_WATER);
 }
