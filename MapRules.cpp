@@ -68,6 +68,12 @@ BuildingPlace limitByHeight(const MapData& map, const std::array<Position, 19>& 
     return place;
 }
 
+bool isLandscapeObject(const MapNode& node)
+{
+    // The game accepts both, because its random map generator used the wrong one for some time
+    return node.objectInfo == 0xC8 || node.objectInfo == 0xC9;
+}
+
 /// Returns whether a landscape object of this type prevents building on its point
 bool isBlockingLandscapeObject(Uint8 objectType)
 {
@@ -97,7 +103,8 @@ Blocking getBlocking(const MapData& map, Position pos)
         case 0xC6: return Blocking::Tree;
         case 0xCC:
         case 0xCD: return Blocking::Granite;
-        case 0xC8: return isBlockingLandscapeObject(node.objectType) ? Blocking::Single : Blocking::None;
+        case 0xC8:
+        case 0xC9: return isBlockingLandscapeObject(node.objectType) ? Blocking::Single : Blocking::None;
         default: return Blocking::None;
     }
 }
@@ -164,7 +171,7 @@ bool isCoveredByCastleRuin(const MapData& map, Position pos)
     for(const unsigned i : {4, 5, 6})
     {
         const MapNode& neighbor = map.getVertex(getPointAround(map, pos, i));
-        if(neighbor.objectInfo == 0xC8 && neighbor.objectType == 0x2F)
+        if(isLandscapeObject(neighbor) && neighbor.objectType == 0x2F)
             return true;
     }
     return false;

@@ -125,9 +125,9 @@ void drawTriangles(const Triangles& triangles)
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(triangles.size()));
 }
 
-/// Object pictures (trees, stones, ...) reach at most this many pixels beyond their point: The picture of the door
-/// (DATA/MAP00.LST, number 560) reaches the farthest, 79 pixels above its point.
-constexpr int objectMarginPx = 79;
+/// The pictures of objects and their shadows reach at most this many pixels beyond their point. The shadow of a palm
+/// (DATA/MAP00.LST, number 364) reaches the farthest, 82 pixels to the right.
+constexpr int objectMarginPx = 82;
 
 /// Draw the picture so that it stands on the given point
 void drawOnPoint(int picture, Position pos)
@@ -154,6 +154,42 @@ int getTreePicture(unsigned tree, Position point)
     return trees[tree] + (SDL_GetTicks() % duration * numPictures / duration + offset) % numPictures;
 }
 
+/// Return the picture for a landscape object or 0 if it is unknown
+int getLandscapeObjectPicture(Uint8 objectType)
+{
+    if(objectType <= 0x0F)
+        return MAPPIC_MUSHROOM1 + objectType;
+    if(objectType <= 0x14)
+        return MAPPIC_BUSH2 + (objectType - 0x10);
+    if(objectType >= 0x22 && objectType <= 0x2B)
+        return MAPPIC_MUSHROOM3 + (objectType - 0x22);
+    // In the other files, every second picture is a shadow
+    if(objectType >= 0x18 && objectType <= 0x1E)
+        return MIS1BOBS_STONE1 + (objectType - 0x18) * 2;
+    if(objectType >= 0x2C && objectType <= 0x30)
+        return MIS2BOBS_TENT + (objectType - 0x2C) * 2;
+    switch(objectType)
+    {
+        case 0x15: return MIS0BOBS_SHIP;
+        case 0x16: return MAPPIC_DOOR;
+        case 0x17:
+        {
+            // Same speed as in the game
+            constexpr unsigned duration = 630 * 5 / 4;
+            return OPEN_GATE + (SDL_GetTicks() % duration * NUM_OPEN_GATES / duration + 1) % NUM_OPEN_GATES;
+        }
+        case 0x1F: return MIS1BOBS_TREE1;
+        case 0x20: return MIS1BOBS_TREE2;
+        case 0x21: return MIS1BOBS_SKELETON;
+        case 0x31: return MIS3BOBS_VIKING;
+        case 0x32: return MIS4BOBS_SCROLLS;
+        case 0x33: return MIS5BOBS_SKELETON1;
+        case 0x34: return MIS5BOBS_SKELETON2;
+        case 0x35: return MIS5BOBS_CAVE;
+        default: return 0;
+    }
+}
+
 /// Return the picture for an object of the map or 0 if nothing is shown
 int getObjectPicture(const MapData& map, Position point)
 {
@@ -169,22 +205,14 @@ int getObjectPicture(const MapData& map, Position point)
             // Bits 6 and 7 of the type and the lowest bits of the info select the tree
             return ((objectType & 0x38) == 0x30) ? getTreePicture((objectInfo - 0xC4) * 4 + (objectType >> 6), point) :
                                                    0;
-        // landscape objects
         case 0xC8:
-            if(objectType <= 0x0F && objectType != 0x0B)
-                return MAPPIC_MUSHROOM1 + objectType;
-            if(objectType >= 0x10 && objectType <= 0x14)
-                return MAPPIC_BUSH2 + (objectType - 0x10);
-            if(objectType >= 0x18 && objectType <= 0x1E)
-                return MIS1BOBS_STONE1 + (objectType - 0x18) * 2; // The shadows are in between
-            if(objectType >= 0x25 && objectType <= 0x27)
-                return MAPPIC_PEBBLE1 + (objectType - 0x25);
-            if(objectType == 0x16)
-                return MAPPIC_DOOR;
-            return (objectType == 0x22) ? MAPPIC_MUSHROOM3 : 0;
+        case 0xC9: return getLandscapeObjectPicture(objectType);
         // granite
-        case 0xCC: return MAPPIC_GRANITE_1_1 + (objectType - 0x01);
-        case 0xCD: return MAPPIC_GRANITE_2_1 + (objectType - 0x01);
+        case 0xCC:
+        case 0xCD:
+            if(objectType < 0x01 || objectType > 0x06)
+                return 0;
+            return (objectInfo == 0xCC ? MAPPIC_GRANITE_1_1 : MAPPIC_GRANITE_2_1) + (objectType - 0x01);
         // headquarters, the type is the number of the player. The original game has only 7 players with different flags
         case 0x80: return FLAG_BLUE_DARK + objectType % 7;
         default: return 0;
@@ -194,6 +222,8 @@ int getObjectPicture(const MapData& map, Position point)
 /// Return the shadow of a picture that is shown for an object
 int getShadowPicture(int objectPicture)
 {
+    if(objectPicture / MAX_PICTURES_PER_FILE == FILE_OPEN_GATE)
+        return MAPPIC_DOOR_OPEN + 100;
     if(objectPicture / MAX_PICTURES_PER_FILE != FILE_MAP)
         return objectPicture + 1;
     return objectPicture + (objectPicture < MAPPIC_MUSHROOM1 ? 150 : 100);
