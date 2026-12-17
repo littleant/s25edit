@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "MapFile.h"
+#include "S2Layers.h"
 #include "defines.h"
 #include <libsiedler2/ArchivItem_Map.h>
 #include <libsiedler2/ArchivItem_Map_Header.h>
@@ -21,7 +22,8 @@ using libsiedler2::ArchivItem_Map_Header;
 using libsiedler2::MapLayer;
 
 namespace {
-constexpr std::array<std::pair<MapLayer, Uint8 MapNode::*>, ArchivItem_Map::NUM_SWD_LAYERS> nodeLayers = {{
+/// All layers that are kept when opening and saving a map. The others are calculated when saving
+constexpr std::array<std::pair<MapLayer, Uint8 MapNode::*>, ArchivItem_Map::NUM_SWD_LAYERS - 2> nodeLayers = {{
   {MapLayer::Altitude, &MapNode::h},
   {MapLayer::Terrain1, &MapNode::rsuTexture},
   {MapLayer::Terrain2, &MapNode::usdTexture},
@@ -30,12 +32,10 @@ constexpr std::array<std::pair<MapLayer, Uint8 MapNode::*>, ArchivItem_Map::NUM_
   {MapLayer::ObjectType, &MapNode::objectInfo},
   {MapLayer::Animals, &MapNode::animal},
   {MapLayer::Unknown7, &MapNode::unknown1},
-  {MapLayer::BuildingQuality, &MapNode::build},
   {MapLayer::Unknown9, &MapNode::unknown2},
   {MapLayer::Unknown10, &MapNode::unknown3},
   {MapLayer::Resources, &MapNode::resource},
   {MapLayer::Shadows, &MapNode::shading},
-  {MapLayer::Lakes, &MapNode::unknown5},
 }};
 
 /// The header contains the number of players and the headquarters of the first players
@@ -107,7 +107,7 @@ std::unique_ptr<bobMAP> loadMapFile(const bfs::path& filepath)
     }
 }
 
-bool saveMapFile(const bfs::path& filepath, const bobMAP& map)
+MapSaveResult saveMapFile(const bfs::path& filepath, const bobMAP& map)
 {
     auto header = std::make_unique<ArchivItem_Map_Header>(map.header);
     header->setWidth(map.width);
@@ -124,6 +124,9 @@ bool saveMapFile(const bfs::path& filepath, const bobMAP& map)
         for(size_t i = 0; i < map.vertex.size(); i++)
             values[i] = map.vertex[i].*member;
     }
+    calcS2Layers(fileMap);
+    MapSaveResult result;
+    result.playersWithoutSpaceInS2 = getPlayersWithoutSpaceInS2(fileMap);
 
     bfs::path tmpFilepath = filepath;
     tmpFilepath += ".tmp";
@@ -131,11 +134,12 @@ bool saveMapFile(const bfs::path& filepath, const bobMAP& map)
     if(writeMap(tmpFilepath, fileMap))
     {
         bfs::rename(tmpFilepath, filepath, ec);
-        if(!ec)
-            return true;
-        std::cerr << "Could not replace " << filepath << ": " << ec.message() << std::endl;
+        result.success = !ec;
+        if(ec)
+            std::cerr << "Could not replace " << filepath << ": " << ec.message() << std::endl;
     } else
         std::cerr << "Could not write " << tmpFilepath << std::endl;
-    bfs::remove(tmpFilepath, ec);
-    return false;
+    if(!result.success)
+        bfs::remove(tmpFilepath, ec);
+    return result;
 }

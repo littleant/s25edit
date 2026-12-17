@@ -279,7 +279,6 @@ std::unique_ptr<bobMAP> CMap::generateMap(int width, int height, MapType type, T
             curVertex.unknown3 = 0x00;
             // curVertex.resource = 0x00;
             // curVertex.shading = 0x00;
-            curVertex.unknown5 = 0x00;
         }
     }
     myMap->initVertexCoords();
@@ -612,7 +611,7 @@ void CMap::onLeftMouseDown(const Point32& pos)
         // the bugkill picture was clicked for quicksave
         callback::PleaseWait(INITIALIZING_CALL);
         callback::ShowStatus(MAP_QUIT);
-        if(!saveMapFile(global::userMapsPath / "quicksave.swd", *map))
+        if(!saveMapFile(global::userMapsPath / "quicksave.swd", *map).success)
         {
             callback::ShowStatus(INITIALIZING_CALL);
             callback::ShowStatus(callback::SHOW_SAVING_FAILED);

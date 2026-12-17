@@ -90,6 +90,9 @@ void callback::PleaseWait(int Param)
     }
 }
 
+/// Set after saving a map and shown by ShowStatus
+static std::vector<unsigned> playersWithoutSpaceInS2;
+
 void callback::ShowStatus(int Param)
 {
     static CWindow* WND = nullptr;
@@ -107,7 +110,7 @@ void callback::ShowStatus(int Param)
             if(WND)
                 WND->setWaste();
             WND = global::s2->RegisterWindow(std::make_unique<CWindow>(ShowStatus, WINDOWQUIT, WindowPos::Center,
-                                                                       Extent(250, 90), "Status", WINDOW_GREEN1,
+                                                                       Extent(270, 100), "Status", WINDOW_GREEN1,
                                                                        WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
             txt = WND->addText("", Position(26, 20), FontSize::Large, FontColor::Yellow);
             break;
@@ -115,6 +118,14 @@ void callback::ShowStatus(int Param)
             assert(txt);
             txt->setText("Map saved!");
             txt->setColor(FontColor::Green);
+            if(!playersWithoutSpaceInS2.empty())
+            {
+                std::string players;
+                for(const unsigned player : playersWithoutSpaceInS2)
+                    players += (players.empty() ? "" : ", ") + std::to_string(player + 1);
+                WND->addText("Not playable in the original game:", Position(16, 40), FontSize::Small);
+                WND->addText("No space for the HQ of player " + players, Position(16, 52), FontSize::Small);
+            }
             break;
         case SHOW_SAVING_FAILED:
         case SHOW_LOADING_FAILED:
@@ -695,10 +706,11 @@ void callback::EditorSaveMenu(int Param)
             if(!filepath.has_extension())
                 filepath.replace_extension("SWD");
             MapObj->setFilepath(filepath);
-            bool result = saveMapFile(filepath, *MapObj->getMap());
+            const MapSaveResult result = saveMapFile(filepath, *MapObj->getMap());
+            playersWithoutSpaceInS2 = result.playersWithoutSpaceInS2;
 
             ShowStatus(INITIALIZING_CALL);
-            ShowStatus(result ? SHOW_SAVED : SHOW_SAVING_FAILED);
+            ShowStatus(result.success ? SHOW_SAVED : SHOW_SAVING_FAILED);
 
             PleaseWait(WINDOW_QUIT_MESSAGE);
             EditorSaveMenu(WINDOWQUIT);

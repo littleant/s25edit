@@ -137,12 +137,11 @@ struct MapNode
     Uint8 objectInfo; /* section 6 */
     Uint8 animal;     /* section 7 */
     Uint8 unknown1;   /* section 8 */
-    Uint8 build;      /* section 9 */
+    Uint8 build;      /* building help of the game. Not stored in map files, they contain other values */
     Uint8 unknown2;   /* section 10 */
     Uint8 unknown3;   /* section 11 */
     Uint8 resource;   /* section 12 */
     Uint8 shading;    /* section 13 */
-    Uint8 unknown5;   /* section 14 */
 
     operator IntVector() const
     {

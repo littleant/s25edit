@@ -65,7 +65,6 @@ private:
     CFont* unknown3Text;
     CFont* resourceText;
     CFont* shadingText;
-    CFont* unknown5Text;
     CFont* editorModeText;
     FontSize fontsize;
     // temporary pointer to Map-Object

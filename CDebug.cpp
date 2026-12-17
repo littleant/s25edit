@@ -52,7 +52,6 @@ CDebug::CDebug(void dbgCallback(int), int quitParam)
     unknown3Text = nullptr;
     resourceText = nullptr;
     shadingText = nullptr;
-    unknown5Text = nullptr;
     editorModeText = nullptr;
     fontsize = FontSize::Small;
     MapObj = global::s2->MapObj.get();
@@ -259,9 +258,6 @@ void CDebug::actualizeData()
         if(!shadingText)
             shadingText = dbgWnd->addText("", Position(260, 210), fontsize);
         shadingText->setText(helpers::format("shading: %#04x", vertex.shading));
-        if(!unknown5Text)
-            unknown5Text = dbgWnd->addText("", Position(260, 220), fontsize);
-        unknown5Text->setText(helpers::format("unknown5: %#04x", vertex.unknown5));
         if(!editorModeText)
             editorModeText = dbgWnd->addText("", Position(260, 230), fontsize);
         editorModeText->setText(helpers::format("Editor --> Mode: %d Content: %#04x Content2: %#04x", MapObj->mode,
@@ -371,11 +367,6 @@ void CDebug::actualizeData()
         {
             dbgWnd->delText(shadingText);
             shadingText = nullptr;
-        }
-        if(unknown5Text)
-        {
-            dbgWnd->delText(unknown5Text);
-            unknown5Text = nullptr;
         }
         if(editorModeText)
         {

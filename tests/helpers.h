@@ -1,0 +1,18 @@
+// Copyright (C) 2026 Settlers Freaks <sf-team at siedler25.org>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include <boost/filesystem/path.hpp>
+#include <vector>
+
+namespace libsiedler2 {
+class Archiv;
+class ArchivItem_Map;
+} // namespace libsiedler2
+
+/// All maps that are part of RTTR
+std::vector<boost::filesystem::path> getRttrMaps();
+/// Read a map with libsiedler2. The map belongs to the archive
+const libsiedler2::ArchivItem_Map& readMap(const boost::filesystem::path& filepath, libsiedler2::Archiv& archiv);

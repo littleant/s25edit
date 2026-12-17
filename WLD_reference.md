@@ -24,7 +24,8 @@ Offset	Length	Content
 36	20	name of the author --> incl. the ending '\0'
 56	14	seven "two-byte" values for x-positions of the players headquarters, if 'FFFF', player is not in game
 70	14	seven "two-byte" values for y-positions of the players headquarters, if 'FFFF', player is not in game
-84	8	unknown
+84	1	not 0 if the map can't be played. Some editors set it for valid maps, too
+85	7	faces of the players
 92	2250	250 items with 9 Byte for area information: 1 Byte "Type", 2 Bytes "X", 2 Bytes "Y", 4 Bytes "Area"
 2342	6	Hex 11 27 00 00 00 00 --> introduces any kind of 'sub-header' with the right information about width and height
 2348	2	width of the map
@@ -35,6 +36,7 @@ area information
 ================
 In this big map header (250 items * 9 Bytes = 2250 Bytes) we have information about areas (land or water).
 This is important for seafaring. If this block isn't correct or has only 0x00, the ships won't move.
+Block 14 contains the number of the item for each vertex. `tools/s2Layers.py` contains the exact rules for both.
 The 9 Byte values are separated into:
 
 1 Byte for the type
@@ -48,7 +50,14 @@ Snow, swamp and lava are not counted and therefore have no type.
 
 2 Bytes for the y-coord
 
-4 Bytes for the area
+4 Bytes for the area (number of vertices)
+
+The coordinates are those of the first vertex of the area, when walking through the map row by row. The items are in the
+same order.
+
+A vertex belongs to a water area if all 6 triangles around it are water (0x05). It belongs to a land area if at least one
+of them is land. Two land vertices are only connected if at least one of the triangles next to the edge between them is
+not water.
 
 Two little examples
 -------------------
@@ -252,6 +261,9 @@ animal data
 0x05	duck
 0x06	sheep
 
+There is a second list of all animals at the end of the file, see below. The original game only uses that list, RTTR only
+uses this block.
+
 Block 8:
 ========
 unknown
@@ -271,13 +283,18 @@ Calculate 'BuildInformation%8' and decide:
 0x06	no building
 0x07	no building
 
-If you want to know how the original settlers 2 editor and game calculates the BuildInformation, take a look at:
-	http://bazaar.launchpad.net/~xaser/%2Bjunk/s2mapeditor/annotate/head%3A/CMap.cpp
-The function called 'modifyBuild(.....)' is what you need.
+The other bits tell us what is not possible at this vertex:
+0x08	planting a tree
+0x10	walking
+0x20	placing a flag
+0x40	building a road
+
+The original game trusts these values and doesn't calculate them when it loads a map. It only places a headquarters if the
+value is at least 0x02 (without the upper bits). `tools/s2Layers.py` contains the exact rules.
 
 Block 10:
 =========
-unknown - always 0x07
+owner of the vertex, 0x07 means no owner
 
 Block 11:
 =========
@@ -321,5 +338,12 @@ new_color_value = $GOUx.DAT[$shading_value][$color_value]
 
 Block 14:
 =========
-unknown
+number of the land or water area in the header, beginning with 0
 
+0xFE		no area
+
+
+After the blocks
+================
+List of animals with 5 Bytes for each animal: 1 Byte for the type as in block 7, 2 Bytes "X", 2 Bytes "Y"
+0xFF instead of a type marks the end of the list and of the file.
