@@ -13,6 +13,7 @@
 #include <libsiedler2/libsiedler2.h>
 #include <array>
 #include <iostream>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -164,6 +165,42 @@ bool loadMapPictures(const boost::filesystem::path& filepath)
         pictures[FILE_OPEN_GATE].push_back(convertPicture(*gate, stepPalette));
     }
     return true;
+}
+
+void createEditorPictures()
+{
+    // Each digit is the index of a color: The red line crosses a house like those of the building help
+    constexpr std::array<std::string_view, 8> pixels = {
+      "000111122", //
+      "001344220", //
+      "016342210", //
+      "166622451", //
+      "161227771", //
+      "162271171", //
+      "022671171", //
+      "221111110", //
+    };
+    const std::array<ColorBGRA, 8> colors = {
+      ColorBGRA(0, 0, 0, 0),
+      ColorBGRA(0x00, 0x00, 0x00, 0xFF),
+      ColorBGRA(0x20, 0x20, 0xFF, 0xFF),
+      ColorBGRA(0x00, 0xFF, 0xFF, 0xFF),
+      ColorBGRA(0x17, 0xDB, 0xFF, 0xFF),
+      ColorBGRA(0x33, 0xBF, 0xFF, 0xFF),
+      ColorBGRA(0x4B, 0x9F, 0xFB, 0xFF),
+      ColorBGRA(0x00, 0x4B, 0x9F, 0xFF),
+    };
+    Picture picture;
+    picture.w = pixels[0].size();
+    picture.h = pixels.size();
+    picture.pixels = PixelBufferBGRA(picture.w, picture.h);
+    for(unsigned y = 0; y < picture.h; y++)
+    {
+        for(unsigned x = 0; x < picture.w; x++)
+            picture.pixels.set(x, y, colors[pixels[y][x] - '0']);
+    }
+    pictures[FILE_EDITOR].clear();
+    pictures[FILE_EDITOR].push_back(std::move(picture));
 }
 
 bool loadPalette(const boost::filesystem::path& file, PaletteId id)

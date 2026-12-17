@@ -89,6 +89,8 @@ enum PictureFile : int
     FILE_MAP,
     // Not a file, but the glowing steps of the open gate from FILE_MAP
     FILE_OPEN_GATE,
+    // Not a file either, but pictures that the original game doesn't have
+    FILE_EDITOR,
     NUM_PICTURE_FILES
 };
 constexpr int MAX_PICTURES_PER_FILE = 10000;
@@ -352,6 +354,9 @@ enum
     MIS5BOBS_SKELETON2 = makePicture(FILE_MIS5BOBS, 2),
     MIS5BOBS_CAVE = makePicture(FILE_MIS5BOBS, 4),
     MIS5BOBS_VIKING = makePicture(FILE_MIS5BOBS, 6),
+
+    // Crossed-out house for objects that prevent building
+    PICTURE_NO_BUILDING = makePicture(FILE_EDITOR, 0),
 
     MAPPIC_ARROWCROSS_YELLOW = makePicture(FILE_MAP, 20),
     MAPPIC_CIRCLE_YELLOW,

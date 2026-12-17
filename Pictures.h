@@ -52,6 +52,9 @@ bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, Pal
 /// @param filepath Path relative to the folder of the original game
 bool loadMapPictures(const boost::filesystem::path& filepath);
 
+/// Create the pictures that the original game doesn't have
+void createEditorPictures();
+
 /// Load the (first) palette of a file of the original game
 bool loadPalette(const boost::filesystem::path& file, PaletteId id);
 const libsiedler2::ArchivItem_Palette& getPalette(PaletteId id);

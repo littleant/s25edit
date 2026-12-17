@@ -215,9 +215,9 @@ BOOST_AUTO_TEST_CASE(ObjectsAndAnimals)
     MapData map = makeMap(32, 32);
     const Position pos(10, 10);
     addObject(map, pos, 0x30, 0xC4);
-    BOOST_TEST(!canAddObject(map, pos));
+    BOOST_TEST(!canAddObject(map, pos, 0x30, 0xC4));
     removeObject(map, pos);
-    BOOST_TEST(canAddObject(map, pos));
+    BOOST_TEST(canAddObject(map, pos, 0x30, 0xC4));
     addAnimal(map, pos, 1);
     addAnimal(map, pos, 2);
     BOOST_TEST(+map.getVertex(pos).animal == 1);

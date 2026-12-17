@@ -115,30 +115,58 @@ std::vector<ToolMenu::Entry> getLandscapeTools(MapType landscape)
     const Tool bones = makeObjectTool({0x07, 0x08});
     const Tool mushrooms = makeObjectTool({0x00, 0x01, 0x22});
     const Tool stalagmites = makeObjectTool({0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E});
-    const Tool flowers = makeObjectTool({0x09});
 
+    const bool hasStalagmites = landscape == MAP_WASTELAND;
+    std::vector<ToolMenu::Entry> result;
     if(landscape == MAP_WINTERLAND)
     {
-        return {{PICTURE_LANDSCAPE_GRANITE_WINTER, makeGraniteTool()},
-                {PICTURE_LANDSCAPE_TREE_DEAD_WINTER, deadTrees},
-                {PICTURE_LANDSCAPE_STONE_WINTER, stones},
-                {PICTURE_LANDSCAPE_PEBBLE_WINTER, pebbles},
-                {PICTURE_LANDSCAPE_BONE_WINTER, bones},
-                {PICTURE_LANDSCAPE_MUSHROOM_WINTER, mushrooms},
-                {MAPPIC_FLOWERS, flowers}};
+        result = {{PICTURE_LANDSCAPE_GRANITE_WINTER, makeGraniteTool()},
+                  {PICTURE_LANDSCAPE_TREE_DEAD_WINTER, deadTrees},
+                  {PICTURE_LANDSCAPE_STONE_WINTER, stones},
+                  {PICTURE_LANDSCAPE_PEBBLE_WINTER, pebbles},
+                  {PICTURE_LANDSCAPE_BONE_WINTER, bones},
+                  {PICTURE_LANDSCAPE_MUSHROOM_WINTER, mushrooms}};
+    } else
+    {
+        result = {{PICTURE_LANDSCAPE_GRANITE, makeGraniteTool()},
+                  {PICTURE_LANDSCAPE_TREE_DEAD, deadTrees},
+                  {PICTURE_LANDSCAPE_STONE, stones},
+                  {hasStalagmites ? PICTURE_LANDSCAPE_STALAGMITE : PICTURE_LANDSCAPE_CACTUS,
+                   hasStalagmites ? stalagmites : cacti},
+                  {PICTURE_LANDSCAPE_PEBBLE, pebbles},
+                  {PICTURE_LANDSCAPE_BUSH, bushes},
+                  {PICTURE_LANDSCAPE_SHRUB, shrubs},
+                  {PICTURE_LANDSCAPE_BONE, bones},
+                  {PICTURE_LANDSCAPE_MUSHROOM, mushrooms}};
     }
-    const bool hasStalagmites = landscape == MAP_WASTELAND;
-    return {
-      {PICTURE_LANDSCAPE_GRANITE, makeGraniteTool()},
-      {PICTURE_LANDSCAPE_TREE_DEAD, deadTrees},
-      {PICTURE_LANDSCAPE_STONE, stones},
-      {hasStalagmites ? PICTURE_LANDSCAPE_STALAGMITE : PICTURE_LANDSCAPE_CACTUS, hasStalagmites ? stalagmites : cacti},
-      {PICTURE_LANDSCAPE_PEBBLE, pebbles},
-      {PICTURE_LANDSCAPE_BUSH, bushes},
-      {PICTURE_LANDSCAPE_SHRUB, shrubs},
-      {PICTURE_LANDSCAPE_BONE, bones},
-      {PICTURE_LANDSCAPE_MUSHROOM, mushrooms},
-      {MAPPIC_FLOWERS, flowers}};
+    // The original editor has no pictures for these objects
+    for(const ToolMenu::Entry& entry : {
+          ToolMenu::Entry{MAPPIC_FLOWERS, makeObjectTool({0x09})},
+          ToolMenu::Entry{MAPPIC_ROCK4, makeObjectTool({0x0B})},
+          ToolMenu::Entry{MIS1BOBS_TREE2, makeObjectTool({0x1F, 0x20})},
+          ToolMenu::Entry{MAPPIC_STONE5, makeObjectTool({0x23, 0x24})},
+          ToolMenu::Entry{MIS1BOBS_SKELETON, makeObjectTool({0x21})},
+          // Much small grass, some big grass and a few blue flowers
+          ToolMenu::Entry{MAPPIC_SHRUB5, makeObjectTool({0x2A, 0x2A, 0x2A, 0x2A, 0x2A, 0x2A, 0x28, 0x28, 0x28, 0x29})},
+          ToolMenu::Entry{MAPPIC_SNOWMAN, makeObjectTool({0x2B})},
+        })
+        result.push_back(entry);
+    return result;
+}
+
+std::vector<ToolMenu::Entry> getSpecialObjectTools()
+{
+    std::vector<ToolMenu::Entry> result = {
+      {MIS2BOBS_GUARDHOUSE, makeObjectTool({0x2D})}, {MIS2BOBS_GUARDTOWER, makeObjectTool({0x2E})},
+      {MIS2BOBS_FORTRESS, makeObjectTool({0x2F})},   {MIS2BOBS_TENT, makeObjectTool({0x2C})},
+      {MAPPIC_DOOR, makeObjectTool({0x16})},         {MAPPIC_DOOR_OPEN, makeObjectTool({0x17})},
+      {MIS5BOBS_CAVE, makeObjectTool({0x35})},       {MIS0BOBS_SHIP, makeObjectTool({0x15})},
+      {MIS3BOBS_VIKING, makeObjectTool({0x31})},     {MIS5BOBS_SKELETON1, makeObjectTool({0x33, 0x34})},
+      {MIS2BOBS_PUPPY, makeObjectTool({0x30})},      {MIS4BOBS_SCROLLS, makeObjectTool({0x32})}};
+    // Most of them are too large to place several next to each other
+    for(ToolMenu::Entry& entry : result)
+        entry.tool.usesSinglePoint = true;
+    return result;
 }
 
 std::vector<ToolMenu::Entry> getResourceTools()
@@ -174,6 +202,7 @@ ToolMenu getToolMenu(WindowId id, MapType landscape)
         case WindowId::Terrain: return {"Terrain", {0, 0}, 6, cellSize, getTerrainTools(landscape)};
         case WindowId::Trees: return {"Trees", {230, 0}, 4, cellSize, getTreeTools(landscape)};
         case WindowId::Landscape: return {"Landscape", {390, 0}, 3, cellSize, getLandscapeTools(landscape)};
+        case WindowId::SpecialObjects: return {"Special objects", {480, 245}, 4, {64, 58}, getSpecialObjectTools()};
         case WindowId::Animals: return {"Animals", {510, 0}, 3, cellSize, getAnimalTools()};
         case WindowId::Resources: return {"Resources", {0, 140}, 4, cellSize, getResourceTools()};
         default: throw std::invalid_argument("This window has no tools");
