@@ -20,4 +20,3 @@ unsigned char triangleWidth = TRIANGLE_WIDTH_DEFAULT;
 unsigned char triangleIncrease = TRIANGLE_INCREASE_DEFAULT;
 
 // three-dimensional array for the GOUx.DAT-Files (3 files * 256 * 256 values)
-Uint8 gouData[3][256][256];

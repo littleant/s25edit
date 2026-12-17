@@ -6,7 +6,6 @@
 #include "CMap.h"
 #include "CGame.h"
 #include "CIO/CFont.h"
-#include "CSurface.h"
 #include "MapDrawing.h"
 #include "MapEditing.h"
 #include "MapFile.h"
@@ -17,6 +16,7 @@
 #include "gameData/LandscapeDesc.h"
 #include "gameData/TerrainDesc.h"
 #include "s25util/utf8.h"
+#include <algorithm>
 #include <cassert>
 #include <iostream>
 #include <string>
@@ -67,6 +67,15 @@ Point32 bobMAP::nearestCopy(Point32 pos, Point32 ref) const
     return pos + Point32(floorDiv(offset.x, size.x), floorDiv(offset.y, size.y)) * size;
 }
 
+const TerrainDesc* bobMAP::getTerrain(Uint8 texture) const
+{
+    // Lower 6 bits: terrain, upper 2 bits: flags (RSU: 0x40 harbor, USD: 0x40 mountain road, 0x80 border)
+    const Uint8 s2Id = texture & 0x3F;
+    if(s2Id < s2IdToTerrain.size() && s2IdToTerrain[s2Id])
+        return &global::worldDesc.get(s2IdToTerrain[s2Id]);
+    return nullptr;
+}
+
 CMap::CMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem::path& filepath)
 {
     constructMap(std::move(newMap), filepath);
@@ -82,6 +91,7 @@ CMap::~CMap()
 /// Assign the terrain of the landscape to the terrain IDs used in the map files
 static void initTerrainIds(bobMAP& map)
 {
+    map.s2IdToTerrain.clear();
     DescIdx<LandscapeDesc> lt(0);
     for(DescIdx<LandscapeDesc> i(0); i.value < global::worldDesc.landscapes.size(); i.value++)
     {
@@ -107,7 +117,6 @@ void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
 {
     map = std::move(newMap);
     filepath_ = filepath;
-    Surf_Map.reset();
     displayRect.left = 0;
     displayRect.top = 0;
     displayRect.setSize(global::s2->GameResolution);
@@ -127,12 +136,10 @@ void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
         }
     }
 
-    Surf_Map.reset();
     active = true;
     Vertex_ = {10, 10};
     RenderBuildHelp = false;
     RenderBorders = true;
-    BitsPerPixel = 32;
     ChangeSection_ = 1;
     lastChangeSection = ChangeSection_;
     ChangeSectionHexagonMode = true;
@@ -169,8 +176,6 @@ void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
     VerticalMovementLocked = false;
 }
 
-static const TerrainDesc* getTerrainDesc(const bobMAP& map, Uint8 rawTextureId);
-
 std::unique_ptr<bobMAP> CMap::loadMap(const boost::filesystem::path& filepath)
 {
     auto newMap = loadMapFile(filepath);
@@ -179,7 +184,7 @@ std::unique_ptr<bobMAP> CMap::loadMap(const boost::filesystem::path& filepath)
     initTerrainIds(*newMap);
     for(const MapNode& node : newMap->vertex)
     {
-        if(!getTerrainDesc(*newMap, node.rsuTexture) || !getTerrainDesc(*newMap, node.usdTexture))
+        if(!newMap->getTerrain(node.rsuTexture) || !newMap->getTerrain(node.usdTexture))
             return nullptr;
     }
     return newMap;
@@ -209,7 +214,6 @@ void CMap::destructMap()
 {
     undoBuffer.clear();
     redoBuffer.clear();
-    Surf_Map.reset();
     // free vertex array
     Vertices.clear();
     // free map structure memory
@@ -269,7 +273,6 @@ std::unique_ptr<bobMAP> CMap::generateMap(int width, int height, MapType type, T
 void CMap::recalculateMap()
 {
     map->initVertexCoords();
-    CSurface::get_nodeVectors(*map);
     for(int y = 0; y < map->height; y++)
     {
         for(int x = 0; x < map->width; x++)
@@ -335,26 +338,18 @@ void CMap::mirrorLeftHalfToRight()
 
 void CMap::loadMapPics()
 {
-    std::string picFile, palFile;
-    switch(map->type)
-    {
-        case MAP_WASTELAND:
-            picFile = "DATA/MAP01.LST";
-            palFile = "GFX/PALETTE/PAL6.BBM";
-            break;
-        case MAP_WINTERLAND:
-            picFile = "DATA/MAP02.LST";
-            palFile = "GFX/PALETTE/PAL7.BBM";
-            break;
-        default:
-            picFile = "DATA/MAP00.LST";
-            palFile = "GFX/PALETTE/PAL5.BBM";
-            break;
-    }
+    const std::string picFile = "DATA/MAP0" + std::to_string(map->type) + ".LST";
     loadPalette(picFile, PAL_MAPxx);
     loadPictures(FILE_MAP, picFile, PAL_MAPxx);
-    // Contains the shades for drawing with 8 bits per pixel
-    loadPalette(palFile, PAL_xBBM);
+}
+
+void CMap::setLandscape(MapType type)
+{
+    map->type = type;
+    initTerrainIds(*map);
+    loadMapPics();
+    // The same terrain number may allow other buildings in another landscape
+    recalculateMap();
 }
 
 void CMap::moveMap(Position offset)
@@ -842,10 +837,10 @@ void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
             case SDLK_F1: // help menu
                 callback::EditorHelpMenu(INITIALIZING_CALL);
                 break;
-            case SDLK_g: // convert map to greenland
-                callback::PleaseWait(INITIALIZING_CALL);
-
-                // we have to close the windows and initialize them again to prevent failures
+            case SDLK_g:
+            case SDLK_o:
+            case SDLK_w:
+                // These windows show pictures of the landscape
                 callback::EditorCursorMenu(MAP_QUIT);
                 callback::EditorTextureMenu(MAP_QUIT);
                 callback::EditorTreeMenu(MAP_QUIT);
@@ -854,53 +849,9 @@ void CMap::setKeyboardData(const SDL_KeyboardEvent& key)
                 callback::EditorResourceMenu(MAP_QUIT);
                 callback::EditorAnimalMenu(MAP_QUIT);
                 callback::EditorPlayerMenu(MAP_QUIT);
-
-                map->type = MAP_GREENLAND;
-                loadMapPics();
-
-                callback::PleaseWait(WINDOW_QUIT_MESSAGE);
-                break;
-            case SDLK_o: // convert map to wasteland
-                callback::PleaseWait(INITIALIZING_CALL);
-
-                // we have to close the windows and initialize them again to prevent failures
-                callback::EditorCursorMenu(MAP_QUIT);
-                callback::EditorTextureMenu(MAP_QUIT);
-                callback::EditorTreeMenu(MAP_QUIT);
-                callback::EditorLandscapeMenu(MAP_QUIT);
-                callback::MinimapMenu(MAP_QUIT);
-                callback::EditorResourceMenu(MAP_QUIT);
-                callback::EditorAnimalMenu(MAP_QUIT);
-                callback::EditorPlayerMenu(MAP_QUIT);
-
-                map->type = MAP_WASTELAND;
-                loadMapPics();
-
-                callback::PleaseWait(WINDOW_QUIT_MESSAGE);
-                break;
-            case SDLK_w: // convert map to winterland
-                callback::PleaseWait(INITIALIZING_CALL);
-
-                // we have to close the windows and initialize them again to prevent failures
-                callback::EditorCursorMenu(MAP_QUIT);
-                callback::EditorTextureMenu(MAP_QUIT);
-                callback::EditorTreeMenu(MAP_QUIT);
-                callback::EditorLandscapeMenu(MAP_QUIT);
-                callback::MinimapMenu(MAP_QUIT);
-                callback::EditorResourceMenu(MAP_QUIT);
-                callback::EditorAnimalMenu(MAP_QUIT);
-                callback::EditorPlayerMenu(MAP_QUIT);
-
-                map->type = MAP_WINTERLAND;
-                loadMapPics();
-
-                callback::PleaseWait(WINDOW_QUIT_MESSAGE);
-                break;
-            case SDLK_p:
-                if(BitsPerPixel == 8)
-                    setBitsPerPixel(32);
-                else
-                    setBitsPerPixel(8);
+                setLandscape(key.keysym.sym == SDLK_g ? MAP_GREENLAND :
+                             key.keysym.sym == SDLK_o ? MAP_WASTELAND :
+                                                        MAP_WINTERLAND);
                 break;
             case SDLK_F9: // lock horizontal movement
                 HorizontalMovementLocked = !HorizontalMovementLocked;
@@ -997,23 +948,10 @@ void CMap::draw()
     if(displayRect.getSize() != global::s2->GameResolution)
     {
         displayRect.setSize(global::s2->GameResolution);
-        Surf_Map.reset();
     }
     // Move the view back into the map: As the map repeats, moving it by whole map sizes shows the same.
     displayRect.setOrigin(
       Position(positiveModulo(displayRect.left, map->width_pixel), positiveModulo(displayRect.top, map->height_pixel)));
-
-    // if we need a new surface
-    if(!Surf_Map)
-    {
-        if(BitsPerPixel == 8)
-            Surf_Map =
-              makePalSurface(displayRect.getSize().x, displayRect.getSize().y, global::palArray[PAL_xBBM].colors);
-        else
-            Surf_Map = makeRGBSurface(displayRect.getSize().x, displayRect.getSize().y);
-    }
-    // Clear the surface before drawing so areas not covered by triangles stay black
-    SDL_FillRect(Surf_Map.get(), nullptr, SDL_MapRGBA(Surf_Map->format, 0, 0, 0, 0));
 
     // touch vertex data if user modifies it
     static Uint32 timeOfLastModification = SDL_GetTicks();
@@ -1023,11 +961,7 @@ void CMap::draw()
         modifyVertex();
     }
 
-    if(!map->vertex.empty())
-        CSurface::DrawTriangleField(Surf_Map.get(), displayRect, *map);
-    terrainTexture_.load(Surf_Map.get());
-    terrainTexture_.draw(Position(0, 0));
-
+    drawTerrain(*map, displayRect, RenderBorders);
     drawObjects(*map, displayRect, RenderBuildHelp);
     drawCursor();
     drawMapFrame(displayRect.getSize());
@@ -1088,42 +1022,13 @@ void CMap::drawStatusText() const
         CFont::draw(lockText, Position(20, 40), FontSize::Large, FontColor::Orange);
 }
 
-static const TerrainDesc* getTerrainDesc(const bobMAP& map, Uint8 rawTextureId)
-{
-    // Lower 6 bits: terrain, upper 2 bits: flags (RSU: 0x40 harbor, USD: 0x40 mountain road, 0x80 border)
-    const Uint8 s2Id = rawTextureId & 0x3F;
-    if(s2Id < map.s2IdToTerrain.size())
-    {
-        const auto idx = map.s2IdToTerrain[s2Id];
-        if(idx)
-            return &global::worldDesc.get(idx);
-    }
-    return nullptr;
-}
-
 static bool nodeHasTerrainFlag(const bobMAP& map, const MapNode& node, ETerrain flag, bool checkBoth = true)
 {
-    const auto* rsu = getTerrainDesc(map, node.rsuTexture);
-    const auto* usd = getTerrainDesc(map, node.usdTexture);
+    const auto* rsu = map.getTerrain(node.rsuTexture);
+    const auto* usd = map.getTerrain(node.usdTexture);
     if(checkBoth)
         return rsu && usd && rsu->is(flag) && usd->is(flag);
     return (rsu && rsu->is(flag)) || (usd && usd->is(flag));
-}
-
-static void getTriangleColor(const bobMAP& map, Uint8 rawTextureId, Sint16& r, Sint16& g, Sint16& b)
-{
-    const auto* desc = getTerrainDesc(map, rawTextureId);
-    if(desc)
-    {
-        r = (desc->minimapColor >> 16) & 0xFF;
-        g = (desc->minimapColor >> 8) & 0xFF;
-        b = desc->minimapColor & 0xFF;
-        return;
-    }
-    // Fallback: grey for unknown terrain (e.g. MEADOW_MIXED sentinel)
-    r = 128;
-    g = 128;
-    b = 128;
 }
 
 void CMap::drawMinimap(std::vector<uint32_t>& pixels, int w, int h, int& scale)
@@ -1148,24 +1053,22 @@ void CMap::drawMinimap(std::vector<uint32_t>& pixels, int w, int h, int& scale)
             if(x % scale != 0)
                 continue;
 
-            Sint16 r, g, b;
-            getTriangleColor(*map, map->getVertex(x, y).rsuTexture, r, g, b);
-
             const int py = y / scale;
             const int px = x / scale;
             if(py >= h || px >= w)
                 continue;
 
-            auto& pixel = pixels[static_cast<size_t>(py) * w + px];
-
-            Sint32 vertexLighting = map->getVertex(x, y).i;
-            r = ((r * vertexLighting) >> 16);
-            g = ((g * vertexLighting) >> 16);
-            b = ((b * vertexLighting) >> 16);
-            const auto r8 = (Uint8)(r > 255 ? 255 : (r < 0 ? 0 : r));
-            const auto g8 = (Uint8)(g > 255 ? 255 : (g < 0 ? 0 : g));
-            const auto b8 = (Uint8)(b > 255 ? 255 : (b < 0 ? 0 : b));
-            pixel = (0xFFu << 24) | (r8 << 16) | (g8 << 8) | b8;
+            const MapNode& node = map->getVertex(x, y);
+            // Same colors as in the game
+            const TerrainDesc* terrain = map->getTerrain(node.rsuTexture);
+            const unsigned terrainColor = terrain ? terrain->minimapColor : 0x808080;
+            unsigned color = 0xFF;
+            for(const int shift : {16, 8, 0})
+            {
+                const int value = static_cast<int>((terrainColor >> shift) & 0xFF) + node.shading - 0x40;
+                color = (color << 8) | std::clamp(value, 0, 0xFF);
+            }
+            pixels[static_cast<size_t>(py) * w + px] = color;
         }
     }
 }
@@ -1288,7 +1191,6 @@ void CMap::modifyHeightRaise(Position pos)
     tempP->y -= triangleIncrease;
     tempP->z += triangleIncrease;
     tempP->h += 0x01;
-    CSurface::update_shading(*map, pos);
 
     // after (5*triangleIncrease) pixel all vertices around will be raised too
     // update first vertex left upside
@@ -1385,7 +1287,6 @@ void CMap::modifyHeightReduce(Position pos)
     tempP->y += triangleIncrease;
     tempP->z -= triangleIncrease;
     tempP->h -= 0x01;
-    CSurface::update_shading(*map, pos);
     // after (5*triangleIncrease) pixel all vertices around will be reduced too
     // update first vertex left upside
     X = pos.x - (even ? 1 : 0);
@@ -1606,7 +1507,7 @@ void CMap::modifyTexture(Position pos, bool rsu, bool usd)
 void CMap::modifyTextureMakeHarbour(Position pos)
 {
     MapNode& vertex = map->getVertex(pos.x, pos.y);
-    const auto* desc = getTerrainDesc(*map, vertex.rsuTexture);
+    const auto* desc = map->getTerrain(vertex.rsuTexture);
     if(desc && desc->kind == TerrainKind::Land && desc->is(ETerrain::Buildable))
     {
         vertex.rsuTexture |= 0x40;
@@ -1849,12 +1750,12 @@ void CMap::modifyBuild(Position pos)
         }
     };
 
-    checkTerrainBQ(getTerrainDesc(*map, mapVertices[1]->rsuTexture)); // nwNode.t1
-    checkTerrainBQ(getTerrainDesc(*map, mapVertices[1]->usdTexture)); // nwNode.t2
-    checkTerrainBQ(getTerrainDesc(*map, mapVertices[2]->rsuTexture)); // neNode.t1
-    checkTerrainBQ(getTerrainDesc(*map, mapVertices[0]->usdTexture)); // curNode.t2
-    checkTerrainBQ(getTerrainDesc(*map, mapVertices[0]->rsuTexture)); // curNode.t1
-    checkTerrainBQ(getTerrainDesc(*map, mapVertices[3]->usdTexture)); // wNode.t2
+    checkTerrainBQ(map->getTerrain(mapVertices[1]->rsuTexture)); // nwNode.t1
+    checkTerrainBQ(map->getTerrain(mapVertices[1]->usdTexture)); // nwNode.t2
+    checkTerrainBQ(map->getTerrain(mapVertices[2]->rsuTexture)); // neNode.t1
+    checkTerrainBQ(map->getTerrain(mapVertices[0]->usdTexture)); // curNode.t2
+    checkTerrainBQ(map->getTerrain(mapVertices[0]->rsuTexture)); // curNode.t1
+    checkTerrainBQ(map->getTerrain(mapVertices[3]->usdTexture)); // wNode.t2
 
     if(danger)
         building = 0x00;
@@ -2001,12 +1902,12 @@ bool CMap::adjustResourceToTerrain(Position pos)
     // SPECIAL CASE: test if we should set water only
     // test if vertex is surrounded by meadow and meadow-like textures
     // Original logic: both triangles for v0/v1, only rsu for v2, only usd for v3
-    if(getTerrainDesc(*map, mapVertices[0]->rsuTexture)->is(ETerrain::Buildable)
-       && getTerrainDesc(*map, mapVertices[0]->usdTexture)->is(ETerrain::Buildable)
-       && getTerrainDesc(*map, mapVertices[1]->rsuTexture)->is(ETerrain::Buildable)
-       && getTerrainDesc(*map, mapVertices[1]->usdTexture)->is(ETerrain::Buildable)
-       && getTerrainDesc(*map, mapVertices[2]->rsuTexture)->is(ETerrain::Buildable)
-       && getTerrainDesc(*map, mapVertices[3]->usdTexture)->is(ETerrain::Buildable))
+    if(map->getTerrain(mapVertices[0]->rsuTexture)->is(ETerrain::Buildable)
+       && map->getTerrain(mapVertices[0]->usdTexture)->is(ETerrain::Buildable)
+       && map->getTerrain(mapVertices[1]->rsuTexture)->is(ETerrain::Buildable)
+       && map->getTerrain(mapVertices[1]->usdTexture)->is(ETerrain::Buildable)
+       && map->getTerrain(mapVertices[2]->rsuTexture)->is(ETerrain::Buildable)
+       && map->getTerrain(mapVertices[3]->usdTexture)->is(ETerrain::Buildable))
     {
         curVertex.resource = 0x21;
     }
@@ -2015,8 +1916,8 @@ bool CMap::adjustResourceToTerrain(Position pos)
     // Original logic: both triangles for v0/v1, only rsu for v2, only usd for v3
     else if(nodeHasTerrainFlag(*map, *mapVertices[0], ETerrain::Shippable, true)
             && nodeHasTerrainFlag(*map, *mapVertices[1], ETerrain::Shippable, true)
-            && getTerrainDesc(*map, mapVertices[2]->rsuTexture)->is(ETerrain::Shippable)
-            && getTerrainDesc(*map, mapVertices[3]->usdTexture)->is(ETerrain::Shippable)
+            && map->getTerrain(mapVertices[2]->rsuTexture)->is(ETerrain::Shippable)
+            && map->getTerrain(mapVertices[3]->usdTexture)->is(ETerrain::Shippable)
             && (!nodeHasTerrainFlag(*map, *mapVertices[2], ETerrain::Shippable, false)
                 || !nodeHasTerrainFlag(*map, *mapVertices[3], ETerrain::Shippable, false)
                 || !nodeHasTerrainFlag(*map, *mapVertices[4], ETerrain::Shippable, false)
@@ -2034,12 +1935,12 @@ bool CMap::adjustResourceToTerrain(Position pos)
     }
     // test if vertex is surrounded by mining textures
     // Original logic: both triangles for v0/v1, only rsu for v2, only usd for v3
-    else if(getTerrainDesc(*map, mapVertices[0]->rsuTexture)->is(ETerrain::Mineable)
-            && getTerrainDesc(*map, mapVertices[0]->usdTexture)->is(ETerrain::Mineable)
-            && getTerrainDesc(*map, mapVertices[1]->rsuTexture)->is(ETerrain::Mineable)
-            && getTerrainDesc(*map, mapVertices[1]->usdTexture)->is(ETerrain::Mineable)
-            && getTerrainDesc(*map, mapVertices[2]->rsuTexture)->is(ETerrain::Mineable)
-            && getTerrainDesc(*map, mapVertices[3]->usdTexture)->is(ETerrain::Mineable))
+    else if(map->getTerrain(mapVertices[0]->rsuTexture)->is(ETerrain::Mineable)
+            && map->getTerrain(mapVertices[0]->usdTexture)->is(ETerrain::Mineable)
+            && map->getTerrain(mapVertices[1]->rsuTexture)->is(ETerrain::Mineable)
+            && map->getTerrain(mapVertices[1]->usdTexture)->is(ETerrain::Mineable)
+            && map->getTerrain(mapVertices[2]->rsuTexture)->is(ETerrain::Mineable)
+            && map->getTerrain(mapVertices[3]->usdTexture)->is(ETerrain::Mineable))
     {
         if(curVertex.resource == 0x00)
             curVertex.resource = 0x40;

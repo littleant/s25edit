@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include "Texture.h"
 #include "defines.h"
 #include <boost/filesystem/path.hpp>
 #include <Point.h>
@@ -46,19 +45,15 @@ struct SavedVertex
 class CMap
 {
     friend class CDebug;
-    friend class CSurface;
 
 private:
     boost::filesystem::path filepath_;
-    SdlSurface Surf_Map;
-    Texture terrainTexture_; ///< Surf_Map, which may have 8 bits per pixel
     std::unique_ptr<bobMAP> map;
     DisplayRectangle displayRect;
     bool active;
     Position Vertex_;
     bool RenderBuildHelp;
     bool RenderBorders;
-    int BitsPerPixel;
     // editor mode variables
     int mode;
     // necessary for release the EDITOR_MODE_CUT (set back to last used mode)
@@ -125,7 +120,8 @@ public:
     /// Returns nullptr if the file is missing or damaged
     static std::unique_ptr<bobMAP> loadMap(const boost::filesystem::path& filepath);
     void destructMap();
-    void loadMapPics();
+    /// Change the landscape, but keep the terrain numbers and everything else on the map
+    void setLandscape(MapType type);
 
     void moveMap(Position offset);
     bool isScrolling() const { return startScrollPos.has_value(); }
@@ -167,13 +163,6 @@ public:
     /// Returns the screen position of the vertex at its current height,
     /// in the copy of the repeated map closest to the mouse.
     Position vertexScreenPos(Position vertexPos) const;
-    bool getRenderBorders() const { return RenderBorders; }
-    int getBitsPerPixel() const { return BitsPerPixel; }
-    void setBitsPerPixel(int bbp)
-    {
-        BitsPerPixel = bbp;
-        Surf_Map.reset();
-    }
     void setMode(int mode) { this->mode = mode; }
     int getMode() const { return mode; }
     void setModeContent(int modeContent) { this->modeContent = modeContent; }
@@ -270,6 +259,8 @@ private:
     bool adjustResourceToTerrain(Position pos);
     void modifyResource(Position pos);
     void modifyPlayer(Position pos);
+    /// Load the pictures of the landscape of the map
+    void loadMapPics();
     /// Update everything that is calculated from the values in the map file
     void recalculateMap();
     /// Copy the points around the position and the positions of all headquarters

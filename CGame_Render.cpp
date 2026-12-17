@@ -8,7 +8,6 @@
 #include "CIO/CMenu.h"
 #include "CIO/CWindow.h"
 #include "CMap.h"
-#include "CSurface.h"
 #include "Texture.h"
 #include "globals.h"
 #include <glad/glad.h>

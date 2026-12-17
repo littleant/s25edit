@@ -70,15 +70,6 @@ struct bobPAL
 
 // Datatypes for the Map
 // vector structure
-struct vector
-{
-    float x, y, z;
-};
-struct IntVector
-{
-    Sint32 x, y, z;
-};
-
 /// Range of the vertex heights and the height of flat ground
 constexpr Uint8 MIN_VERTEX_HEIGHT = 0x00;
 constexpr Uint8 GROUND_VERTEX_HEIGHT = 0x0A;
@@ -92,10 +83,6 @@ struct MapNode
     Sint32 y; /* calculated with section 1 */
     int z;    /* calculated with section 1 */
     Uint8 h;  /* section 1 */
-    Sint32 i; /* calculated light values for new shading by SGE (a 16 bit integer shifted left 16 times --> fixed point
-                 math for speed) */
-    vector flatVector;
-    vector normVector;
     Uint8 rsuTexture; /* section 2 */
     Uint8 usdTexture; /* section 3 */
     Uint8 road;       /* section 4 */
@@ -108,15 +95,6 @@ struct MapNode
     Uint8 unknown3;   /* section 11 */
     Uint8 resource;   /* section 12 */
     Uint8 shading;    /* section 13 */
-
-    operator IntVector() const
-    {
-        IntVector result;
-        result.x = x;
-        result.y = y;
-        result.z = z;
-        return result;
-    }
 };
 // map types
 enum MapType
@@ -141,6 +119,9 @@ struct bobMAP
     const MapNode& getVertex(unsigned x, unsigned y) const { return vertex[y * width + x]; }
     const MapNode& getVertex(Point32 pos) const { return vertex[pos.y * width + pos.x]; }
     std::vector<DescIdx<TerrainDesc>> s2IdToTerrain;
+    /// Return the terrain of a triangle or nullptr if the landscape doesn't have it.
+    /// @param texture rsuTexture or usdTexture, which also contain flags
+    const TerrainDesc* getTerrain(Uint8 texture) const;
     // Initializes or updates the vertex indices and coordinates
     void initVertexCoords();
     /// Updates x,y,z positions (e.g. after height change)
@@ -217,9 +198,6 @@ enum PictureFile : int
     FILE_EDITRES,
     FILE_EDITIO,
     FILE_EDITBOB,
-    FILE_TEX5,
-    FILE_TEX6,
-    FILE_TEX7,
     FILE_MIS0BOBS,
     FILE_MIS1BOBS,
     FILE_MIS2BOBS,
@@ -464,15 +442,6 @@ enum
     PICTURE_SMALL_DUCK,
     PICTURE_SMALL_SHEEP,
 
-    TILESET_GREENLAND_8BPP = makePicture(FILE_TEX5, 0),
-    TILESET_GREENLAND_32BPP,
-
-    TILESET_WASTELAND_8BPP = makePicture(FILE_TEX6, 0),
-    TILESET_WASTELAND_32BPP,
-
-    TILESET_WINTERLAND_8BPP = makePicture(FILE_TEX7, 0),
-    TILESET_WINTERLAND_32BPP,
-
     MIS0BOBS_SHIP = makePicture(FILE_MIS0BOBS, 0),
     MIS0BOBS_TENT = makePicture(FILE_MIS0BOBS, 6),
 
@@ -592,8 +561,7 @@ enum
 {
     PAL_RESOURCE = 0,
     PAL_EDITBOB,
-    PAL_MAPxx,
-    PAL_xBBM
+    PAL_MAPxx
 };
 
 // Button-Colors (after all used by CButton and other Objects using CButton)

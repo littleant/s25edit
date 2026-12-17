@@ -33,7 +33,6 @@ jobs:
         run: |
           find . -path ./.git -prune -false \
             -o -path ./build -prune -false \
-            -o -path ./SGE -prune -false \
             -o \( -name '*.hpp' -o -name '*.h' \) \
             -print0 | xargs -0 -n1 tools/ci/checkIncludeGuards.sh
 

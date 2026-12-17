@@ -49,9 +49,7 @@ private:
     // text for data at the vertex the cursor is on
     CFont* VertexDataText;
     // text for vector at the vertex the cursor is on
-    CFont* VertexVectorText;
     // text for vector at the triangle below the vertex the cursor is on
-    CFont* FlatVectorText;
     // texts for map data at the vertex the cursor is on
     CFont* rsuTextureText;
     CFont* usdTextureText;

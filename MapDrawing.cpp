@@ -5,12 +5,128 @@
 #include "MapDrawing.h"
 #include "CIO/CFont.h"
 #include "Pictures.h"
+#include "RttrConfig.h"
 #include "globals.h"
+#include "gameData/EdgeDesc.h"
+#include "gameData/LandscapeDesc.h"
+#include "gameData/TerrainDesc.h"
+#include <libsiedler2/Archiv.h>
+#include <libsiedler2/ArchivItem_BitmapBase.h>
+#include <libsiedler2/ArchivItem_Palette.h>
+#include <libsiedler2/ArchivItem_PaletteAnimation.h>
+#include <glad/glad.h>
 #include <SDL.h>
 #include <algorithm>
 #include <array>
+#include <memory>
+#include <numeric>
+#include <set>
+#include <vector>
 
 namespace {
+/// All pictures of the animated terrain of each landscape. Each contains all terrains of the landscape
+std::array<std::vector<Texture>, 3> terrainTextures;
+
+struct TerrainPoint
+{
+    PointF pos;
+    float brightness;
+};
+
+/// Corner of a triangle as read by OpenGL
+struct Corner
+{
+    PointF pos;
+    /// Position in the terrain picture in pixels
+    PointF texturePos;
+    /// Factors for red, green and blue of the picture
+    std::array<float, 3> color;
+};
+using Triangles = std::vector<Corner>;
+
+/// A point of the repeated map, which may lie outside the map
+struct RepeatedPoint
+{
+    const MapNode* node;
+    Position pos;
+};
+
+RepeatedPoint getRepeatedPoint(const bobMAP& map, Position point)
+{
+    const Position mapCopy(floorDiv(point.x, map.width), floorDiv(point.y, map.height));
+    const Position size(map.width, map.height);
+    const MapNode& node = map.getVertex(point - mapCopy * size);
+    return {&node, Position(node.x, node.y) + mapCopy * Position(map.width_pixel, map.height_pixel)};
+}
+
+/// Return all points (column and row) of the repeated map that may be shown in the view.
+/// @param margin Number of pixels around the view that is also included
+RectBase<int> getShownPoints(const DisplayRectangle& view, int margin)
+{
+    // Raised terrain is shown further up and lowered terrain further down. Damaged maps may contain any height
+    const int maxRaised = triangleIncrease * (0xFF - GROUND_VERTEX_HEIGHT);
+    const int maxLowered = triangleIncrease * GROUND_VERTEX_HEIGHT;
+    RectBase<int> result;
+    result.left = floorDiv(view.left - margin, triangleWidth) - 1;
+    result.right = floorDiv(view.right + margin, triangleWidth) + 2;
+    result.top = floorDiv(view.top - margin - maxLowered, triangleHeight) - 1;
+    result.bottom = floorDiv(view.bottom + margin + maxRaised, triangleHeight) + 2;
+    return result;
+}
+
+/// Same brightness as in the game. 1 is twice as bright as the picture
+float getBrightness(const MapNode& node)
+{
+    const float shading = node.shading;
+    return (shading / 90.f - shading * shading / 65536.f + 0.38f) / 2;
+}
+
+TerrainPoint getMiddle(const TerrainPoint& a, const TerrainPoint& b, const TerrainPoint& c)
+{
+    return {(a.pos + b.pos + c.pos) / 3.f, (a.brightness + b.brightness + c.brightness) / 3};
+}
+
+void addTriangle(Triangles& triangles, const std::array<TerrainPoint, 3>& corners,
+                 const std::array<PointF, 3>& texturePos)
+{
+    for(unsigned i = 0; i < corners.size(); i++)
+    {
+        const float brightness = corners[i].brightness;
+        triangles.push_back({corners[i].pos, texturePos[i], {brightness, brightness, brightness}});
+    }
+}
+
+/// The terrain with the higher priority covers a part of the other one next to their common edge
+/// @param middle1, middle2 The middle of the triangles with these terrains
+void addBorder(Triangles& triangles, const TerrainDesc& terrain1, const TerrainDesc& terrain2,
+               const TerrainPoint& edgeStart, const TerrainPoint& edgeEnd, const TerrainPoint& middle1,
+               const TerrainPoint& middle2)
+{
+    if(terrain1.edgePriority == terrain2.edgePriority)
+        return;
+    const bool isFirstAbove = terrain1.edgePriority > terrain2.edgePriority;
+    const auto edgeType = (isFirstAbove ? terrain1 : terrain2).edgeType;
+    if(!edgeType)
+        return;
+    // Use the middle of the pixels like the terrain, so that nothing of the next picture is shown
+    const Rect& area = global::worldDesc.get(edgeType).posInTexture;
+    const float left = area.left + 0.5f;
+    const float right = area.right - 0.5f;
+    addTriangle(
+      triangles, {edgeStart, edgeEnd, isFirstAbove ? middle2 : middle1},
+      {PointF(left, area.top + 0.5f), PointF(right, area.top + 0.5f), PointF((left + right) / 2, area.bottom - 0.5f)});
+}
+
+void drawTriangles(const Triangles& triangles)
+{
+    if(triangles.empty())
+        return;
+    glVertexPointer(2, GL_FLOAT, sizeof(Corner), &triangles[0].pos);
+    glTexCoordPointer(2, GL_FLOAT, sizeof(Corner), &triangles[0].texturePos);
+    glColorPointer(3, GL_FLOAT, sizeof(Corner), &triangles[0].color);
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(triangles.size()));
+}
+
 /// Object pictures (trees, stones, ...) reach at most this many pixels beyond their point: The picture of the door
 /// (DATA/MAP00.LST, number 560) reaches the farthest, 79 pixels above its point.
 constexpr int objectMarginPx = 79;
@@ -182,26 +298,162 @@ void drawRightMenuBar(const Position& rightCenter)
 }
 } // namespace
 
+bool loadTerrainTextures()
+{
+    for(const LandscapeDesc& landscape : global::worldDesc.landscapes)
+    {
+        if(landscape.s2Id >= terrainTextures.size())
+            continue;
+        std::string file;
+        std::set<int> usedAnimations;
+        for(const TerrainDesc& terrain : global::worldDesc.terrain)
+        {
+            if(&global::worldDesc.get(terrain.landscape) != &landscape)
+                continue;
+            file = terrain.texturePath;
+            if(terrain.palAnimIdx >= 0)
+                usedAnimations.insert(terrain.palAnimIdx);
+        }
+
+        libsiedler2::Archiv archive;
+        if(!loadArchive(RTTRCONFIG.expandPath(file), archive))
+            return false;
+        const auto* picture = dynamic_cast<const libsiedler2::ArchivItem_BitmapBase*>(archive[0]);
+        if(!picture || !picture->getPalette())
+            return false;
+
+        // An animation moves some colors of the palette by one in each step
+        unsigned numFrames = 1;
+        std::vector<libsiedler2::ArchivItem_PaletteAnimation> animations;
+        for(const int number : usedAnimations)
+        {
+            if(const auto* animation =
+                 dynamic_cast<const libsiedler2::ArchivItem_PaletteAnimation*>(archive.get(number)))
+            {
+                animations.push_back(*animation);
+                animations.back().isActive = true;
+                animations.back().moveUp = false;
+                numFrames = std::lcm(numFrames, animation->lastClr - animation->firstClr + 1u);
+            }
+        }
+
+        auto& textures = terrainTextures[landscape.s2Id];
+        textures.clear();
+        const Extent size(picture->getWidth(), picture->getHeight());
+        auto palette = std::make_unique<libsiedler2::ArchivItem_Palette>(*picture->getPalette());
+        for(unsigned frame = 0; frame < numFrames; frame++)
+        {
+            std::vector<uint32_t> pixels;
+            for(unsigned y = 0; y < size.y; y++)
+            {
+                for(unsigned x = 0; x < size.x; x++)
+                {
+                    const uint8_t index = picture->getPixelClrIdx(x, y);
+                    const auto color = palette->get(index);
+                    const uint32_t alpha = palette->isTransparent(index) ? 0x00 : 0xFF;
+                    pixels.push_back(alpha << 24 | color.r << 16 | color.g << 8 | color.b);
+                }
+            }
+            textures.emplace_back().load(pixels.data(), size);
+            for(const auto& animation : animations)
+                palette = animation.apply(*palette);
+        }
+    }
+    return std::none_of(terrainTextures.begin(), terrainTextures.end(), [](const auto& t) { return t.empty(); });
+}
+
+void drawTerrain(const bobMAP& map, const DisplayRectangle& view, bool showBorders)
+{
+    Triangles triangles, borders;
+    const int viewHeight = static_cast<int>(view.getSize().y);
+    const auto area = getShownPoints(view, 0);
+    for(int row = area.top; row < area.bottom; row++)
+    {
+        // Odd rows are shifted half a triangle to the right
+        const int shift = positiveModulo(row, 2);
+        for(int column = area.left; column < area.right; column++)
+        {
+            const std::array<RepeatedPoint, 6> points = {
+              getRepeatedPoint(map, {column, row}),
+              getRepeatedPoint(map, {column + 1, row}),
+              getRepeatedPoint(map, {column + shift - 1, row + 1}),
+              getRepeatedPoint(map, {column + shift, row + 1}),
+              getRepeatedPoint(map, {column + shift + 1, row + 1}),
+              getRepeatedPoint(map, {column, row + 2}),
+            };
+            std::array<TerrainPoint, points.size()> corners;
+            for(unsigned i = 0; i < points.size(); i++)
+                corners[i] = {PointF(points[i].pos - view.getOrigin()), getBrightness(*points[i].node)};
+            const auto [minY, maxY] = std::minmax_element(
+              corners.begin(), corners.end(), [](const auto& a, const auto& b) { return a.pos.y < b.pos.y; });
+            if(minY->pos.y > viewHeight || maxY->pos.y < 0)
+                continue;
+
+            // Two triangles belong to each point: one below it and one to the right
+            const auto& [point, east, southWest, southEast, southEast2, south] = corners;
+            const TerrainDesc* below = map.getTerrain(points[0].node->rsuTexture);
+            const TerrainDesc* right = map.getTerrain(points[0].node->usdTexture);
+            const TerrainDesc* belowEast = map.getTerrain(points[1].node->rsuTexture);
+            const TerrainDesc* rightOfSouthWest = map.getTerrain(points[2].node->usdTexture);
+            if(!below || !right || !belowEast || !rightOfSouthWest)
+                continue;
+
+            const auto rsuPos = below->getRSUTriangle();
+            const auto usdPos = right->getUSDTriangle();
+            addTriangle(triangles, {point, southWest, southEast}, {rsuPos.tip, rsuPos.left, rsuPos.right});
+            addTriangle(triangles, {point, southEast, east}, {usdPos.left, usdPos.tip, usdPos.right});
+
+            if(showBorders)
+            {
+                const TerrainPoint middleBelow = getMiddle(point, southWest, southEast);
+                const TerrainPoint middleRight = getMiddle(point, southEast, east);
+                addBorder(borders, *below, *right, point, southEast, middleBelow, middleRight);
+                addBorder(borders, *right, *belowEast, southEast, east, middleRight,
+                          getMiddle(east, southEast, southEast2));
+                addBorder(borders, *below, *rightOfSouthWest, southWest, southEast, middleBelow,
+                          getMiddle(southWest, south, southEast));
+            }
+        }
+    }
+
+    const auto& textures = terrainTextures[map.type];
+    const Texture& texture = textures[SDL_GetTicks() / 197 % textures.size()];
+    glBindTexture(GL_TEXTURE_2D, texture.getHandle());
+    // Use positions in pixels for the texture
+    glMatrixMode(GL_TEXTURE);
+    glLoadIdentity();
+    glScalef(1.f / texture.getSize().x, 1.f / texture.getSize().y, 1.f);
+    // Double the brightness
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
+    glTexEnvf(GL_TEXTURE_ENV, GL_RGB_SCALE, 2.f);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+
+    glDisable(GL_BLEND);
+    drawTriangles(triangles);
+    glEnable(GL_BLEND);
+    drawTriangles(borders);
+
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glColor4f(1.f, 1.f, 1.f, 1.f);
+    glLoadIdentity();
+    glMatrixMode(GL_MODELVIEW);
+}
+
 void drawObjects(const bobMAP& map, const DisplayRectangle& view, bool showBuildHelp)
 {
-    // Raised terrain is shown further up and lowered terrain further down. Damaged maps may contain any height
-    const int maxRaised = triangleIncrease * (0xFF - GROUND_VERTEX_HEIGHT);
-    const int maxLowered = triangleIncrease * GROUND_VERTEX_HEIGHT;
-    const int firstRow = floorDiv(view.top - objectMarginPx - maxLowered, triangleHeight);
-    const int lastRow = floorDiv(view.bottom + objectMarginPx + maxRaised, triangleHeight) + 1;
-    const int firstColumn = floorDiv(view.left - objectMarginPx, triangleWidth) - 1;
-    const int lastColumn = floorDiv(view.right + objectMarginPx, triangleWidth) + 1;
-
-    for(int row = firstRow; row <= lastRow; row++)
+    const auto area = getShownPoints(view, objectMarginPx);
+    for(int row = area.top; row < area.bottom; row++)
     {
-        for(int column = firstColumn; column <= lastColumn; column++)
+        for(int column = area.left; column < area.right; column++)
         {
-            // The map repeats beyond its edges
-            const MapNode& node = map.getVertex(positiveModulo(column, map.width), positiveModulo(row, map.height));
-            const Position pos = Position(node.x, node.y)
-                                 + Position(floorDiv(column, map.width), floorDiv(row, map.height))
-                                     * Position(map.width_pixel, map.height_pixel)
-                                 - view.getOrigin();
+            const auto [nodePtr, mapPos] = getRepeatedPoint(map, {column, row});
+            const MapNode& node = *nodePtr;
+            const Position pos = mapPos - view.getOrigin();
             if(pos.y < -objectMarginPx || pos.y > static_cast<int>(view.getSize().y) + objectMarginPx)
                 continue;
 

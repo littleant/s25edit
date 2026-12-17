@@ -43,4 +43,3 @@ constexpr unsigned char ZOOM_STEP_INCREASE = 1;
 constexpr unsigned char ZOOM_INCREASE_MAX = 9;
 constexpr unsigned char ZOOM_INCREASE_MIN = 1;
 
-extern Uint8 gouData[3][256][256];

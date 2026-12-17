@@ -8,12 +8,12 @@
 #include "CIO/CMenu.h"
 #include "CIO/CWindow.h"
 #include "CMap.h"
+#include "MapDrawing.h"
 #include "Pictures.h"
 #include "callbacks.h"
 #include "globals.h"
 #include "lua/GameDataLoader.h"
 #include <glad/glad.h>
-#include <boost/nowide/fstream.hpp>
 #include <iostream>
 #include <string>
 #include <utility>
@@ -176,18 +176,6 @@ bool CGame::Init()
             return false;
     }
 
-    // Tables with the shades of all colors, only used for drawing with 8 bits per pixel
-    for(unsigned i = 0; i < 3; i++)
-    {
-        const std::string file = "DATA/TEXTURES/GOU" + std::to_string(i + 5) + ".DAT";
-        boost::nowide::ifstream stream(global::gameDataFilePath / file, std::ios::binary);
-        if(!stream.read(reinterpret_cast<char*>(gouData[i]), sizeof(gouData[i])))
-        {
-            std::cerr << "Could not read " << file << std::endl;
-            return false;
-        }
-    }
-
     // Pictures in files without a palette use the one of an earlier file
     if(!loadPalette("DATA/EDITRES.IDX", PAL_RESOURCE) || !CFont::loadFonts()
        || !loadPictures(FILE_EDITRES, "DATA/EDITRES.IDX", PAL_RESOURCE)
@@ -195,9 +183,7 @@ bool CGame::Init()
        || !loadPalette("DATA/EDITBOB.LST", PAL_EDITBOB) || !loadPictures(FILE_EDITBOB, "DATA/EDITBOB.LST", PAL_EDITBOB))
         return false;
 
-    if(!loadTerrainPicture(FILE_TEX5, "GFX/TEXTURES/TEX5.LBM")
-       || !loadTerrainPicture(FILE_TEX6, "GFX/TEXTURES/TEX6.LBM")
-       || !loadTerrainPicture(FILE_TEX7, "GFX/TEXTURES/TEX7.LBM"))
+    if(!loadTerrainTextures())
         return false;
 
     for(const auto& [file, path] :
