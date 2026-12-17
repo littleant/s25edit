@@ -43,7 +43,11 @@ MapData makeMap(unsigned width, unsigned height)
 
 static CGame& getGame()
 {
-    static CGame game(Extent(800, 600), false);
+    static CGame game = [] {
+        Settings settings;
+        settings.video.windowSize = Extent(800, 600);
+        return CGame(settings);
+    }();
     return game;
 }
 

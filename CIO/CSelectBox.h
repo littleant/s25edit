@@ -19,6 +19,9 @@ public:
     /// @param background Picture that fills the box, -1 for black
     CSelectBox(Position pos, Extent size, FontSize fontsize = FontSize::Large, int background = -1);
 
+    /// Height of a box in which this number of lines is visible
+    static unsigned getHeightForLines(unsigned numLines, FontSize fontsize);
+
     /// @param onSelect Called when the text is clicked. Without it, the text can't be selected
     void addOption(std::string text, std::function<void()> onSelect = nullptr);
     void setPos(Position pos) { pos_ = pos; }

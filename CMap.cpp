@@ -20,7 +20,7 @@
 CMap::CMap(CGame& game, MapData newMap, const boost::filesystem::path& filepath)
     : game_(game), filepath_(filepath), map_(std::move(newMap)), playersWithRemovedHQs_(removeExtraHeadquarters(map_))
 {
-    view_.setWindowSize(game_.GameResolution);
+    view_.setWindowSize(game_.getScreenSize());
     view_.showMap(map_.getSizeInPixels());
     loadMapPics();
     updateShading(map_);
@@ -118,7 +118,7 @@ void CMap::loadMapPics()
 void CMap::startScrolling(Position pos)
 {
     startScrollPos_ = pos;
-    dragScrolling_ = game_.dragScrolling;
+    dragScrolling_ = game_.getSettings().dragScrolling;
     // The cursor stays in place while the mouse motion moves the map
     if(!dragScrolling_)
         SDL_SetRelativeMouseMode(SDL_TRUE);
@@ -131,7 +131,7 @@ void CMap::stopScrolling()
         SDL_SetRelativeMouseMode(SDL_FALSE);
         // SDL moved the cursor while the map was scrolled. When another window has the focus, the cursor belongs to it.
         if(SDL_GetKeyboardFocus())
-            SDL_WarpMouseInWindow(nullptr, startScrollPos_->x, startScrollPos_->y);
+            game_.moveMouseCursor(*startScrollPos_);
     }
     startScrollPos_ = std::nullopt;
 }
@@ -324,7 +324,7 @@ void CMap::centerOn(Position point)
 
 void CMap::draw()
 {
-    view_.setWindowSize(game_.GameResolution);
+    view_.setWindowSize(game_.getScreenSize());
 
     if(isModifying())
         useTool();

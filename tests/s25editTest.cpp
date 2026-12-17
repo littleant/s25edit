@@ -15,7 +15,7 @@
 /// Everything a map needs. Works without a window and without the files of the original game
 struct EditorFixture
 {
-    CGame game{Extent(800, 600), false};
+    CGame game{Settings{}};
 
     EditorFixture()
     {

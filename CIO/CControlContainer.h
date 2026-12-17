@@ -16,6 +16,7 @@ class CFont;
 class CPicture;
 class CTextfield;
 class CSelectBox;
+class CDropDown;
 
 /// Pixel thickness of a window's frame border on each edge.
 struct BorderSizes
@@ -50,6 +51,8 @@ protected:
     CPicture& addPicture(Position pos, int picture, Extent maxSize = {0, 0});
     CTextfield& addTextfield(Position pos, unsigned cols, unsigned maxLength);
     CSelectBox& addSelectBox(Position pos, Extent size, FontSize fontsize = FontSize::Large, int background = -1);
+    /// @param onSelect Called with the index of the item that the user selected
+    CDropDown& addDropDown(Position pos, Extent size, std::function<void(unsigned)> onSelect);
     void removePictures();
     void deactivateTextfields();
 
@@ -68,4 +71,5 @@ private:
     std::vector<std::unique_ptr<CPicture>> pictures_;
     std::vector<std::unique_ptr<CTextfield>> textfields_;
     std::vector<std::unique_ptr<CSelectBox>> selectboxes_;
+    std::vector<std::unique_ptr<CDropDown>> dropDowns_;
 };

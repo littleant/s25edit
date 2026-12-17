@@ -6,7 +6,8 @@
 #pragma once
 
 #include "CIO/CWindow.h"
-#include "SdlWindow.h"
+#include "MainWindow.h"
+#include "Settings.h"
 #include "defines.h"
 #include <boost/filesystem/path.hpp>
 #include <Point.h>
@@ -24,12 +25,7 @@ struct MapData;
 class CGame
 {
 public:
-    Extent GameResolution;
-    bool fullscreen;
-    /// Scroll the map by dragging it with the cursor instead of keeping the cursor in place
-    bool dragScrolling = false;
-
-    CGame(Extent GameResolution_, bool fullscreen_);
+    explicit CGame(const Settings& settings);
     ~CGame();
     CGame(const CGame&) = delete;
     CGame& operator=(const CGame&) = delete;
@@ -38,11 +34,14 @@ public:
     /// Make Execute return
     void quit();
 
-    /// Apply current GameResolution and fullscreen settings to the window/display.
-    void ApplyWindowChanges();
-    Extent getScreenSize() const { return GameResolution; }
-    void LoadSettings();
-    void SaveSettings() const;
+    /// The window size is in the units of MainWindow
+    Settings getSettings() const { return {window_.getSettings(), dragScrolling_}; }
+    /// Use and store the settings
+    void changeSettings(const Settings& settings);
+    const MainWindow& getWindow() const { return window_; }
+    /// Size of the area in which everything is drawn
+    Extent getScreenSize() const { return window_.getViewSize(); }
+    void moveMouseCursor(Position pos) const { window_.moveCursor(pos); }
 
     /// The opened map or nullptr while the menu is shown
     CMap* getMap() const { return map_.get(); }
@@ -75,15 +74,13 @@ public:
     }
 
 private:
-    void SetAppIcon();
-    void setGLViewport();
-    bool CreateWindowAndGLContext();
     bool Init();
-    void UpdateDisplaySize(const Extent& newSize);
+    /// Adapt everything to the new size of the window or another display
+    void onScreenChanged();
 
     void EventHandling(const SDL_Event& event);
     void onKeyDown(const SDL_KeyboardEvent& key);
-    void onMouseMotion(const SDL_MouseMotionEvent& motion);
+    void onMouseMotion(SDL_MouseMotionEvent motion);
     void onMouseButtonDown(SDL_MouseButtonEvent button);
     void onMouseButtonUp(SDL_MouseButtonEvent button);
     void onMouseWheel(const SDL_MouseWheelEvent& wheel);
@@ -112,13 +109,12 @@ private:
     void autosave();
     void Render();
 
-    SDL_GLContext glContext_ = nullptr;
-    SdlWindow window_;
+    MainWindow window_;
+    bool dragScrolling_;
     bool isRunning_ = true;
     bool showLoadScreen = true;
     Uint32 lastFrameTime = 0;
     Uint32 lastAutosaveTime_ = 0;
-    Extent appliedResolution_ = Extent{0, 0}; ///< Last resolution we applied to the window/display
 
     struct
     {

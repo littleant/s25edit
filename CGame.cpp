@@ -9,28 +9,20 @@
 #include "CollisionDetection.h"
 #include "MapCheck.h"
 #include "MapFile.h"
-#include "RttrConfig.h"
 #include "dialogs/ConfirmWindow.h"
 #include "dialogs/MainMenu.h"
 #include "dialogs/MessageWindow.h"
 #include "globals.h"
 #include "helpers/containerUtils.h"
-#include <libsiedler2/ArchivItem_Ini.h>
-#include <libsiedler2/ErrorCodes.h>
-#include <libsiedler2/libsiedler2.h>
 #include <boost/filesystem.hpp>
 #include <algorithm>
 #include <iostream>
 
 namespace bfs = boost::filesystem;
 
-CGame::CGame(Extent GameResolution_, bool fullscreen_) : GameResolution(GameResolution_), fullscreen(fullscreen_) {}
+CGame::CGame(const Settings& settings) : window_(settings.video), dragScrolling_(settings.dragScrolling) {}
 
-CGame::~CGame()
-{
-    if(glContext_)
-        SDL_GL_DeleteContext(glContext_);
-}
+CGame::~CGame() = default;
 
 int CGame::Execute()
 {
@@ -244,42 +236,19 @@ void CGame::removeClosedWindows()
         windows_.back()->setActive(true);
 }
 
-void CGame::LoadSettings()
+void CGame::changeSettings(const Settings& settings)
 {
-    const bfs::path settingsPath = RTTRCONFIG.expandPath("<RTTR_USERDATA>/s25edit.ini");
-    libsiedler2::Archiv settings;
-    if(libsiedler2::load(settingsPath, settings) != 0)
-        return;
-    const auto* ini = dynamic_cast<const libsiedler2::ArchivItem_Ini*>(settings.find("editor"));
-    if(!ini)
-        return;
-    GameResolution.x = ini->getValue("width", static_cast<int>(GameResolution.x));
-    GameResolution.y = ini->getValue("height", static_cast<int>(GameResolution.y));
-    fullscreen = ini->getValue("fullscreen", fullscreen);
-    dragScrolling = ini->getValue("drag_scrolling", dragScrolling);
+    dragScrolling_ = settings.dragScrolling;
+    window_.applySettings(settings.video);
+    saveSettings(getSettingsFilepath(), {window_.getSettingsToStore(), dragScrolling_});
+    onScreenChanged();
 }
 
-void CGame::SaveSettings() const
+void CGame::onScreenChanged()
 {
-    libsiedler2::Archiv settings;
-    settings.push(std::make_unique<libsiedler2::ArchivItem_Ini>("editor"));
-    auto& ini = dynamic_cast<libsiedler2::ArchivItem_Ini&>(*settings.find("editor"));
-    ini.setValue("width", GameResolution.x);
-    ini.setValue("height", GameResolution.y);
-    ini.setValue("fullscreen", static_cast<int>(fullscreen));
-    ini.setValue("drag_scrolling", static_cast<int>(dragScrolling));
-    const bfs::path settingsPath = RTTRCONFIG.expandPath("<RTTR_USERDATA>/s25edit.ini");
-    // The user data directory does not exist if the game was never started
-    boost::system::error_code ec;
-    bfs::create_directories(settingsPath.parent_path(), ec);
-    if(ec)
-    {
-        std::cerr << "Could not create directory " << settingsPath.parent_path() << ": " << ec.message() << std::endl;
-        return;
-    }
-    if(const int result = libsiedler2::write(settingsPath, settings))
-    {
-        std::cerr << "Could not save settings to " << settingsPath << ": " << libsiedler2::getErrorString(result)
-                  << std::endl;
-    }
+    // Keep the windows on the screen
+    for(const auto& window : windows_)
+        window->setPos(window->getRect().getOrigin());
+    if(menu_)
+        menu_->onScreenChanged();
 }
