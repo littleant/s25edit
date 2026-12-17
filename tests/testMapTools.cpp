@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <random>
+#include <set>
 
 namespace bfs = boost::filesystem;
 using libsiedler2::ArchivItem_Map;
@@ -437,6 +438,38 @@ BOOST_AUTO_TEST_CASE(ShiftAndAltKeysChangeTheHeightTool)
     setKey(map, SDLK_LSHIFT, false);
     use();
     BOOST_TEST(getHeight() == height - 1);
+}
+
+BOOST_AUTO_TEST_CASE(KeysLimitTheSelectedTool)
+{
+    OpenedMap map(createMap(Extent(32, 32), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1));
+    const auto press = [&map](SDL_Keycode key, unsigned times) {
+        for(unsigned i = 0; i < times; i++)
+            setKey(map, key, true);
+    };
+    const Tool granite = getToolMenu(WindowId::Landscape, MAP_GREENLAND).entries.front().tool;
+    map.setTool(granite);
+    press(SDLK_INSERT, 2);
+    press(SDLK_PAGEDOWN, 2);
+    std::set<unsigned> sizes;
+    for(unsigned i = 0; i < 500; i++)
+    {
+        click(map, {granite}, {10, 10});
+        sizes.insert(map.getMap().getVertex(10, 10).objectType);
+        map.undo();
+    }
+    BOOST_TEST((sizes == std::set<unsigned>{3, 4}));
+    // The smallest size can't exceed the largest one
+    press(SDLK_PAGEDOWN, 10);
+    click(map, {granite}, {10, 10});
+    BOOST_TEST(+map.getMap().getVertex(10, 10).objectType == 4);
+
+    // The heights have their own limits
+    map.setTool({});
+    press(SDLK_INSERT, 49);
+    for(unsigned i = 0; i < 5; i++)
+        click(map, {{}}, {20, 20});
+    BOOST_TEST(+map.getMap().getVertex(20, 20).h == MAX_VERTEX_HEIGHT - 49);
 }
 
 BOOST_AUTO_TEST_CASE(ToolsInWindows)

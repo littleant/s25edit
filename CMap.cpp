@@ -197,7 +197,7 @@ void CMap::onKeyDown(const SDL_KeyboardEvent& key)
         case SDLK_PAGEUP:
         case SDLK_DELETE:
         case SDLK_END:
-        case SDLK_PAGEDOWN: changeHeightLimit(code); break;
+        case SDLK_PAGEDOWN: changeLimit(code); break;
         case SDLK_r: turn(); break;
         case SDLK_x: mirrorUpperHalfToLower(); break;
         case SDLK_y: mirrorLeftHalfToRight(); break;
@@ -231,20 +231,21 @@ void CMap::onKeyDown(const SDL_KeyboardEvent& key)
     }
 }
 
-void CMap::changeHeightLimit(SDL_Keycode key)
+void CMap::changeLimit(SDL_Keycode key)
 {
-    if(getActiveTool().kind != ToolKind::Height)
+    ValueRange* range = getRange(toolOptions_, getActiveTool());
+    if(!range)
         return;
-    Uint8& minHeight = toolOptions_.minHeight;
-    Uint8& maxHeight = toolOptions_.maxHeight;
+    ToolOptions defaultOptions;
+    const ValueRange allowed = *getRange(defaultOptions, getActiveTool());
     switch(key)
     {
-        case SDLK_INSERT: maxHeight = std::max(maxHeight - 1, int(MIN_VERTEX_HEIGHT)); break;
-        case SDLK_HOME: maxHeight = MAX_VERTEX_HEIGHT; break;
-        case SDLK_PAGEUP: maxHeight = std::min(maxHeight + 1, int(MAX_VERTEX_HEIGHT)); break;
-        case SDLK_DELETE: minHeight = std::max(minHeight - 1, int(MIN_VERTEX_HEIGHT)); break;
-        case SDLK_END: minHeight = MIN_VERTEX_HEIGHT; break;
-        case SDLK_PAGEDOWN: minHeight = std::min(minHeight + 1, int(MAX_VERTEX_HEIGHT)); break;
+        case SDLK_INSERT: range->max = std::max<int>(range->max - 1, range->min); break;
+        case SDLK_HOME: range->max = allowed.max; break;
+        case SDLK_PAGEUP: range->max = std::min<int>(range->max + 1, allowed.max); break;
+        case SDLK_DELETE: range->min = std::max<int>(range->min - 1, allowed.min); break;
+        case SDLK_END: range->min = allowed.min; break;
+        case SDLK_PAGEDOWN: range->min = std::min<int>(range->min + 1, range->max); break;
         default: break;
     }
 }
@@ -341,9 +342,7 @@ void CMap::drawCursor(const DisplayRectangle& shownArea) const
 void CMap::drawStatusText() const
 {
     CFont::draw(helpers::format("%d    %d", cursorPoint_.x, cursorPoint_.y), Position(20, 20));
-    CFont::draw(helpers::format("min. height: %#04x/0x3C  max. height: %#04x/0x3C  NormalNull: 0x0A",
-                                unsigned(toolOptions_.minHeight), unsigned(toolOptions_.maxHeight)),
-                Position(100, 20));
+    CFont::draw(getLimitsText(toolOptions_, getActiveTool()), Position(100, 20));
     const char* lockText = nullptr;
     if(isHorizontalLocked_ && isVerticalLocked_)
         lockText = "Movement locked (F9 or F10 to unlock)";

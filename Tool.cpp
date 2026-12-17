@@ -5,12 +5,32 @@
 #include "Tool.h"
 #include "MapEditing.h"
 #include "defines.h"
+#include "helpers/format.hpp"
 #include <cstdlib>
 
 namespace {
-ToolValue selectValue(const Tool& tool)
+ToolValue selectValue(const std::vector<ToolValue>& values)
 {
-    return tool.values[rand() % tool.values.size()];
+    return values[rand() % values.size()];
+}
+
+bool isGranite(const Tool& tool)
+{
+    const bool isObject = tool.kind == ToolKind::Object;
+    return isObject && (tool.values.front().objectInfo == 0xCC || tool.values.front().objectInfo == 0xCD);
+}
+
+ToolValue selectObject(const Tool& tool, const ToolOptions& options)
+{
+    if(!isGranite(tool))
+        return selectValue(tool.values);
+    std::vector<ToolValue> values;
+    for(const ToolValue& value : tool.values)
+    {
+        if(value.value >= options.graniteSizes.min && value.value <= options.graniteSizes.max)
+            values.push_back(value);
+    }
+    return selectValue(values);
 }
 
 /// Move the heights of all points towards their average
@@ -24,9 +44,9 @@ void levelHeights(MapData& map, const ToolOptions& options, const std::vector<Br
     {
         // Only one step at a time, so that the user sees how the terrain is leveled
         if(map.getVertex(point.pos).h < average)
-            raiseHeight(map, point.pos, options.maxHeight);
+            raiseHeight(map, point.pos, options.heights.max);
         if(map.getVertex(point.pos).h > average)
-            lowerHeight(map, point.pos, options.minHeight);
+            lowerHeight(map, point.pos, options.heights.min);
     }
 }
 
@@ -36,32 +56,32 @@ void useTool(MapData& map, const Tool& tool, const ToolOptions& options, const B
     {
         case ToolKind::Height:
             if(options.isReversed)
-                lowerHeight(map, point.pos, options.minHeight);
+                lowerHeight(map, point.pos, options.heights.min);
             else
-                raiseHeight(map, point.pos, options.maxHeight);
+                raiseHeight(map, point.pos, options.heights.max);
             break;
         case ToolKind::Terrain:
-            setTerrain(map, point.pos, selectValue(tool).value, point.fillBelow, point.fillRight);
+            setTerrain(map, point.pos, selectValue(tool.values).value, point.fillBelow, point.fillRight);
             break;
         case ToolKind::Object:
         {
-            const ToolValue object = selectValue(tool);
+            const ToolValue object = selectObject(tool, options);
             if(canAddObject(map, point.pos, object.value, object.objectInfo))
                 addObject(map, point.pos, object.value, object.objectInfo);
             break;
         }
         case ToolKind::Resource:
             if(options.isReversed)
-                removeOre(map, point.pos);
+                removeOre(map, point.pos, options.oreAmounts.min);
             else
-                addOre(map, point.pos, selectValue(tool).value);
+                addOre(map, point.pos, selectValue(tool.values).value, options.oreAmounts.min, options.oreAmounts.max);
             break;
-        case ToolKind::Animal: addAnimal(map, point.pos, selectValue(tool).value); break;
+        case ToolKind::Animal: addAnimal(map, point.pos, selectValue(tool.values).value); break;
         case ToolKind::Headquarters:
             if(options.isReversed)
                 removeHeadquarters(map, point.pos);
             else
-                placeHeadquarters(map, point.pos, selectValue(tool).value);
+                placeHeadquarters(map, point.pos, selectValue(tool.values).value);
             break;
         case ToolKind::Cut:
             removeObject(map, point.pos);
@@ -114,4 +134,27 @@ std::vector<CursorPicture> getCursorPictures(const Tool& tool, const ToolOptions
         case ToolKind::Harbor: return centered(MAPPIC_ARROWCROSS_RED_HOUSE_HARBOUR);
     }
     return {};
+}
+
+ValueRange* getRange(ToolOptions& options, const Tool& tool)
+{
+    if(tool.kind == ToolKind::Height)
+        return &options.heights;
+    if(tool.kind == ToolKind::Resource)
+        return &options.oreAmounts;
+    return isGranite(tool) ? &options.graniteSizes : nullptr;
+}
+
+std::string getLimitsText(const ToolOptions& options, const Tool& tool)
+{
+    const auto format = [](const char* name, const ValueRange& range, unsigned max) {
+        return helpers::format("min. %s: %u/%u  max. %s: %u/%u", name, unsigned(range.min), max, name,
+                               unsigned(range.max), max);
+    };
+    if(tool.kind == ToolKind::Resource)
+        return format("resources", options.oreAmounts, MAX_ORE_AMOUNT);
+    if(isGranite(tool))
+        return format("size", options.graniteSizes, MAX_GRANITE_SIZE);
+    return helpers::format("min. height: %#04x/0x3C  max. height: %#04x/0x3C  NormalNull: 0x0A",
+                           unsigned(options.heights.min), unsigned(options.heights.max));
 }

@@ -270,6 +270,24 @@ BOOST_AUTO_TEST_CASE(Ore)
     map.getVertex(pos).resource = 0x48;
     removeOre(map, pos);
     BOOST_TEST(getResource() == 0x40);
+
+    // With limits. Values that are outside already are not changed in the wrong direction
+    for(const int expected : {0x53, 0x54, 0x55, 0x55})
+    {
+        addOre(map, pos, 0x51, 3, 5);
+        BOOST_TEST(getResource() == expected);
+    }
+    addOre(map, pos, 0x51, 1, 2);
+    BOOST_TEST(getResource() == 0x55);
+    for(const int expected : {0x54, 0x53, 0x53})
+    {
+        removeOre(map, pos, 3);
+        BOOST_TEST(getResource() == expected);
+    }
+    removeOre(map, pos, 6);
+    BOOST_TEST(getResource() == 0x53);
+    addOre(map, pos, 0x41, 0, 0);
+    BOOST_TEST(getResource() == 0x53);
 }
 
 BOOST_AUTO_TEST_CASE(OnlyLastHeadquartersIsKept)

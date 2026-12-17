@@ -208,28 +208,30 @@ void addAnimal(MapData& map, Position pos, Uint8 animal)
         node.animal = animal;
 }
 
-void addOre(MapData& map, Position pos, Uint8 firstUnit)
+void addOre(MapData& map, Position pos, Uint8 firstUnit, Uint8 minAmount, Uint8 maxAmount)
 {
     adjustResource(map, pos);
     if(getPossibleResource(map, pos) != ResourceKind::Ore)
         return;
-    const Uint8 maxUnit = firstUnit + 6;
+    const int noUnit = firstUnit - 1;
     Uint8& resource = map.getVertex(pos).resource;
-    if(resource < firstUnit || resource > maxUnit)
-        resource = firstUnit;
-    else if(resource < maxUnit)
-        resource++;
+    const bool hasOre = resource > noUnit && resource <= noUnit + MAX_ORE_AMOUNT;
+    const int oldAmount = hasOre ? resource - noUnit : 0;
+    const int amount = std::min<int>(std::max<int>(oldAmount + 1, minAmount), maxAmount);
+    if(amount > oldAmount)
+        resource = static_cast<Uint8>(noUnit + amount);
 }
 
-void removeOre(MapData& map, Position pos)
+void removeOre(MapData& map, Position pos, Uint8 minAmount)
 {
     adjustResource(map, pos);
     if(getPossibleResource(map, pos) != ResourceKind::Ore)
         return;
     Uint8& resource = map.getVertex(pos).resource;
-    // The lowest 3 bits are the amount
-    if(resource % 8 != 0)
+    const int amount = resource % 8;
+    if(amount > minAmount)
         resource--;
+    // Every ore has its own value without units
     if(resource % 8 == 0)
         resource = 0x40;
 }

@@ -30,10 +30,12 @@ void removeObject(MapData& map, Position pos);
 /// Place an animal if there is none yet
 void addAnimal(MapData& map, Position pos, Uint8 animal);
 
-/// Add one unit of an ore. Another ore is replaced by it.
+constexpr Uint8 MAX_ORE_AMOUNT = 7;
+constexpr Uint8 MAX_GRANITE_SIZE = 6;
+/// Add one unit of an ore, or more if the amount is too small otherwise. Another ore is replaced by it.
 /// @param firstUnit Value in the map for the smallest amount of the ore
-void addOre(MapData& map, Position pos, Uint8 firstUnit);
-void removeOre(MapData& map, Position pos);
+void addOre(MapData& map, Position pos, Uint8 firstUnit, Uint8 minAmount = 0, Uint8 maxAmount = MAX_ORE_AMOUNT);
+void removeOre(MapData& map, Position pos, Uint8 minAmount = 0);
 /// Set water and fish where they belong and remove ore outside of mountains
 void adjustResource(MapData& map, Position pos);
 

@@ -34,6 +34,7 @@ HelpWindow::HelpWindow(CGame& game)
     list_.addOption("(can't increase beyond this)");
     addLine("Reduce/default/enlarge minimum height", "Del/End/PageDown");
     list_.addOption("(can't decrease below this)");
+    list_.addOption("(these keys also limit resources and the size of granite)");
     addLine("Undo", "Q");
     addLine("Redo", "Shift+Q");
     addLine("Build help on/off", "Space");
