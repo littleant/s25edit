@@ -16,9 +16,9 @@ namespace {
 std::vector<uint32_t> getMinimap(const MapData& map, Extent size, int scale)
 {
     std::vector<uint32_t> pixels(size.x * size.y);
-    for(unsigned y = 0; y < size.y && y * scale < map.height; y++)
+    for(unsigned y = 0; y < size.y && y * scale < map.size.y; y++)
     {
-        for(unsigned x = 0; x < size.x && x * scale < map.width; x++)
+        for(unsigned x = 0; x < size.x && x * scale < map.size.x; x++)
         {
             const MapNode& node = map.getVertex(x * scale, y * scale);
             // Same colors as in the game
@@ -47,18 +47,17 @@ Extent getFrameSize()
 OverviewWindow::Layout OverviewWindow::getLayout(const CGame& game)
 {
     const MapData& map = game.getMap()->getMap();
-    const Extent mapSize(map.width, map.height);
     const Extent maxSize = elMin(game.getScreenSize() - getFrameSize(), Extent(511, 511));
     const auto fits = [&maxSize](Extent size) { return size.x <= maxSize.x && size.y <= maxSize.y; };
 
-    Layout result{mapSize};
+    Layout result{map.size};
     while(!fits(result.pictureSize))
     {
         result.scale++;
-        result.pictureSize = Extent(map.width / result.scale, map.height / result.scale);
+        result.pictureSize = map.size / static_cast<unsigned>(result.scale);
     }
     constexpr unsigned minSize = 128;
-    while(std::max(mapSize.x, mapSize.y) * result.pixelSize < minSize)
+    while(std::max(map.size.x, map.size.y) * result.pixelSize < minSize)
         result.pixelSize++;
     return result;
 }

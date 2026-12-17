@@ -38,18 +38,17 @@ CreateWorldWindow::CreateWorldWindow(CGame& game)
     : CWindow(game, WindowId::CreateWorld, std::nullopt, Extent(250, 350), "Create world",
               WINDOW_CLOSE | WINDOW_MOVE | WINDOW_MINIMIZE),
       // The size and the landscape of the current map are more likely to be useful than any fixed values
-      width_(game.getMap()->getMap().width), height_(game.getMap()->getMap().height),
-      landscape_(game.getMap()->getMap().type), terrain_(getTerrainIndex(TRIANGLE_TEXTURE_MEADOW1)),
-      borderTerrain_(getTerrainIndex(TRIANGLE_TEXTURE_WATER)), widthText_(addCenteredText("", 17, FontSize::Large)),
-      heightText_(addCenteredText("", 51, FontSize::Large)),
+      size_(game.getMap()->getMap().size), landscape_(game.getMap()->getMap().type),
+      terrain_(getTerrainIndex(TRIANGLE_TEXTURE_MEADOW1)), borderTerrain_(getTerrainIndex(TRIANGLE_TEXTURE_WATER)),
+      widthText_(addCenteredText("", 17, FontSize::Large)), heightText_(addCenteredText("", 51, FontSize::Large)),
       borderWidthText_(addCenteredText("", 188, FontSize::Large)),
       landscapeButton_(addButton([this] { selectNextLandscape(); }, Position(64, 93), Extent(110, 20), BUTTON_GREY)),
       terrainPicture_(addTerrainButtons(139, terrain_)), borderTerrainPicture_(addTerrainButtons(234, borderTerrain_))
 {
     addCenteredText("Width", 4, FontSize::Small);
-    addSizeButtons(15, width_);
+    addSizeButtons(15, size_.x);
     addCenteredText("Height", 38, FontSize::Small);
-    addSizeButtons(49, height_);
+    addSizeButtons(49, size_.y);
     addCenteredText("Landscape", 80, FontSize::Small);
     addCenteredText("Main area", 120, FontSize::Small);
     addCenteredText("Border size", 175, FontSize::Small);
@@ -60,7 +59,7 @@ CreateWorldWindow::CreateWorldWindow(CGame& game)
     showValues();
 }
 
-void CreateWorldWindow::addSizeButtons(int y, int& length)
+void CreateWorldWindow::addSizeButtons(int y, unsigned& length)
 {
     struct SizeButton
     {
@@ -72,7 +71,7 @@ void CreateWorldWindow::addSizeButtons(int y, int& length)
                                     SizeButton{143, 25, 2}, SizeButton{168, 35, 16}, SizeButton{203, 35, 128}})
     {
         const auto changeLength = [this, &length, change = button.change] {
-            length = std::clamp(length + change, MIN_MAP_SIZE, MAX_MAP_SIZE);
+            length = std::clamp(static_cast<int>(length) + change, MIN_MAP_SIZE, MAX_MAP_SIZE);
             showValues();
         };
         const std::string number = std::to_string(std::abs(button.change));
@@ -114,8 +113,8 @@ void CreateWorldWindow::changeBorderWidth(int change)
 
 void CreateWorldWindow::showValues()
 {
-    widthText_.setText(std::to_string(width_));
-    heightText_.setText(std::to_string(height_));
+    widthText_.setText(std::to_string(size_.x));
+    heightText_.setText(std::to_string(size_.y));
     borderWidthText_.setText(std::to_string(borderWidth_));
     landscapeButton_.setText(getName(landscape_));
     terrainPicture_.setPicture(getTerrainPicture(landscape_, terrain_));
@@ -125,7 +124,7 @@ void CreateWorldWindow::showValues()
 void CreateWorldWindow::createWorld()
 {
     // This window may already be closed when the map is created
-    getGame().discardMap([&game = getGame(), size = Extent(width_, height_), landscape = landscape_,
+    getGame().discardMap([&game = getGame(), size = size_, landscape = landscape_,
                           terrain = selectableTerrains[terrain_], borderWidth = borderWidth_,
                           borderTerrain = selectableTerrains[borderTerrain_]] {
         game.openMap(createMap(size, landscape, terrain, borderWidth, borderTerrain));

@@ -81,32 +81,32 @@ void limitHeightDiff(MapData& map, Position pos, int height, int maxLower, int m
 }
 } // namespace
 
-MapData createMap(Extent size, MapType type, Uint8 terrain, int borderWidth, Uint8 borderTerrain)
+MapData createMap(Extent mapSize, MapType type, Uint8 terrain, int borderWidth, Uint8 borderTerrain)
 {
     MapData map;
     map.header.setName("Ohne Namen");
     map.header.setAuthor("Niemand");
-    map.width = size.x;
-    map.height = size.y;
+    map.size = mapSize;
     map.setLandscape(type);
 
     MapNode node{};
     node.h = GROUND_VERTEX_HEIGHT;
     // Nobody owns the point
     node.unknown2 = 0x07;
-    map.vertex.resize(size.x * size.y, node);
-    for(int y = 0; y < map.height; y++)
+    map.vertex.resize(mapSize.x * mapSize.y, node);
+    const Position size(mapSize);
+    for(int y = 0; y < size.y; y++)
     {
-        for(int x = 0; x < map.width; x++)
+        for(int x = 0; x < size.x; x++)
         {
             const bool isBorder =
-              x < borderWidth || y < borderWidth || map.width - x <= borderWidth || map.height - y <= borderWidth;
+              x < borderWidth || y < borderWidth || size.x - x <= borderWidth || size.y - y <= borderWidth;
             map.getVertex(x, y).rsuTexture = map.getVertex(x, y).usdTexture = isBorder ? borderTerrain : terrain;
         }
     }
-    for(int y = 0; y < map.height; y++)
+    for(int y = 0; y < size.y; y++)
     {
-        for(int x = 0; x < map.width; x++)
+        for(int x = 0; x < size.x; x++)
             adjustResource(map, {x, y});
     }
     updateShading(map);
@@ -271,9 +271,10 @@ void removeHeadquarters(MapData& map, Position pos)
 
 void updateShading(MapData& map)
 {
-    for(int y = 0; y < map.height; y++)
+    const Position size(map.size);
+    for(int y = 0; y < size.y; y++)
     {
-        for(int x = 0; x < map.width; x++)
+        for(int x = 0; x < size.x; x++)
             map.getVertex(x, y).shading = calcShading(map, {x, y});
     }
 }
@@ -281,12 +282,13 @@ void updateShading(MapData& map)
 void turnMap(MapData& map)
 {
     const MapData old = map;
-    for(int y = 0; y < map.height; y++)
+    const Position size(map.size);
+    for(int y = 0; y < size.y; y++)
     {
-        for(int x = 0; x < map.width; x++)
+        for(int x = 0; x < size.x; x++)
         {
-            const int oldX = map.width - 1 - x;
-            const int oldY = map.height - 1 - y;
+            const int oldX = size.x - 1 - x;
+            const int oldY = size.y - 1 - y;
             MapNode& node = map.getVertex(x, y);
             copyPoint(old.getVertex(oldX, oldY), node);
             replaceTerrain(node.rsuTexture, getUpperLeft(old, oldX, oldY).usdTexture);
@@ -299,11 +301,12 @@ void turnMap(MapData& map)
 void mirrorUpperHalf(MapData& map)
 {
     const MapData old = map;
-    const int middle = map.height / 2;
-    for(int y = middle; y < map.height; y++)
+    const Position size(map.size);
+    const int middle = size.y / 2;
+    for(int y = middle; y < size.y; y++)
     {
-        const int oldY = map.height - y;
-        for(int x = 0; x < map.width; x++)
+        const int oldY = size.y - y;
+        for(int x = 0; x < size.x; x++)
         {
             MapNode& node = map.getVertex(x, y);
             if(y != middle)
@@ -313,7 +316,7 @@ void mirrorUpperHalf(MapData& map)
         }
     }
     // The terrain changed on one side of the mirror lines
-    for(int x = 0; x < map.width; x++)
+    for(int x = 0; x < size.x; x++)
     {
         adjustResource(map, {x, 0});
         adjustResource(map, {x, middle});
@@ -324,16 +327,17 @@ void mirrorUpperHalf(MapData& map)
 void mirrorLeftHalf(MapData& map)
 {
     const MapData old = map;
+    const Position size(map.size);
     // Horizontal positions in halves of a triangle, because odd rows are shifted by that to the right
-    const int middle = map.width - 1;
-    const int last = 2 * map.width - 1;
-    for(int y = 0; y < map.height; y++)
+    const int middle = size.x - 1;
+    const int last = 2 * size.x - 1;
+    for(int y = 0; y < size.y; y++)
     {
         const int shift = y % 2;
-        for(int x = 0; x < map.width; x++)
+        for(int x = 0; x < size.x; x++)
         {
             const int pos = 2 * x + shift;
-            const int oldX = positiveModulo(map.width - 1 - shift - x, map.width);
+            const int oldX = positiveModulo(size.x - 1 - shift - x, size.x);
             MapNode& node = map.getVertex(x, y);
             // The first triangle is centered at the point, the second one half a triangle further to the right
             if(pos > middle && pos < last)
@@ -347,7 +351,7 @@ void mirrorLeftHalf(MapData& map)
     }
     // The terrain changed on one side of the mirror lines. If the width is even, they only go through points in odd
     // rows
-    for(int y = 0; y < map.height; y++)
+    for(int y = 0; y < size.y; y++)
     {
         for(const int mirrorLine : {middle, last})
         {
