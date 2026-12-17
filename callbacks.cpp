@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "callbacks.h"
-#include "CDebug.h"
 #include "CGame.h"
 #include "CIO/CButton.h"
 #include "CIO/CFont.h"
@@ -37,10 +36,6 @@ constexpr Extent toolCellSize(34, 34);
 
 void callback::PleaseWait(int Param)
 {
-    // NOTE: This "Please wait"-window is shown until the PleaseWait-callback is called with 'WINDOW_QUIT_MESSAGE'.
-    //      The window will be registered by the game. To do it the other way (create and then let it automatically
-    //      destroy by the gameloop), you don't need to register the window, but register the callback.
-
     static CWindow* WNDWait;
 
     enum
@@ -55,8 +50,6 @@ void callback::PleaseWait(int Param)
                 break;
             WNDWait = global::s2->RegisterWindow(
               std::make_unique<CWindow>(PleaseWait, WINDOWQUIT, WindowPos::Center, Extent(212, 70), "Please wait"));
-            // we don't register this window cause we will destroy it manually if we need
-            // global::s2->RegisterCallback(PleaseWait);
 
             WNDWait->addText("Please wait ...", Position(10, 10), FontSize::Large);
             // we need to render this window NOW, cause the render loop will do it too late (when the operation
@@ -64,18 +57,6 @@ void callback::PleaseWait(int Param)
             glClear(GL_COLOR_BUFFER_BIT);
             WNDWait->draw(Position(0, 0));
             global::s2->RenderPresent();
-            break;
-
-        case CALL_FROM_GAMELOOP: // This window gives a "Please Wait"-string, so it is shown while there is an intensive
-                                 // operation
-            // during ONE gameloop. Therefore it is only shown DURING this ONE operation. If the next gameloop
-            // appears, the operation MUST have been finished and we can destroy this window.
-            if(WNDWait)
-            {
-                global::s2->UnregisterCallback(PleaseWait);
-                WNDWait->setWaste();
-                WNDWait = nullptr;
-            }
             break;
 
         case WINDOW_QUIT_MESSAGE: // this is the global window quit message, callback is explicit called with this
@@ -189,14 +170,8 @@ void callback::mainmenu(int Param)
             MainMenu->addButton(mainmenu, ENDGAME, Position(50, 400), Extent(200, 20), BUTTON_RED1, "Quit program");
             MainMenu->addButton(mainmenu, STARTEDITOR, Position(50, 160), Extent(200, 20), BUTTON_RED1, "Start editor");
             MainMenu->addButton(mainmenu, LOADMAP, Position(50, 200), Extent(200, 20), BUTTON_GREEN2, "Load map");
-#ifdef _ADMINMODE
-            MainMenu->addButton(submenu1, INITIALIZING_CALL, Position(50, 240), Extent(200, 20), BUTTON_GREY,
-                                "Submenu_1");
-#endif
             MainMenu->addButton(mainmenu, OPTIONS, Position(50, 370), Extent(200, 20), BUTTON_GREEN2, "Options");
             break;
-
-        case CALL_FROM_GAMELOOP: break;
 
         case ENDGAME:
             assert(MainMenu);
@@ -428,8 +403,6 @@ void callback::EditorHelpMenu(int Param)
             addLine("Turn borders on/off", "F11");
             break;
         }
-
-        case CALL_FROM_GAMELOOP: break;
 
         case WINDOW_QUIT_MESSAGE: // this is the global window quit message, callback is explicit called with this
                                   // value, so destroy the window
@@ -1933,8 +1906,6 @@ void callback::EditorCreateMenu(int Param)
                                  "Create world");
             break;
 
-        case CALL_FROM_GAMELOOP: break;
-
         case REDUCE_WIDTH_128:
             if(width - 128 >= 32)
                 width -= 128;
@@ -2596,7 +2567,6 @@ void callback::MinimapMenu(int Param)
                 WNDMinimap = global::s2->RegisterWindow(std::make_unique<CMinimapWindow>(
                   MinimapMenu, WINDOWQUIT, WindowPos::Center, Extent(width + 12, height + 30), "Overview",
                   WINDOW_NOTHING, WINDOW_CLOSE | WINDOW_MOVE));
-                global::s2->RegisterCallback(MinimapMenu);
             }
             break;
 
@@ -2623,292 +2593,8 @@ void callback::MinimapMenu(int Param)
                 WNDMinimap = nullptr;
             }
             MapObj = nullptr;
-            global::s2->UnregisterCallback(MinimapMenu);
             break;
 
         default: break;
     }
 }
-
-#ifdef _ADMINMODE
-// the debugger is an object and a friend class of all other classes
-// debugger-function only will construct a new debugger and if debugger-function gets a window-quit-message
-// then the debugger-function will destruct the object
-void callback::debugger(int Param)
-{
-    static CDebug* Debugger = nullptr;
-
-    switch(Param)
-    {
-        case INITIALIZING_CALL:
-            if(Debugger)
-                break;
-            Debugger = new CDebug(debugger, DEBUGGER_QUIT);
-            break;
-
-        case DEBUGGER_QUIT:
-            delete Debugger;
-            Debugger = nullptr;
-            break;
-
-        default:
-            if(Debugger)
-                Debugger->sendParam(Param);
-            break;
-    }
-}
-
-// this is a submenu for testing
-void callback::submenu1(int Param)
-{
-    static CMenu* SubMenu = nullptr;
-    static CButton* greatMoon = nullptr;
-    static CFont* greatMoonText = nullptr;
-    static CFont* counterText = nullptr;
-    static CPicture* picObject = nullptr;
-    static int counter = 0;
-    static CWindow* testWindow = nullptr;
-    static CWindow* testWindow2 = nullptr;
-    static CPicture* testWindowPicture = nullptr;
-    static CFont* testWindowText = nullptr;
-    static CFont* testWindowText2 = nullptr;
-    static CTextfield* testTextfield = nullptr;
-    static CFont* TextFrom_testTextfield = nullptr;
-    static CTextfield* testTextfield_testWindow = nullptr;
-    static CSelectBox* testSelectBox = nullptr;
-
-    static int picIndex = -1;
-
-    // if this is the first time the function is called
-    if(Param == INITIALIZING_CALL)
-        global::s2->RegisterCallback(submenu1);
-
-    enum
-    {
-        MAINMENU = 1,
-        GREATMOON,
-        SMALLMOON,
-        TOOSMALL,
-        CREATEWINDOW,
-        GREATMOONENTRY,
-        GREATMOONLEAVE,
-        PICOBJECT,
-        PICOBJECTENTRY,
-        PICOBJECTLEAVE,
-        TESTWINDOWPICTURE,
-        TESTWINDOWPICTUREENTRY,
-        TESTWINDOWPICTURELEAVE,
-        TESTWINDOWQUITMESSAGE,
-        TESTWINDOW2QUITMESSAGE,
-        SELECTBOX_OPTION1,
-        SELECTBOX_OPTION2,
-        SELECTBOX_OPTION3
-    };
-
-    if(Param != INITIALIZING_CALL && Param != MAP_QUIT)
-    {
-        assert(SubMenu);
-    }
-
-    switch(Param)
-    {
-        case INITIALIZING_CALL:
-            SubMenu = global::s2->RegisterMenu(std::make_unique<CMenu>(SPLASHSCREEN_SUBMENU1));
-            SubMenu->addButton(submenu1, MAINMENU, Position(400, 440), Extent(200, 20), BUTTON_RED1, "back");
-            greatMoon = SubMenu->addButton(submenu1, GREATMOON, Position(100, 100), Extent(200, 200), BUTTON_STONE,
-                                           nullptr, MOON);
-            greatMoon->setMotionParams(GREATMOONENTRY, GREATMOONLEAVE);
-            SubMenu->addButton(submenu1, SMALLMOON, Position(100, 350), Extent(getPicture(MOON).w, getPicture(MOON).h),
-                               BUTTON_STONE, nullptr, MOON);
-            SubMenu->addButton(submenu1, TOOSMALL, Position(100, 400),
-                               Extent(getPicture(MOON).w - 1, getPicture(MOON).h - 1), BUTTON_STONE, nullptr, MOON);
-            SubMenu->addButton(submenu1, CREATEWINDOW, Position(500, 10), Extent(130, 30), BUTTON_GREEN1,
-                               "Create window");
-            picObject = SubMenu->addPicture(submenu1, PICOBJECT, Position(200, 30), MIS0BOBS_SHIP);
-            picObject->setMotionParams(PICOBJECTENTRY, PICOBJECTLEAVE);
-            SubMenu->addText("Textblock", Position(400, 200), FontSize::Large);
-            testTextfield = SubMenu->addTextfield(Position(400, 300), 10, 30);
-            testSelectBox = SubMenu->addSelectBox(Position(500, 500), Extent(300, 200));
-            testSelectBox->addOption("Erste Option", submenu1, SELECTBOX_OPTION1);
-            testSelectBox->addOption("Zweite Option", submenu1, SELECTBOX_OPTION2);
-            testSelectBox->addOption("Dritte Option", submenu1, SELECTBOX_OPTION3);
-            break;
-
-        case MAINMENU:
-            SubMenu->setWaste();
-            SubMenu = nullptr;
-            greatMoon = nullptr;
-            greatMoonText = nullptr;
-            counterText = nullptr;
-            testWindowPicture = nullptr;
-            testWindowText = nullptr;
-            testWindowText2 = nullptr;
-            testTextfield = nullptr;
-            TextFrom_testTextfield = nullptr;
-            testTextfield_testWindow = nullptr;
-            testSelectBox = nullptr;
-            global::s2->UnregisterCallback(submenu1);
-            if(testWindow)
-            {
-                testWindow->setWaste();
-                testWindow = nullptr;
-            }
-            if(testWindow2)
-            {
-                testWindow2->setWaste();
-                testWindow2 = nullptr;
-            }
-            picIndex = -1;
-            break;
-
-        case GREATMOON:
-            SubMenu->addText("Title!", Position(300, 10), FontSize::Large);
-            SubMenu->addText(
-              helpers::format("Window X: %d Window Y: %d", global::s2->GameResolution.x, global::s2->GameResolution.y),
-              Position(10, 10), FontSize::Large);
-            break;
-
-        case SMALLMOON:
-            SubMenu->delButton(greatMoon);
-            SubMenu->delStaticPicture(picIndex);
-            picIndex = -1;
-            break;
-
-        case TOOSMALL:
-            if(picIndex == -1)
-                picIndex = SubMenu->addStaticPicture(Position(0, 0), MAINFRAME_640_480);
-            break;
-
-        case CREATEWINDOW:
-            if(!testWindow)
-            {
-                testWindow = global::s2->RegisterWindow(std::make_unique<CWindow>(
-                  submenu1, TESTWINDOWQUITMESSAGE, Position(5, 5), Extent(350, 240), "Window", WINDOW_GREEN1,
-                  WINDOW_CLOSE | WINDOW_MOVE | WINDOW_MINIMIZE | WINDOW_RESIZE));
-                testWindow->addText("Text inside the window", Position(10, 10), FontSize::Large);
-                testWindow->addButton(submenu1, -10, Position(150, 100), Extent(210, 30), BUTTON_GREEN2,
-                                      "Button inside the window");
-                testWindowPicture =
-                  testWindow->addPicture(submenu1, TESTWINDOWPICTURE, Position(10, 60), MIS2BOBS_FORTRESS);
-                testWindowPicture->setMotionParams(TESTWINDOWPICTUREENTRY, TESTWINDOWPICTURELEAVE);
-                testTextfield_testWindow = testWindow->addTextfield(Position(130, 30), 10, 30, FontSize::Large,
-                                                                    FontColor::Red, BUTTON_GREY, true);
-                testTextfield_testWindow->setText(
-                  "This is a very long test text in order to destroy the text field completely once and for all");
-            }
-            if(!testWindow2)
-            {
-                testWindow2 = global::s2->RegisterWindow(std::make_unique<CWindow>(
-                  submenu1, TESTWINDOW2QUITMESSAGE, Position(200, 5), Extent(350, 240), "Another Window", WINDOW_GREEN1,
-                  WINDOW_CLOSE | WINDOW_MOVE | WINDOW_MINIMIZE | WINDOW_RESIZE));
-                testWindow2->addText("Text inside the window", Position(50, 40), FontSize::Small);
-                testWindow2->addButton(submenu1, -10, Position(100, 100), Extent(100, 20), BUTTON_GREEN2, "Button");
-            }
-            break;
-
-        case GREATMOONENTRY:
-            if(!greatMoonText)
-                greatMoonText = SubMenu->addText("Test-Text", Position(100, 10), FontSize::Large);
-            break;
-
-        case GREATMOONLEAVE:
-            if(greatMoonText)
-            {
-                SubMenu->delText(greatMoonText);
-                greatMoonText = nullptr;
-            }
-            break;
-
-        case PICOBJECT:
-            if(greatMoon)
-            {
-                SubMenu->delButton(greatMoon);
-                greatMoon = nullptr;
-            }
-            break;
-
-        case PICOBJECTENTRY:
-            if(!greatMoonText)
-                greatMoonText = SubMenu->addText("Test-Text", Position(100, 10), FontSize::Large);
-            break;
-
-        case PICOBJECTLEAVE:
-            if(greatMoonText)
-            {
-                SubMenu->delText(greatMoonText);
-                greatMoonText = nullptr;
-            }
-            break;
-
-        case TESTWINDOWPICTURE:
-            assert(testWindow);
-            if(!testWindowText)
-                testWindowText = testWindow->addText("Clicked on castle", Position(10, 200), FontSize::Medium);
-            else
-            {
-                testWindow->delText(testWindowText);
-                testWindowText = nullptr;
-            }
-            break;
-
-        case TESTWINDOWPICTUREENTRY:
-            assert(testWindow);
-            if(testWindowText2)
-            {
-                testWindow->delText(testWindowText2);
-                testWindowText2 = nullptr;
-            }
-            testWindowText2 = testWindow->addText("Bildbereich betreten", Position(10, 220), FontSize::Medium);
-            break;
-
-        case TESTWINDOWPICTURELEAVE:
-            assert(testWindow);
-            if(testWindowText2)
-            {
-                testWindow->delText(testWindowText2);
-                testWindowText2 = nullptr;
-            }
-            testWindowText2 = testWindow->addText("Bildbereich verlassen", Position(10, 220), FontSize::Medium);
-            break;
-
-        case TESTWINDOWQUITMESSAGE:
-            assert(testWindow);
-            testWindow->setWaste();
-            testWindow = nullptr;
-            break;
-
-        case TESTWINDOW2QUITMESSAGE:
-            assert(testWindow2);
-            testWindow2->setWaste();
-            testWindow2 = nullptr;
-            break;
-
-        case CALL_FROM_GAMELOOP:
-            if(counter % 10 == 0)
-            {
-                if(counterText)
-                {
-                    if(SubMenu->delText(counterText))
-                        counterText = nullptr;
-                }
-                if(!counterText)
-                {
-                    counterText =
-                      SubMenu->addText(helpers::format("counter: %d", counter), Position(100, 20), FontSize::Small);
-                }
-
-                if(TextFrom_testTextfield)
-                {
-                    SubMenu->delText(TextFrom_testTextfield);
-                    TextFrom_testTextfield = nullptr;
-                }
-                TextFrom_testTextfield = SubMenu->addText("Der Text im Textfeld lautet: " + testTextfield->getText(),
-                                                          Position(200, 400), FontSize::Large);
-            }
-            counter++;
-            break;
-
-        default: break;
-    }
-}
-#endif

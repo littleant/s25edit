@@ -15,8 +15,6 @@ class CButton;
 
 class CSelectBox
 {
-    friend class CDebug;
-
 private:
     /// Width and height of the scroll buttons, also the width of the scrollbar
     static constexpr int scrollButtonSize = 20;

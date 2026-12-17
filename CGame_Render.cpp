@@ -82,12 +82,5 @@ void CGame::Render()
         }
     }
 
-#ifdef _ADMINMODE
-    FrameCounter++;
-#endif
-
     RenderPresent();
-
-    if(msWait)
-        SDL_Delay(msWait);
 }

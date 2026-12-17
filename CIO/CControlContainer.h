@@ -26,8 +26,6 @@ struct BorderSizes
 
 class CControlContainer
 {
-    friend class CDebug;
-
 private:
     struct Picture
     {
@@ -94,7 +92,7 @@ public:
     int addStaticPicture(Position pos, int picture);
     bool delStaticPicture(int picId);
     CTextfield* addTextfield(Position pos, unsigned cols, unsigned maxLength, FontSize fontsize = FontSize::Large,
-                             FontColor text_color = FontColor::Yellow, int bg_color = -1, bool button_style = false);
+                             FontColor text_color = FontColor::Yellow, int bg_color = -1);
     bool delTextfield(CTextfield* TextfieldToDelete);
     CSelectBox* addSelectBox(Position pos, Extent size, FontSize fontsize = FontSize::Large,
                              FontColor text_color = FontColor::Yellow, int bg_color = -1);

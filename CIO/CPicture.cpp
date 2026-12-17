@@ -21,8 +21,6 @@ CPicture::CPicture(void callback(int), int clickedParam, Position pos, int pictu
     mouseArea_ = Rect(pos_, size_);
     this->callback = callback;
     this->clickedParam = clickedParam;
-    motionEntryParam = -1;
-    motionLeaveParam = -1;
 }
 
 void CPicture::setMouseData(const SDL_MouseMotionEvent& motion)
@@ -31,18 +29,9 @@ void CPicture::setMouseData(const SDL_MouseMotionEvent& motion)
     if(isPointInRect(motion.x, motion.y, mouseArea_))
     {
         if(motion.state == SDL_RELEASED)
-        {
             marked = true;
-            if(motionEntryParam >= 0 && callback)
-                callback(motionEntryParam);
-        }
     } else
-    {
-        // picture was marked before and mouse cursor is on the picture now, so do the callback
-        if(motionLeaveParam >= 0 && callback && marked)
-            callback(motionLeaveParam);
         marked = false;
-    }
 }
 
 bool CPicture::setMouseData(const SDL_MouseButtonEvent& button)

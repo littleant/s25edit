@@ -30,10 +30,6 @@ constexpr int floorDiv(int value, int divisor)
     return (value - positiveModulo(value, divisor)) / divisor;
 }
 
-// define the mode to compile (if all is uncommented, the game will compile in normal mode
-// in admin mode, there are some key combos to open debugger, resource viewer and so on
-// #define _ADMINMODE
-
 // callback parameters
 enum
 {
@@ -43,12 +39,8 @@ enum
 
     // first call of a callback function
     INITIALIZING_CALL = -1,
-    // a callback that is registered at the gameloop will be called from the gameloop with this value
-    CALL_FROM_GAMELOOP = -2,
     // if user goes to main menu, all menubar callbacks will be called with MAP_QUIT
     MAP_QUIT = -3,
-    // parameter for closing the debugger window
-    DEBUGGER_QUIT = -4,
     // this will happen every time the user clicks anywhere on the window
     WINDOW_CLICKED_CALL = -5,
     // this window quit message is ONLY usable to call a callback function explicit with this value
@@ -113,7 +105,6 @@ enum PictureFile : int
     // 0 is no file
     FILE_SETUP997 = 1,
     FILE_SETUP010,
-    FILE_SETUP011,
     FILE_SETUP013,
     FILE_EDITRES,
     FILE_EDITIO,
@@ -143,7 +134,6 @@ enum
 {
     SPLASHSCREEN_LOADING_S2SCREEN = makePicture(FILE_SETUP997, 0),
     SPLASHSCREEN_MAINMENU = makePicture(FILE_SETUP010, 0),
-    SPLASHSCREEN_SUBMENU1 = makePicture(FILE_SETUP011, 0),
     SPLASHSCREEN_SUBMENU3 = makePicture(FILE_SETUP013, 0),
 
     MAINFRAME_640_480 = makePicture(FILE_EDITRES, 4),

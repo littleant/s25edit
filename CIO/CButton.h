@@ -9,8 +9,6 @@
 
 class CButton
 {
-    friend class CDebug;
-
 private:
     Position pos_;
     Extent size_;
@@ -24,8 +22,6 @@ private:
     bool clicked;
     void (*callback_)(int);
     int clickedParam;
-    int motionEntryParam;
-    int motionLeaveParam;
 
 public:
     CButton(void callback(int), int clickedParam, Position pos = {0, 0}, Extent size = {20, 20},
@@ -45,9 +41,4 @@ public:
     void draw(Position parentOrigin) const;
     void setColor(int color);
     void setTextColor(FontColor color) { button_text_color = color; };
-    void setMotionParams(int entry, int leave)
-    {
-        motionEntryParam = entry;
-        motionLeaveParam = leave;
-    };
 };

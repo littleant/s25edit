@@ -21,8 +21,6 @@ CButton::CButton(void callback(int), int clickedParam, Position pos, Extent size
     button_text_color = FontColor::Yellow;
     this->callback_ = callback;
     this->clickedParam = clickedParam;
-    motionEntryParam = -1;
-    motionLeaveParam = -1;
 }
 
 void CButton::setButtonPicture(int picture)
@@ -89,18 +87,9 @@ void CButton::setMouseData(const SDL_MouseMotionEvent& motion)
     if(isPointInRect(motion.x, motion.y, Rect(pos_, size_)))
     {
         if(motion.state == SDL_RELEASED)
-        {
             marked = true;
-            if(motionEntryParam >= 0 && callback_)
-                callback_(motionEntryParam);
-        }
     } else
-    {
-        // button was marked before and mouse cursor is on the button now, so do the callback
-        if(motionLeaveParam >= 0 && callback_ && marked)
-            callback_(motionLeaveParam);
         marked = false;
-    }
 }
 
 void CButton::setMouseData(const SDL_MouseButtonEvent& button)

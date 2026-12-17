@@ -11,11 +11,6 @@ find_package(Boost 1.71 REQUIRED)
 
 find_package(SDL2 REQUIRED)
 
-option(RTTR_EDITOR_ADMINMODE "In admin mode there are some key combos to open debugger, resource viewer and so on" OFF)
-if(RTTR_EDITOR_ADMINMODE)
-    add_definitions(-D_ADMINMODE)
-endif()
-
 file(GLOB MAIN_SOURCES *.cpp *.h include/*.h)
 list(REMOVE_ITEM MAIN_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp)
 file(GLOB CIO_SOURCES CIO/*.cpp CIO/*.h)

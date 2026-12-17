@@ -11,8 +11,6 @@
 
 class CPicture
 {
-    friend class CDebug;
-
 private:
     Position pos_;
     Extent size_;
@@ -23,8 +21,6 @@ private:
     bool clicked;
     void (*callback)(int);
     int clickedParam;
-    int motionEntryParam;
-    int motionLeaveParam;
 
 public:
     CPicture(void callback(int), int clickedParam, Position pos = {0, 0}, int picture = -1);
@@ -40,9 +36,4 @@ public:
     /// Return true if the picture was clicked
     bool setMouseData(const SDL_MouseButtonEvent& button);
     void draw(Position parentOrigin) const;
-    void setMotionParams(int entry, int leave)
-    {
-        motionEntryParam = entry;
-        motionLeaveParam = leave;
-    };
 };

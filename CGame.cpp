@@ -141,21 +141,6 @@ bool CGame::UnregisterWindow(CWindow* Window)
     return true;
 }
 
-void CGame::RegisterCallback(void (*callback)(int))
-{
-    assert(callback);
-    Callbacks.push_back(callback);
-}
-
-bool CGame::UnregisterCallback(void (*callback)(int))
-{
-    auto it = std::find(Callbacks.begin(), Callbacks.end(), callback);
-    if(it == Callbacks.end())
-        return false;
-    Callbacks.erase(it);
-    return true;
-}
-
 void CGame::setMapObj(std::unique_ptr<CMap> MapObj)
 {
     this->MapObj = std::move(MapObj);
@@ -226,8 +211,6 @@ void CGame::SaveSettings() const
 
 void CGame::GameLoop()
 {
-    for(auto&& callback : Callbacks)
-        callback(CALL_FROM_GAMELOOP);
     const auto isWaste = [](const auto& p) { return p->isWaste(); };
     auto itMenu = std::find_if(Menus.begin(), Menus.end(), isWaste);
     while(itMenu != Menus.end())
