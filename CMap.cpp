@@ -8,6 +8,7 @@
 #include "CIO/CFile.h"
 #include "CIO/CFont.h"
 #include "CSurface.h"
+#include "MapFile.h"
 #include "callbacks.h"
 #include "globals.h"
 #include "gameData/LandscapeDesc.h"
@@ -15,19 +16,6 @@
 #include <cassert>
 #include <iostream>
 #include <string>
-
-void bobMAP::setName(const std::string& newName)
-{
-    name = newName;
-    if(name.size() > 20)
-        name.resize(20u);
-}
-void bobMAP::setAuthor(const std::string& newAuthor)
-{
-    author = newAuthor;
-    if(author.size() > 20)
-        author.resize(20);
-}
 
 void bobMAP::initVertexCoords()
 {
@@ -178,10 +166,7 @@ void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
     undoBuffer.clear();
     redoBuffer.clear();
 
-    // we count the players, cause the original editor writes number of players to header no matter if they are set or
-    // not
-    int CountPlayers = 0;
-    // now for internal reasons save all players to a new array, also players with number greater than 7
+    // for internal reasons save all players to a new array, also players with number greater than 7
     // initalize the internal array
     for(int i = 0; i < MAXPLAYERS; i++)
     {
@@ -196,25 +181,15 @@ void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
             MapNode& curVertex = map->getVertex(x, y);
             if(curVertex.objectInfo == 0x80)
             {
-                CountPlayers++;
                 // objectType is the number of the player
                 if(curVertex.objectType < MAXPLAYERS)
                 {
                     PlayerHQx[curVertex.objectType] = x;
                     PlayerHQy[curVertex.objectType] = y;
-
-                    // for compatibility with original settlers 2 save the first 7 player positions to the map header
-                    // NOTE: this is already done by map loading, but to prevent inconsistence we do it again this way
-                    if(curVertex.objectType < 0x07)
-                    {
-                        map->HQx[curVertex.objectType] = x;
-                        map->HQy[curVertex.objectType] = y;
-                    }
                 }
             }
         }
     }
-    map->player = CountPlayers;
 
     HorizontalMovementLocked = false;
     VerticalMovementLocked = false;
@@ -224,7 +199,7 @@ static const TerrainDesc* getTerrainDesc(const bobMAP& map, Uint8 rawTextureId);
 
 std::unique_ptr<bobMAP> CMap::loadMap(const boost::filesystem::path& filepath)
 {
-    std::unique_ptr<bobMAP> newMap(static_cast<bobMAP*>(CFile::open_file(filepath, WLD)));
+    auto newMap = loadMapFile(filepath);
     if(!newMap)
         return nullptr;
     initTerrainIds(*newMap);
@@ -234,6 +209,18 @@ std::unique_ptr<bobMAP> CMap::loadMap(const boost::filesystem::path& filepath)
             return nullptr;
     }
     return newMap;
+}
+
+void CMap::setMapname(const std::string& name)
+{
+    // The file format also allows longer names, so keep them if they weren't changed
+    if(name != getMapname())
+        map->header.setName(name.substr(0, MAX_MAP_TEXT_LENGTH));
+}
+
+void CMap::setAuthor(const std::string& author)
+{
+    map->header.setAuthor(author.substr(0, MAX_MAP_TEXT_LENGTH));
 }
 
 void CMap::destructMap()
@@ -256,19 +243,11 @@ std::unique_ptr<bobMAP> CMap::generateMap(int width, int height, MapType type, T
 {
     auto myMap = std::make_unique<bobMAP>();
 
-    myMap->setName("Ohne Namen");
+    myMap->header.setName("Ohne Namen");
     myMap->width = width;
-    myMap->width_old = width;
     myMap->height = height;
-    myMap->height_old = height;
     myMap->type = type;
-    myMap->player = 0;
-    myMap->setAuthor("Niemand");
-    for(int i = 0; i < 7; i++)
-    {
-        myMap->HQx[i] = 0xFFFF;
-        myMap->HQy[i] = 0xFFFF;
-    }
+    myMap->header.setAuthor("Niemand");
 
     myMap->vertex.resize(myMap->width * myMap->height);
 
@@ -331,20 +310,13 @@ void CMap::rotateMap()
 
     // permute width and height
     Uint16 tmp_height = map->height;
-    Uint16 tmp_height_old = map->height_old;
     Uint16 tmp_width = map->width;
-    Uint16 tmp_width_old = map->width_old;
 
     map->height = tmp_width;
-    map->height_old = tmp_width_old;
     map->width = tmp_height;
-    map->width_old = tmp_height_old;
 
     // permute player positions
-    // at first the internal array
     swap(PlayerHQx, PlayerHQy);
-    // and now the map array
-    swap(map->HQx, map->HQy);
 
     // recalculate some values
     map->initVertexCoords();
@@ -640,7 +612,7 @@ void CMap::onLeftMouseDown(const Point32& pos)
         // the bugkill picture was clicked for quicksave
         callback::PleaseWait(INITIALIZING_CALL);
         callback::ShowStatus(MAP_QUIT);
-        if(!CFile::save_file(global::userMapsPath / "quicksave.swd", SWD, getMap()))
+        if(!saveMapFile(global::userMapsPath / "quicksave.swd", *map))
         {
             callback::ShowStatus(INITIALIZING_CALL);
             callback::ShowStatus(callback::SHOW_SAVING_FAILED);
@@ -2308,14 +2280,6 @@ void CMap::modifyPlayer(Position pos)
             vertex.objectType = modeContent;
             vertex.objectInfo = 0x80;
 
-            // for compatibility with original settlers 2 we write the headquarters positions to the map header (for the
-            // first 7 players)
-            if(modeContent < 7)
-            {
-                map->HQx[modeContent] = pos.x;
-                map->HQy[modeContent] = pos.y;
-            }
-
             // save old position if exists
             if(PlayerHQx[modeContent] != 0xFFFF && PlayerHQy[modeContent] != 0xFFFF)
             {
@@ -2327,10 +2291,6 @@ void CMap::modifyPlayer(Position pos)
             }
             PlayerHQx[modeContent] = pos.x;
             PlayerHQy[modeContent] = pos.y;
-
-            // setup number of players in map header
-            if(!PlayerRePositioned)
-                map->player++;
         }
     }
     // delete player position
@@ -2343,21 +2303,10 @@ void CMap::modifyPlayer(Position pos)
             {
                 PlayerHQx[vertex.objectType] = 0xFFFF;
                 PlayerHQy[vertex.objectType] = 0xFFFF;
-
-                // for compatibility with original settlers 2 we write the headquarters positions to the map header (for
-                // the first 7 players)
-                if(vertex.objectType < 7)
-                {
-                    map->HQx[vertex.objectType] = 0xFFFF;
-                    map->HQy[vertex.objectType] = 0xFFFF;
-                }
             }
 
             vertex.objectType = 0x00;
             vertex.objectInfo = 0x00;
-
-            // setup number of players in map header
-            map->player--;
         }
     }
 

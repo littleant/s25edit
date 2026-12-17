@@ -9,6 +9,7 @@
 #include "Rect.h"
 #include "SdlSurface.h"
 #include "gameData/DescIdx.h"
+#include <libsiedler2/ArchivItem_Map_Header.h>
 #include <SDL.h>
 #include <array>
 #include <string>
@@ -81,8 +82,6 @@ enum
     IDX,
     BBM,
     LBM,
-    WLD,
-    SWD,
     GOU
 };
 
@@ -112,14 +111,6 @@ struct vector
 struct IntVector
 {
     Sint32 x, y, z;
-};
-// structure for the 250 9Byte-Items from die 2250Bytes long map header
-struct MapHeaderItem
-{
-    Uint8 type; // land or water (snow, swamp and lava are not counted)
-    Uint16 x;
-    Uint16 y;
-    Uint32 area; // number of vertices this area has
 };
 
 /// Range of the vertex heights and the height of flat ground
@@ -172,19 +163,13 @@ enum MapType
 // map strutcture
 struct bobMAP
 {
+    /// Header of the map file. The landscape, the size and the players are only updated when saving
+    libsiedler2::ArchivItem_Map_Header header;
     Uint16 height;
-    Uint16 height_old;
     Sint32 height_pixel;
     Uint16 width;
-    Uint16 width_old;
     Sint32 width_pixel;
     MapType type;
-    Uint8 player;
-    // these are the original values
-    std::array<Uint16, 7> HQx;
-    std::array<Uint16, 7> HQy;
-    // 250 items from the big map header
-    std::array<MapHeaderItem, 250> header;
     std::vector<MapNode> vertex;
     MapNode& getVertex(unsigned x, unsigned y) { return vertex[y * width + x]; }
     MapNode& getVertex(Point32 pos) { return vertex[pos.y * width + pos.x]; }
@@ -197,15 +182,6 @@ struct bobMAP
     void updateVertexCoords();
     /// Returns the position closest to `ref` that shows the same point of the repeated map as `pos`.
     Point32 nearestCopy(Point32 pos, Point32 ref) const;
-
-    const std::string& getName() const { return name; }
-    const std::string& getAuthor() const { return author; }
-    void setName(const std::string& newName);
-    void setAuthor(const std::string& newAuthor);
-
-private:
-    std::string name;
-    std::string author;
 };
 // structure to save vertex coordinates
 struct cursorPoint : public Point32

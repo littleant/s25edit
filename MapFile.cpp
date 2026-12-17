@@ -1,0 +1,141 @@
+// Copyright (C) 2026 Settlers Freaks <sf-team at siedler25.org>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "MapFile.h"
+#include "defines.h"
+#include <libsiedler2/ArchivItem_Map.h>
+#include <libsiedler2/ArchivItem_Map_Header.h>
+#include <libsiedler2/ErrorCodes.h>
+#include <boost/filesystem/operations.hpp>
+#include <boost/nowide/fstream.hpp>
+#include <array>
+#include <exception>
+#include <iostream>
+#include <set>
+#include <utility>
+
+namespace bfs = boost::filesystem;
+using libsiedler2::ArchivItem_Map;
+using libsiedler2::ArchivItem_Map_Header;
+using libsiedler2::MapLayer;
+
+namespace {
+constexpr std::array<std::pair<MapLayer, Uint8 MapNode::*>, ArchivItem_Map::NUM_SWD_LAYERS> nodeLayers = {{
+  {MapLayer::Altitude, &MapNode::h},
+  {MapLayer::Terrain1, &MapNode::rsuTexture},
+  {MapLayer::Terrain2, &MapNode::usdTexture},
+  {MapLayer::RoadsOld, &MapNode::road},
+  {MapLayer::ObjectIndex, &MapNode::objectType},
+  {MapLayer::ObjectType, &MapNode::objectInfo},
+  {MapLayer::Animals, &MapNode::animal},
+  {MapLayer::Unknown7, &MapNode::unknown1},
+  {MapLayer::BuildingQuality, &MapNode::build},
+  {MapLayer::Unknown9, &MapNode::unknown2},
+  {MapLayer::Unknown10, &MapNode::unknown3},
+  {MapLayer::Resources, &MapNode::resource},
+  {MapLayer::Shadows, &MapNode::shading},
+  {MapLayer::Lakes, &MapNode::unknown5},
+}};
+
+/// The header contains the number of players and the headquarters of the first players
+void setPlayers(ArchivItem_Map_Header& header, const bobMAP& map)
+{
+    for(unsigned i = 0; i < ArchivItem_Map_Header::maxPlayers; i++)
+        header.setPlayerHQ(i, 0xFFFF, 0xFFFF);
+    std::set<unsigned> players;
+    for(const MapNode& node : map.vertex)
+    {
+        if(node.objectInfo != 0x80)
+            continue;
+        const unsigned player = node.objectType;
+        players.insert(player);
+        if(player < ArchivItem_Map_Header::maxPlayers)
+            header.setPlayerHQ(player, node.VertexX, node.VertexY);
+    }
+    header.setNumPlayers(static_cast<uint8_t>(players.size()));
+}
+
+bool writeMap(const bfs::path& filepath, const ArchivItem_Map& map)
+{
+    boost::nowide::ofstream file(filepath, std::ios::binary);
+    if(map.write(file) != libsiedler2::ErrorCode::NONE)
+        return false;
+    // Write the buffered data now, so that errors like a full disk are noticed
+    file.close();
+    return !file.fail();
+}
+} // namespace
+
+std::unique_ptr<bobMAP> loadMapFile(const bfs::path& filepath)
+{
+    try
+    {
+        boost::nowide::ifstream file(filepath, std::ios::binary);
+        ArchivItem_Map fileMap;
+        if(const int errorCode = fileMap.load(file, false))
+        {
+            std::cerr << "Could not read " << filepath << ": " << libsiedler2::getErrorString(errorCode) << std::endl;
+            return nullptr;
+        }
+
+        const ArchivItem_Map_Header& header = fileMap.getHeader();
+        if(header.getGfxSet() > MAP_WINTERLAND || header.getWidth() == 0 || header.getHeight() == 0)
+        {
+            std::cerr << "Invalid landscape or size in " << filepath << std::endl;
+            return nullptr;
+        }
+        auto map = std::make_unique<bobMAP>();
+        map->header = header;
+        map->type = MapType(header.getGfxSet());
+        map->width = header.getWidth();
+        map->height = header.getHeight();
+        map->vertex.resize(map->width * map->height);
+        for(const auto& [layer, member] : nodeLayers)
+        {
+            // Throws an exception if the layer is missing
+            const auto& values = fileMap.getLayer(layer);
+            for(size_t i = 0; i < map->vertex.size(); i++)
+                map->vertex[i].*member = values[i];
+        }
+        map->initVertexCoords();
+        return map;
+    } catch(const std::exception& e)
+    {
+        std::cerr << "Could not read " << filepath << ": " << e.what() << std::endl;
+        return nullptr;
+    }
+}
+
+bool saveMapFile(const bfs::path& filepath, const bobMAP& map)
+{
+    auto header = std::make_unique<ArchivItem_Map_Header>(map.header);
+    header->setWidth(map.width);
+    header->setHeight(map.height);
+    header->setGfxSet(map.type);
+    header->setMarkedInvalid(false);
+    setPlayers(*header, map);
+
+    ArchivItem_Map fileMap;
+    fileMap.init(std::move(header));
+    for(const auto& [layer, member] : nodeLayers)
+    {
+        auto& values = fileMap.getLayer(layer);
+        for(size_t i = 0; i < map.vertex.size(); i++)
+            values[i] = map.vertex[i].*member;
+    }
+
+    bfs::path tmpFilepath = filepath;
+    tmpFilepath += ".tmp";
+    boost::system::error_code ec;
+    if(writeMap(tmpFilepath, fileMap))
+    {
+        bfs::rename(tmpFilepath, filepath, ec);
+        if(!ec)
+            return true;
+        std::cerr << "Could not replace " << filepath << ": " << ec.message() << std::endl;
+    } else
+        std::cerr << "Could not write " << tmpFilepath << std::endl;
+    bfs::remove(tmpFilepath, ec);
+    return false;
+}

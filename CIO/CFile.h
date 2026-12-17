@@ -14,7 +14,6 @@
 
 struct bobBMP;
 struct bobPAL;
-struct bobMAP;
 
 class CFile
 {
@@ -38,15 +37,6 @@ private:
     static bool read_bbm(FILE* fp);
     static bool read_lbm(FILE* fp, const boost::filesystem::path& filepath);
     static bool read_gou(FILE* fp);
-    static bobMAP* read_wld(FILE* fp);
-    static bobMAP* read_swd(FILE* fp);
-    static bool save_lst(FILE* fp, void* data); // not implemented yet
-    static bool save_bob(FILE* fp, void* data); // not implemented yet
-    static bool save_idx(FILE* fp, void* data); // not implemented yet
-    static bool save_bbm(FILE* fp, void* data); // not implemented yet
-    static bool save_lbm(FILE* fp, void* data); // not implemented yet
-    static bool save_wld(FILE* fp, void* data);
-    static bool save_swd(FILE* fp, void* data);
     static bool read_bob01(FILE* fp); // not implemented yet
     static bool read_bob02(FILE* fp);
     static bool read_bob03(FILE* fp);
@@ -58,5 +48,4 @@ private:
 public:
     static void init();
     static void* open_file(const boost::filesystem::path& filepath, char filetype, bool only_loadPAL = false);
-    static bool save_file(const boost::filesystem::path& filepath, char filetype, void* data);
 };

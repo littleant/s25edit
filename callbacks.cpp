@@ -18,6 +18,7 @@
 #include "CMap.h"
 #include "CSurface.h"
 #include "CollisionDetection.h"
+#include "MapFile.h"
 #include "globals.h"
 #include "helpers/format.hpp"
 #include "s25util/strAlgos.h"
@@ -694,7 +695,7 @@ void callback::EditorSaveMenu(int Param)
             if(!filepath.has_extension())
                 filepath.replace_extension("SWD");
             MapObj->setFilepath(filepath);
-            bool result = CFile::save_file(filepath, WLD, MapObj->getMap());
+            bool result = saveMapFile(filepath, *MapObj->getMap());
 
             ShowStatus(INITIALIZING_CALL);
             ShowStatus(result ? SHOW_SAVED : SHOW_SAVING_FAILED);

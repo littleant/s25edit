@@ -182,10 +182,10 @@ public:
     auto& getPlayerHQy() { return PlayerHQy; }
     const boost::filesystem::path& getFilepath() const { return filepath_; }
     void setFilepath(boost::filesystem::path filepath) { filepath_ = std::move(filepath); }
-    std::string getMapname() const { return map->getName(); }
-    void setMapname(const std::string& name) { map->setName(name); }
-    std::string getAuthor() const { return map->getAuthor(); }
-    void setAuthor(const std::string& author) { map->setAuthor(author); }
+    std::string getMapname() const { return map->header.getName(); }
+    void setMapname(const std::string& name);
+    std::string getAuthor() const { return map->header.getAuthor(); }
+    void setAuthor(const std::string& author);
 
     void drawMinimap(std::vector<uint32_t>& pixels, int w, int h, int& scale);
     void render();
