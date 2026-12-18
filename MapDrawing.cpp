@@ -196,6 +196,9 @@ int getObjectPicture(const MapData& map, Position point)
     // The original game has only 7 players with different flags
     if(isHeadquarters(node))
         return FLAG_BLUE_DARK + objectType % 7;
+    // The game removes objects on the points that a castle ruin covers
+    if(isCoveredByCastleRuin(map, point))
+        return 0;
     if(const auto tree = getTree(objectType, objectInfo))
         return getTreePicture(*tree, point);
     if(isGranite(objectType, objectInfo))
