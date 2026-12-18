@@ -183,8 +183,10 @@ bool canAddObject(const MapData& map, Position pos, Uint8 objectType, Uint8 obje
         return true;
     // It covers the points to its left, upper left and upper right
     const std::array<unsigned, 3> coveredPoints = {1, 2, 3};
-    return std::all_of(coveredPoints.begin(), coveredPoints.end(),
-                       [&](unsigned i) { return map.getVertex(getPointAround(map, pos, i)).objectInfo == 0x00; });
+    return std::all_of(coveredPoints.begin(), coveredPoints.end(), [&](unsigned i) {
+        const Position point = getPointAround(map, pos, i);
+        return map.getVertex(point).objectInfo == 0x00 && !isCoveredByCastleRuin(map, point);
+    });
 }
 
 void addObject(MapData& map, Position pos, Uint8 objectType, Uint8 objectInfo)
@@ -270,6 +272,26 @@ void removeHeadquarters(MapData& map, Position pos)
         node.objectType = node.objectInfo = 0x00;
 }
 
+namespace {
+/// The game can't place a headquarters on a point that a castle ruin covers
+void removeCastleRuinsOverHeadquarters(MapData& map)
+{
+    for(const auto& headquarters : getHeadquarters(map))
+    {
+        if(!headquarters)
+            continue;
+        // A castle ruin covers the points to its left, upper left and upper right
+        for(const unsigned i : {4, 5, 6})
+        {
+            const Position pos = getPointAround(map, *headquarters, i);
+            const MapNode& node = map.getVertex(pos);
+            if(isCastleRuin(node.objectType, node.objectInfo))
+                removeObject(map, pos);
+        }
+    }
+}
+} // namespace
+
 void updateShading(MapData& map)
 {
     const Position size(map.size);
@@ -296,6 +318,7 @@ void turnMap(MapData& map)
             replaceTerrain(node.usdTexture, getUpperLeft(old, oldX, oldY).rsuTexture);
         }
     }
+    removeCastleRuinsOverHeadquarters(map);
     updateShading(map);
 }
 
@@ -322,6 +345,7 @@ void mirrorUpperHalf(MapData& map)
         adjustResource(map, {x, 0});
         adjustResource(map, {x, middle});
     }
+    removeCastleRuinsOverHeadquarters(map);
     updateShading(map);
 }
 
@@ -360,6 +384,7 @@ void mirrorLeftHalf(MapData& map)
                 adjustResource(map, {mirrorLine / 2, y});
         }
     }
+    removeCastleRuinsOverHeadquarters(map);
     updateShading(map);
 }
 

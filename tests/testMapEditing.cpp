@@ -229,6 +229,53 @@ BOOST_AUTO_TEST_CASE(ObjectsAndAnimals)
     BOOST_TEST(!getHeadquarters(map)[3]);
 }
 
+BOOST_AUTO_TEST_CASE(CastleRuinsDontOverlap)
+{
+    MapData map = makeMap(32, 32);
+    const Position pos(10, 10);
+    addObject(map, pos, 0x2F, 0xC8);
+    // This one would also cover the point to the left of the first one
+    const Position otherPos = getPointAround(map, getPointAround(map, pos, 3), 5);
+    BOOST_TEST(!canAddObject(map, otherPos, 0x2F, 0xC8));
+    BOOST_TEST(canAddObject(map, otherPos, 0x30, 0xC4));
+}
+
+BOOST_AUTO_TEST_CASE(TurningAndMirroringRemoveCastleRuinsOverHeadquarters)
+{
+    const auto countRuins = [](const MapData& map) {
+        return std::count_if(map.vertex.begin(), map.vertex.end(),
+                             [](const MapNode& node) { return isCastleRuin(node.objectType, node.objectInfo); });
+    };
+    const auto setHeadquarters = [](MapData& map, Position pos) {
+        MapNode& node = map.getVertex(pos);
+        node.objectType = 0x00;
+        node.objectInfo = 0x80;
+    };
+    // After turning, the headquarters to the right of the castle ruin is on its left
+    MapData map = makeMap(32, 32);
+    const Position pos(10, 10);
+    addObject(map, pos, 0x2F, 0xC8);
+    setHeadquarters(map, getPointAround(map, pos, 4));
+    turnMap(map);
+    BOOST_TEST(countRuins(map) == 0);
+    BOOST_TEST(getHeadquarters(map)[0].has_value());
+
+    // Only the copied castle ruin covers the headquarters in the lower half
+    map = makeMap(32, 32);
+    addObject(map, pos, 0x2F, 0xC8);
+    setHeadquarters(map, getPointAround(map, Position(10, 22), 3));
+    mirrorUpperHalf(map);
+    BOOST_TEST(countRuins(map) == 1);
+    BOOST_TEST(getHeadquarters(map)[0].has_value());
+
+    // Other objects stay, the game removes them
+    map = makeMap(32, 32);
+    addObject(map, pos, 0x2F, 0xC8);
+    addObject(map, getPointAround(map, pos, 4), 0x30, 0xC4);
+    turnMap(map);
+    BOOST_TEST(countRuins(map) == 1);
+}
+
 BOOST_AUTO_TEST_CASE(PlaceHeadquarters)
 {
     MapData map = makeMap(64, 64);
