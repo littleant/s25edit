@@ -180,6 +180,13 @@ BOOST_AUTO_TEST_CASE(HeadquartersWithoutSpace)
     map.setMapDataAt(MapLayer::ObjectType, 14, 5, 0xCC);
     calcS2Layers(map);
     BOOST_TEST((getPlayersWithoutSpaceInS2(map) == std::vector<unsigned>{1, 2}));
+    // Players that the original game doesn't have
+    placeHQ(5, 15, 7);
+    placeHQ(15, 15, 0xFF);
+    map.setMapDataAt(MapLayer::ObjectType, 6, 15, 0xCC);
+    map.setMapDataAt(MapLayer::ObjectType, 14, 15, 0xCC);
+    calcS2Layers(map);
+    BOOST_TEST((getPlayersWithoutSpaceInS2(map) == std::vector<unsigned>{1, 2}));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

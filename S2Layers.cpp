@@ -342,7 +342,9 @@ std::vector<unsigned> getPlayersWithoutSpaceInS2(const ArchivItem_Map& map)
     std::vector<unsigned> result;
     for(unsigned i = 0; i < places.size(); i++)
     {
-        if(objectTypes[i] == OBJECT_HEADQUARTERS && (places[i] & PLACE_SIZE_MASK) < PLACE_HUT)
+        // Players that the original game doesn't have are reported in another message
+        if(objectTypes[i] == OBJECT_HEADQUARTERS && objectIndices[i] < ArchivItem_Map_Header::maxPlayers
+           && (places[i] & PLACE_SIZE_MASK) < PLACE_HUT)
             result.push_back(objectIndices[i]);
     }
     std::sort(result.begin(), result.end());

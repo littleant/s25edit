@@ -370,6 +370,11 @@ BOOST_AUTO_TEST_CASE(OnlyLastHeadquartersIsKept)
             BOOST_TEST(node.objectType == (hasHQ2 ? 2 : 0));
         }
     }
+    // The game ignores invalid player numbers
+    setHQ(4, 12, 0xFF);
+    setHQ(4, 20, 0xFF);
+    BOOST_TEST(removeExtraHeadquarters(map).empty());
+    BOOST_TEST(+map.getVertex(4, 12).objectInfo == 0x80);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -394,7 +394,8 @@ std::vector<unsigned> removeExtraHeadquarters(MapData& map)
     std::set<unsigned> players;
     for(MapNode& node : map.vertex)
     {
-        if(node.objectInfo != 0x80)
+        // The game ignores invalid player numbers, which some maps contain
+        if(node.objectInfo != 0x80 || node.objectType >= MAXPLAYERS)
             continue;
         MapNode*& lastHeadquarters = headquarters[node.objectType];
         if(lastHeadquarters)
