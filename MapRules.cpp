@@ -117,7 +117,7 @@ BuildingPlace limitByObjects(const MapData& map, const std::array<Position, 19>&
 
 BuildingPlace limitByHeadquarters(const MapData& map, const std::array<Position, 19>& points, BuildingPlace place)
 {
-    const auto hasHeadquarters = [&](unsigned i) { return map.getVertex(points[i]).objectInfo == 0x80; };
+    const auto hasHeadquarters = [&](unsigned i) { return isHeadquarters(map.getVertex(points[i])); };
     for(unsigned i = 1; i < 7; i++)
     {
         if(hasHeadquarters(i))
