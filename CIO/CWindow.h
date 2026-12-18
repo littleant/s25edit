@@ -109,8 +109,8 @@ private:
     std::optional<FrameButton> hoveredButton_, pressedButton_;
     /// Whether the left button was pressed inside the frame
     bool isDraggingContent_ = false;
-    /// Distance of the mouse from the corner of the window while moving it
+    /// Distance of the mouse from the upper left corner of the window while moving it
     std::optional<Position> moveOffset_;
-    /// Same for the opposite corner while resizing it
+    /// Distance of the mouse from the lower right corner of the window while resizing it
     std::optional<Position> resizeOffset_;
 };

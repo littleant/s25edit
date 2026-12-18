@@ -35,7 +35,7 @@ public:
     /// Draw the texture stretched to fill the given rect.
     void draw(const Rect& destRect) const;
 
-    /// Same, but smoothly scaled even if the texture was created without filter
+    /// Draw the texture stretched to fill the given rect, smoothly scaled even if it was created without filter
     void drawSmooth(const Rect& destRect) const;
 
     /// Draw the texture at native size at the given position.

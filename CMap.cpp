@@ -140,10 +140,9 @@ void CMap::stopScrolling()
 
 void CMap::onMouseMotion(const SDL_MouseMotionEvent& motion)
 {
-    // The right button was released outside of the window or while another one had the focus
+    // A button can be released outside of the window or while another window has the focus
     if(!(motion.state & SDL_BUTTON_RMASK))
         stopScrolling();
-    // Same for the left button, otherwise we would keep changing the map
     if(!(motion.state & SDL_BUTTON_LMASK))
         stopModifying();
 }
