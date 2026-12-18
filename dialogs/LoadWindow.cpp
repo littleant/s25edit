@@ -9,6 +9,7 @@
 #include "globals.h"
 #include "s25util/strAlgos.h"
 #include <boost/filesystem.hpp>
+#include <algorithm>
 #include <map>
 
 namespace bfs = boost::filesystem;
@@ -49,11 +50,15 @@ LoadWindow::LoadWindow(CGame& game)
 void LoadWindow::placeControls()
 {
     constexpr int distance = 5;
+    // From the top of the load button to the top of the abort button
+    constexpr int buttonStep = 25;
     const Extent buttonSize = loadButton_.getSize();
     const Position end(getContentArea().getSize());
     files_.setSize(Extent(end - Position(buttonSize.x + 10 + 3 * distance, 2 * distance)));
+    // Higher up if the window is too small
+    const int buttonsY = std::min(140, end.y - distance - buttonStep - Position(buttonSize).y);
     // Positions of the controls include the frame
-    const Position buttonPos = getBorderOffset() + Position(end.x - distance - buttonSize.x, 140);
+    const Position buttonPos = getBorderOffset() + Position(end.x - distance - buttonSize.x, buttonsY);
     loadButton_.setPos(buttonPos);
-    abortButton_.setPos(buttonPos + Position(0, 25));
+    abortButton_.setPos(buttonPos + Position(0, buttonStep));
 }
