@@ -134,10 +134,13 @@ BuildingPlace limitByHeadquarters(const MapData& map, const std::array<Position,
         if(!hasHeadquarters(i))
             continue;
         if(i == 15 || i == 17 || i == 18)
-            return BuildingPlace::Flag;
-        if(place == BuildingPlace::Castle)
+            place = BuildingPlace::Flag;
+        else if(place == BuildingPlace::Castle)
             place = BuildingPlace::Medium;
     }
+    // A headquarters two points to the upper left has its flag next to this point, but flags need a free point between
+    if(place == BuildingPlace::Flag && (hasHeadquarters(7) || hasHeadquarters(8) || hasHeadquarters(10)))
+        return BuildingPlace::Nothing;
     return place;
 }
 } // namespace
