@@ -29,12 +29,15 @@ LoadWindow::LoadWindow(CGame& game)
 {
     // Sorted without regard to upper and lower case
     std::multimap<std::string, std::string> files;
-    for(const auto& file : bfs::directory_iterator(global::userMapsPath))
+    // A maps folder that can't be read, e.g. because of broken links, must not end the editor
+    boost::system::error_code ec;
+    for(bfs::directory_iterator it(global::userMapsPath, ec), end; !ec && it != end; it.increment(ec))
     {
-        const std::string extension = s25util::toLower(file.path().extension().string());
-        if(is_regular_file(file.status()) && (extension == ".swd" || extension == ".wld"))
+        const std::string extension = s25util::toLower(it->path().extension().string());
+        boost::system::error_code statusError;
+        if(is_regular_file(it->status(statusError)) && (extension == ".swd" || extension == ".wld"))
         {
-            const std::string name = file.path().filename().string();
+            const std::string name = it->path().filename().string();
             files.emplace(s25util::toLower(name), name);
         }
     }
