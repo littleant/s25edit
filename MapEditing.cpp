@@ -69,7 +69,7 @@ void updateShadingAround(MapData& map, Position pos)
         map.getVertex(point).shading = calcShading(map, point);
 }
 
-/// Change the height until it differs by less than the given values from the wanted height
+/// Change the height until it differs by at most the given values from the wanted height
 void limitHeightDiff(MapData& map, Position pos, int height, int maxLower, int maxHigher)
 {
     for(int i = height - map.getVertex(pos).h; i > maxLower; i--)
