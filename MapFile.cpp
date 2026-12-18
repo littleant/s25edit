@@ -5,6 +5,7 @@
 #include "MapFile.h"
 #include "MapCheck.h"
 #include "S2Layers.h"
+#include "gameData/TerrainDesc.h"
 #include <libsiedler2/ArchivItem_Map.h>
 #include <libsiedler2/ArchivItem_Map_Header.h>
 #include <libsiedler2/ErrorCodes.h>
@@ -137,6 +138,15 @@ MapSaveResult saveMapFile(const bfs::path& filepath, const MapData& map)
         auto& values = fileMap.getLayer(layer);
         for(size_t i = 0; i < map.vertex.size(); i++)
             values[i] = map.vertex[i].*member;
+    }
+    // The game can't open a map with terrain that its landscape doesn't have
+    for(const MapLayer layer : {MapLayer::Terrain1, MapLayer::Terrain2})
+    {
+        for(auto& texture : fileMap.getLayer(layer))
+        {
+            if(const TerrainDesc* terrain = map.getTerrain(texture))
+                texture = (texture & 0xC0) | terrain->s2Id;
+        }
     }
     calcS2Layers(fileMap);
     MapSaveResult result;

@@ -6,6 +6,7 @@
 #include "MapEditing.h"
 #include "MapFile.h"
 #include "helpers.h"
+#include "gameData/TerrainDesc.h"
 #include "s25util/tmpFile.h"
 #include <libsiedler2/Archiv.h>
 #include <libsiedler2/ArchivItem_Map.h>
@@ -176,6 +177,31 @@ BOOST_AUTO_TEST_CASE(FailedSavingKeepsTheOldFile)
     BOOST_TEST(bfs::file_size(file.filePath) == fileSize);
 
     BOOST_TEST(!saveMapFile(file.filePath.parent_path() / "missing folder" / "map.swd", map).success);
+}
+
+BOOST_AUTO_TEST_CASE(TerrainOfOtherLandscapes)
+{
+    TmpFile file(".swd");
+    file.close();
+    BOOST_TEST_REQUIRE(saveMapFile(file.filePath, makeMap()).success);
+    libsiedler2::Archiv archiv;
+    readMap(file.filePath, archiv);
+    auto& map = dynamic_cast<ArchivItem_Map&>(*archiv[0]);
+    const auto openWithTerrain = [&](Uint8 terrain) {
+        map.getLayer(MapLayer::Terrain1)[0] = terrain;
+        {
+            boost::nowide::ofstream stream(file.filePath, std::ios::binary);
+            BOOST_TEST_REQUIRE(map.write(stream) == 0);
+        }
+        return loadMapFile(file.filePath);
+    };
+    // The second lava of the wasteland is lava in a greenland map
+    const auto loaded = openWithTerrain(TRIANGLE_TEXTURE_COLOR);
+    BOOST_TEST_REQUIRE(!!loaded);
+    BOOST_TEST(loaded->vertex[0].rsuTexture == TRIANGLE_TEXTURE_COLOR);
+    BOOST_TEST(loaded->getTerrain(TRIANGLE_TEXTURE_COLOR)->s2Id == TRIANGLE_TEXTURE_LAVA);
+    // No landscape has this terrain
+    BOOST_TEST(!openWithTerrain(0x3F));
 }
 
 BOOST_AUTO_TEST_CASE(ProblemsAreFoundWhenSaving)

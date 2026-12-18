@@ -108,7 +108,8 @@ struct MapData
 
     /// Change the landscape, but keep the terrain numbers
     void setLandscape(MapType newType);
-    /// Return the terrain of a triangle or nullptr if the landscape doesn't have it.
+    /// Return the terrain of a triangle or nullptr if no landscape has it. Terrain that only another landscape has is
+    /// lava.
     /// @param texture rsuTexture or usdTexture, which also contain flags
     const TerrainDesc* getTerrain(Uint8 texture) const;
 

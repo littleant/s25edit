@@ -370,6 +370,28 @@ BOOST_AUTO_TEST_CASE(ChangeLandscape)
     BOOST_TEST((getKind() == TerrainKind::Mountain));
 }
 
+BOOST_AUTO_TEST_CASE(ChangeLandscapeWithTerrainOnlyInWasteland)
+{
+    OpenedMap map(createMap(Extent(32, 32), MAP_WASTELAND, TRIANGLE_TEXTURE_COLOR, 0, TRIANGLE_TEXTURE_COLOR));
+    const Content oldContent = getContent(map.getMap());
+    map.setLandscape(MAP_GREENLAND);
+    BOOST_TEST((getContent(map.getMap()) == oldContent));
+    BOOST_TEST_REQUIRE(map.getMap().getTerrain(TRIANGLE_TEXTURE_COLOR));
+    BOOST_TEST(map.getMap().getTerrain(TRIANGLE_TEXTURE_COLOR)->s2Id == TRIANGLE_TEXTURE_LAVA);
+    // Saved as lava, so it can be opened again
+    libsiedler2::Archiv archiv;
+    const ArchivItem_Map& saved = saveAndRead(map, archiv);
+    for(const auto layer : {MapLayer::Terrain1, MapLayer::Terrain2})
+    {
+        const auto& textures = saved.getLayer(layer);
+        BOOST_TEST(std::all_of(textures.begin(), textures.end(),
+                               [](Uint8 texture) { return texture == TRIANGLE_TEXTURE_LAVA; }));
+    }
+    map.setLandscape(MAP_WASTELAND);
+    BOOST_TEST((getContent(map.getMap()) == oldContent));
+    BOOST_TEST(map.getMap().getTerrain(TRIANGLE_TEXTURE_COLOR)->s2Id == TRIANGLE_TEXTURE_COLOR);
+}
+
 BOOST_AUTO_TEST_CASE(OpenMapWithSeveralHeadquarters)
 {
     MapData newMap = makeMap(64, 64);
