@@ -19,7 +19,7 @@ public:
 
 private:
     /// Add buttons that change a side length of the map
-    void addSizeButtons(int y, int& length);
+    void addSizeButtons(int y, unsigned& length);
     /// Add buttons that select a terrain and return its picture
     CPicture& addTerrainButtons(int y, unsigned& terrain);
     void selectNextLandscape();
@@ -27,7 +27,7 @@ private:
     void showValues();
     void createWorld();
 
-    Position size_;
+    Extent size_;
     MapType landscape_;
     int borderWidth_ = 4;
     // Indices in selectableTerrains

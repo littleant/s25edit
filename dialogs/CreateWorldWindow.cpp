@@ -60,7 +60,7 @@ CreateWorldWindow::CreateWorldWindow(CGame& game)
     showValues();
 }
 
-void CreateWorldWindow::addSizeButtons(int y, int& length)
+void CreateWorldWindow::addSizeButtons(int y, unsigned& length)
 {
     struct SizeButton
     {
@@ -72,7 +72,7 @@ void CreateWorldWindow::addSizeButtons(int y, int& length)
                                     SizeButton{143, 25, 2}, SizeButton{168, 35, 16}, SizeButton{203, 35, 128}})
     {
         const auto changeLength = [this, &length, change = button.change] {
-            length = std::clamp(length + change, MIN_MAP_SIZE, MAX_MAP_SIZE);
+            length = std::clamp(static_cast<int>(length) + change, MIN_MAP_SIZE, MAX_MAP_SIZE);
             showValues();
         };
         const std::string number = std::to_string(std::abs(button.change));
@@ -125,7 +125,7 @@ void CreateWorldWindow::showValues()
 void CreateWorldWindow::createWorld()
 {
     // This window may already be closed when the map is created
-    getGame().discardMap([&game = getGame(), size = Extent(size_), landscape = landscape_,
+    getGame().discardMap([&game = getGame(), size = size_, landscape = landscape_,
                           terrain = selectableTerrains[terrain_], borderWidth = borderWidth_,
                           borderTerrain = selectableTerrains[borderTerrain_]] {
         game.openMap(createMap(size, landscape, terrain, borderWidth, borderTerrain));
