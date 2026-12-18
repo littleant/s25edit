@@ -80,12 +80,9 @@ BOOST_AUTO_TEST_CASE(UnusualFiles)
     BOOST_TEST(loaded->header.getName() == "12345678901234567890");
     BOOST_TEST(loaded->getVertex(5, 5).rsuTexture == (TRIANGLE_TEXTURE_MEADOW1 | 0x80));
 
-    // Only the mark for the end of the file is missing
+    // Missing mark for the end of the file, incomplete layer, incomplete header, empty and missing file
     const uintmax_t fileSize = bfs::file_size(file.filePath);
-    bfs::resize_file(file.filePath, fileSize - 1);
-    BOOST_TEST(!!loadMapFile(file.filePath));
-    // Incomplete layer, incomplete header, empty and missing file
-    for(const uintmax_t newSize : {fileSize - 2, uintmax_t(1000), uintmax_t(0)})
+    for(const uintmax_t newSize : {fileSize - 1, fileSize - 2, uintmax_t(1000), uintmax_t(0)})
     {
         bfs::resize_file(file.filePath, newSize);
         BOOST_TEST(!loadMapFile(file.filePath));
