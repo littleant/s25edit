@@ -26,7 +26,7 @@ Texture& Texture::operator=(Texture&& other) noexcept
 {
     if(this != &other)
     {
-        if(texture_)
+        if(texture_ && SDL_GL_GetCurrentContext())
             glDeleteTextures(1, &texture_);
         texture_ = std::exchange(other.texture_, 0);
         size_ = std::exchange(other.size_, {0, 0});
