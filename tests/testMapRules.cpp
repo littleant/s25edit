@@ -165,6 +165,17 @@ BOOST_AUTO_TEST_CASE(BuildingPlaceDependsOnObjects)
     BOOST_TEST(getPlace(5, 1, 0x80) == BuildingPlace::Nothing);
     BOOST_TEST(getPlace(7, 1, 0x80) == BuildingPlace::Medium);
     BOOST_TEST(getPlace(17, 1, 0x80) == BuildingPlace::Flag);
+    // No flag next to the flag of a headquarters
+    for(const unsigned number : {7, 8, 10})
+    {
+        MapData map = makeMeadow();
+        addObject(map, getPointAround(map, center, number), 1, 0x80);
+        addObject(map, getPointAround(map, center, 18), 2, 0x80);
+        BOOST_TEST(getBuildingPlace(map, center) == BuildingPlace::Nothing);
+        addObject(map, getPointAround(map, center, 18), 0x00, 0x00);
+        addObject(map, getPointAround(map, center, 4), 0x01, 0xCC);
+        BOOST_TEST(getBuildingPlace(map, center) == BuildingPlace::Nothing);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(CastleRuinCoversSeveralPoints)
