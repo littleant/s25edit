@@ -131,21 +131,19 @@ private:
 
 void calcAnimals(ArchivItem_Map& map)
 {
-    constexpr uint8_t maxAnimal = 6;
     const unsigned width = map.getHeader().getWidth();
     const auto& animals = map.getLayer(MapLayer::Animals);
     map.extraInfo.clear();
     for(unsigned i = 0; i < animals.size(); i++)
     {
-        // Some maps contain other values. 0xFF would even end the list
-        if(animals[i] > 0 && animals[i] <= maxAnimal)
+        // The animals are 0x01 to 0x06. Some maps contain other values, 0xFF would even end the list
+        if(animals[i] >= 0x01 && animals[i] <= 0x06)
             map.extraInfo.push_back({animals[i], static_cast<uint16_t>(i % width), static_cast<uint16_t>(i / width)});
     }
 }
 
 void calcAreas(ArchivItem_Map& map, const S2Map& s2Map)
 {
-    constexpr uint8_t NO_AREA = 254;
     constexpr int NOT_VISITED = -2;
     constexpr int NONE = -1;
 
@@ -207,7 +205,8 @@ void calcAreas(ArchivItem_Map& map, const S2Map& s2Map)
         usedAreas.resize(ArchivItem_Map_Header::maxAreas);
         std::sort(usedAreas.begin(), usedAreas.end());
     }
-    std::vector<uint8_t> fileIds(areas.size(), NO_AREA);
+    // 0xFE marks points without an area in the file
+    std::vector<uint8_t> fileIds(areas.size(), 0xFE);
     for(unsigned i = 0; i < ArchivItem_Map_Header::maxAreas; i++)
     {
         const bool isUsed = i < usedAreas.size();
@@ -217,18 +216,16 @@ void calcAreas(ArchivItem_Map& map, const S2Map& s2Map)
     }
     auto& layer = map.getLayer(MapLayer::Lakes);
     for(unsigned i = 0; i < layer.size(); i++)
-        layer[i] = areaIds[i] == NONE ? NO_AREA : fileIds[areaIds[i]];
+        layer[i] = areaIds[i] == NONE ? 0xFE : fileIds[areaIds[i]];
 }
-
-constexpr uint8_t OBJECT_HEADQUARTERS = 0x80;
 
 /// The lower 3 bits of a building place contain the size, the other bits what is not possible there
 enum BuildingPlace : uint8_t
 {
-    PLACE_FLAG = 1,
-    PLACE_HUT = 2,
-    PLACE_CASTLE = 4,
-    PLACE_MINE = 5,
+    PLACE_FLAG = 0x01,
+    PLACE_HUT = 0x02,
+    PLACE_CASTLE = 0x04,
+    PLACE_MINE = 0x05,
     PLACE_SIZE_MASK = 0x07,
     NO_TREE = 0x08,
     NOT_WALKABLE = 0x10,
@@ -246,7 +243,7 @@ enum class Object
 
 Object getObject(uint8_t type, uint8_t index)
 {
-    // The original editor ignores headquarters (OBJECT_HEADQUARTERS) in this calculation
+    // The original editor ignores headquarters (0x80) in this calculation
     switch(type & 0xFC)
     {
         case 0xC4: return Object::Tree;
@@ -343,7 +340,7 @@ std::vector<unsigned> getPlayersWithoutSpaceInS2(const ArchivItem_Map& map)
     for(unsigned i = 0; i < places.size(); i++)
     {
         // Players that the original game doesn't have are reported in another message
-        if(objectTypes[i] == OBJECT_HEADQUARTERS && objectIndices[i] < ArchivItem_Map_Header::maxPlayers
+        if(objectTypes[i] == 0x80 && objectIndices[i] < ArchivItem_Map_Header::maxPlayers
            && (places[i] & PLACE_SIZE_MASK) < PLACE_HUT)
             result.push_back(objectIndices[i]);
     }

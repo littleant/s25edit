@@ -8,23 +8,17 @@
 #include <utility>
 
 namespace {
-/// Groups of object types
-constexpr Uint8 TREES1 = 0xC4;
-constexpr Uint8 TREES2 = 0xC5;
-constexpr Uint8 TREES3 = 0xC6;
-constexpr Uint8 LANDSCAPE = 0xC8;
-
-const std::vector<ToolValue> pine = {{0x30, TREES1}};
-const std::vector<ToolValue> birch = {{0x70, TREES1}};
-const std::vector<ToolValue> oak = {{0xB0, TREES1}};
-const std::vector<ToolValue> palm1 = {{0xF0, TREES1}};
-const std::vector<ToolValue> palm2 = {{0x30, TREES2}};
-const std::vector<ToolValue> pineapple = {{0x70, TREES2}};
-const std::vector<ToolValue> cypress = {{0xB0, TREES2}};
-const std::vector<ToolValue> cherry = {{0xF0, TREES2}};
-const std::vector<ToolValue> fir = {{0x30, TREES3}};
-const std::vector<ToolValue> mixedWood = {{0x30, TREES1}, {0x70, TREES1}, {0xB0, TREES1}};
-const std::vector<ToolValue> mixedPalms = {{0x30, TREES2}, {0xF0, TREES1}};
+const std::vector<ToolValue> pine = {{0x30, 0xC4}};
+const std::vector<ToolValue> birch = {{0x70, 0xC4}};
+const std::vector<ToolValue> oak = {{0xB0, 0xC4}};
+const std::vector<ToolValue> palm1 = {{0xF0, 0xC4}};
+const std::vector<ToolValue> palm2 = {{0x30, 0xC5}};
+const std::vector<ToolValue> pineapple = {{0x70, 0xC5}};
+const std::vector<ToolValue> cypress = {{0xB0, 0xC5}};
+const std::vector<ToolValue> cherry = {{0xF0, 0xC5}};
+const std::vector<ToolValue> fir = {{0x30, 0xC6}};
+const std::vector<ToolValue> mixedWood = {{0x30, 0xC4}, {0x70, 0xC4}, {0xB0, 0xC4}};
+const std::vector<ToolValue> mixedPalms = {{0x30, 0xC5}, {0xF0, 0xC4}};
 
 Tool makeTreeTool(const std::vector<ToolValue>& trees)
 {
@@ -55,7 +49,7 @@ Tool makeObjectTool(const std::vector<Uint8>& types)
 {
     Tool tool{ToolKind::Object};
     for(const Uint8 type : types)
-        tool.values.push_back({type, LANDSCAPE});
+        tool.values.push_back({type, 0xC8});
     return tool;
 }
 

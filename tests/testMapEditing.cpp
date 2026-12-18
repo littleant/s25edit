@@ -218,9 +218,9 @@ BOOST_AUTO_TEST_CASE(ObjectsAndAnimals)
     BOOST_TEST(!canAddObject(map, pos, 0x30, 0xC4));
     removeObject(map, pos);
     BOOST_TEST(canAddObject(map, pos, 0x30, 0xC4));
-    addAnimal(map, pos, 1);
-    addAnimal(map, pos, 2);
-    BOOST_TEST(+map.getVertex(pos).animal == 1);
+    addAnimal(map, pos, 0x01);
+    addAnimal(map, pos, 0x02);
+    BOOST_TEST(+map.getVertex(pos).animal == 0x01);
     // A headquarters is only removed by its own tool
     placeHeadquarters(map, pos, 3);
     removeObject(map, pos);

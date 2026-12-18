@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "MapData.h"
 #include "S2Layers.h"
 #include "helpers.h"
 #include <libsiedler2/Archiv.h>
@@ -16,11 +17,6 @@ using libsiedler2::MapArea;
 using libsiedler2::MapLayer;
 
 namespace {
-constexpr uint8_t TERRAIN_WATER = 0x05;
-constexpr uint8_t TERRAIN_MEADOW = 0x08;
-constexpr uint8_t TERRAIN_MOUNTAIN = 0x01;
-constexpr uint8_t TERRAIN_LAVA = 0x10;
-constexpr uint8_t GROUND = 0x0A;
 
 /// Flat map with only one terrain
 struct MapFixture
@@ -35,7 +31,8 @@ struct MapFixture
         map.init(std::move(header));
         for(const auto layer : {MapLayer::Terrain1, MapLayer::Terrain2})
             std::fill(map.getLayer(layer).begin(), map.getLayer(layer).end(), terrain);
-        std::fill(map.getLayer(MapLayer::Altitude).begin(), map.getLayer(MapLayer::Altitude).end(), GROUND);
+        std::fill(map.getLayer(MapLayer::Altitude).begin(), map.getLayer(MapLayer::Altitude).end(),
+                  GROUND_VERTEX_HEIGHT);
     }
     void checkArea(unsigned index, MapArea::Type type, unsigned x, unsigned y, unsigned size) const
     {
@@ -75,32 +72,32 @@ BOOST_AUTO_TEST_CASE(SameAsInFilesOfOriginalEditor)
 
 BOOST_AUTO_TEST_CASE(Animals)
 {
-    create(32, 20, TERRAIN_MEADOW);
-    map.extraInfo = {{1, 2, 3}};
-    map.setMapDataAt(MapLayer::Animals, 31, 2, 6);
-    map.setMapDataAt(MapLayer::Animals, 5, 19, 1);
+    create(32, 20, TRIANGLE_TEXTURE_MEADOW1);
+    map.extraInfo = {{0x01, 2, 3}};
+    map.setMapDataAt(MapLayer::Animals, 31, 2, 0x06);
+    map.setMapDataAt(MapLayer::Animals, 5, 19, 0x01);
     // Invalid values
-    map.setMapDataAt(MapLayer::Animals, 6, 5, 7);
+    map.setMapDataAt(MapLayer::Animals, 6, 5, 0x07);
     map.setMapDataAt(MapLayer::Animals, 7, 5, 0xFF);
     calcS2Layers(map);
     BOOST_TEST_REQUIRE(map.extraInfo.size() == 2u);
-    BOOST_TEST(map.extraInfo[0].id == 6);
+    BOOST_TEST(map.extraInfo[0].id == 0x06);
     BOOST_TEST(map.extraInfo[0].x == 31);
     BOOST_TEST(map.extraInfo[0].y == 2);
-    BOOST_TEST(map.extraInfo[1].id == 1);
+    BOOST_TEST(map.extraInfo[1].id == 0x01);
     BOOST_TEST(map.extraInfo[1].x == 5);
     BOOST_TEST(map.extraInfo[1].y == 19);
 }
 
 BOOST_AUTO_TEST_CASE(Areas)
 {
-    create(32, 32, TERRAIN_WATER);
+    create(32, 32, TRIANGLE_TEXTURE_WATER);
     calcS2Layers(map);
     checkArea(0, MapArea::Type::Water, 0, 0, 32 * 32);
     checkArea(1, MapArea::Type::Unused, 0, 0, 0);
 
     // A single triangle of land touches 3 points. The bits for harbors are ignored
-    map.setMapDataAt(MapLayer::Terrain2, 8, 8, TERRAIN_MEADOW | 0x40);
+    map.setMapDataAt(MapLayer::Terrain2, 8, 8, TRIANGLE_TEXTURE_MEADOW1 | 0x40);
     map.getHeader().setArea(2, {MapArea::Type::Land, 1, 2, 3});
     calcS2Layers(map);
     checkArea(0, MapArea::Type::Water, 0, 0, 32 * 32 - 3);
@@ -110,20 +107,20 @@ BOOST_AUTO_TEST_CASE(Areas)
     BOOST_TEST(map.getMapDataAt(MapLayer::Lakes, 8, 8) == 1);
 
     // Lava is neither land nor water
-    create(32, 32, TERRAIN_LAVA);
+    create(32, 32, TRIANGLE_TEXTURE_LAVA);
     calcS2Layers(map);
     checkArea(0, MapArea::Type::Unused, 0, 0, 0);
-    BOOST_TEST(map.getMapDataAt(MapLayer::Lakes, 5, 5) == 254);
+    BOOST_TEST(map.getMapDataAt(MapLayer::Lakes, 5, 5) == 0xFE);
 }
 
 BOOST_AUTO_TEST_CASE(TooManyAreas)
 {
-    create(64, 64, TERRAIN_WATER);
+    create(64, 64, TRIANGLE_TEXTURE_WATER);
     // 16 * 16 = 256 islands, the last one is larger
     for(unsigned short y = 0; y < 64; y += 4)
         for(unsigned short x = 0; x < 64; x += 4)
-            map.setMapDataAt(MapLayer::Terrain2, x, y, TERRAIN_MEADOW);
-    map.setMapDataAt(MapLayer::Terrain1, 60, 60, TERRAIN_MEADOW);
+            map.setMapDataAt(MapLayer::Terrain2, x, y, TRIANGLE_TEXTURE_MEADOW1);
+    map.setMapDataAt(MapLayer::Terrain1, 60, 60, TRIANGLE_TEXTURE_MEADOW1);
     calcS2Layers(map);
     unsigned numLand = 0, numWater = 0;
     for(unsigned i = 0; i < ArchivItem_Map_Header::maxAreas; i++)
@@ -136,15 +133,15 @@ BOOST_AUTO_TEST_CASE(TooManyAreas)
     BOOST_TEST(numLand == 249u);
     checkArea(249, MapArea::Type::Land, 60, 60, 4);
     BOOST_TEST(map.getMapDataAt(MapLayer::Lakes, 60, 60) == 249);
-    BOOST_TEST(map.getMapDataAt(MapLayer::Lakes, 56, 60) == 254);
+    BOOST_TEST(map.getMapDataAt(MapLayer::Lakes, 56, 60) == 0xFE);
 }
 
 BOOST_AUTO_TEST_CASE(BuildingPlaces)
 {
-    create(32, 32, TERRAIN_MEADOW);
+    create(32, 32, TRIANGLE_TEXTURE_MEADOW1);
     map.setMapDataAt(MapLayer::ObjectType, 10, 10, 0xCC); // granite
     map.setMapDataAt(MapLayer::ObjectType, 20, 10, 0xC4); // tree
-    map.setMapDataAt(MapLayer::Altitude, 10, 20, GROUND + 3);
+    map.setMapDataAt(MapLayer::Altitude, 10, 20, GROUND_VERTEX_HEIGHT + 3);
     calcS2Layers(map);
     BOOST_TEST(place(1, 1) == 0x04u);
     BOOST_TEST(place(10, 10) == 0x78u);
@@ -155,17 +152,17 @@ BOOST_AUTO_TEST_CASE(BuildingPlaces)
     BOOST_TEST(place(19, 9) == 0x01u);
     BOOST_TEST(place(8, 20) == 0x02u);
 
-    create(32, 32, TERRAIN_MOUNTAIN);
+    create(32, 32, TRIANGLE_TEXTURE_MINING1);
     calcS2Layers(map);
     BOOST_TEST(place(1, 1) == 0x0Du);
-    create(32, 32, TERRAIN_WATER);
+    create(32, 32, TRIANGLE_TEXTURE_WATER);
     calcS2Layers(map);
     BOOST_TEST(place(1, 1) == 0x78u);
 }
 
 BOOST_AUTO_TEST_CASE(HeadquartersWithoutSpace)
 {
-    create(32, 32, TERRAIN_MEADOW);
+    create(32, 32, TRIANGLE_TEXTURE_MEADOW1);
     const auto placeHQ = [this](unsigned short x, unsigned short y, uint8_t player) {
         map.setMapDataAt(MapLayer::ObjectType, x, y, 0x80);
         map.setMapDataAt(MapLayer::ObjectIndex, x, y, player);

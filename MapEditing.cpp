@@ -14,12 +14,10 @@
 // Turning the map or mirroring it vertically swaps both kinds, so the terrain moves to another point than the rest.
 
 namespace {
-/// The lower 6 bits are the terrain of the triangle. The upper bits are flags of the point, e.g. for harbors
-constexpr Uint8 TERRAIN_MASK = 0x3F;
-
 void replaceTerrain(Uint8& texture, Uint8 newTexture)
 {
-    texture = (texture & ~TERRAIN_MASK) | (newTexture & TERRAIN_MASK);
+    // The lower 6 bits are the terrain of the triangle. The upper bits are flags of the point, e.g. for harbors
+    texture = (texture & 0xC0) | (newTexture & 0x3F);
 }
 
 /// Copy everything except the terrain of the two triangles
