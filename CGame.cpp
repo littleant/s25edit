@@ -133,10 +133,12 @@ void CGame::saveMap(const bfs::path& filepath)
 
 void CGame::quickSave()
 {
-    if(saveMapFile(global::userMapsPath / "quicksave.swd", map_->getMap()).success)
-        map_->setSaved();
-    else
+    const bfs::path filepath = global::userMapsPath / "quicksave.swd";
+    if(!saveMapFile(filepath, map_->getMap()).success)
         showMessage("Saving failed!", FontColor::BrightRed);
+    // The file of the map still contains the old state, unless it is the quicksave
+    else if(map_->getFilepath() == filepath)
+        map_->setSaved();
 }
 
 void CGame::autosave()
