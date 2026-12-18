@@ -23,7 +23,7 @@ enum class ToolKind
     Cut,
     /// Make space for a castle
     Castle,
-    /// Same for a harbor
+    /// Make space for a harbor
     Harbor
 };
 

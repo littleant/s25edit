@@ -132,7 +132,7 @@ private:
 ///          14      5       6       15
 ///              16      17      18
 std::array<Position, 19> getPointsAround(const MapData& map, Position center);
-/// Return only one of these points
+/// Return the point with this number of getPointsAround
 Position getPointAround(const MapData& map, Position center, unsigned number);
 
 /// Positions of the headquarters of all players

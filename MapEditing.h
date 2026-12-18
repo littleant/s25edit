@@ -53,7 +53,8 @@ void turnMap(MapData& map);
 /// because a player can only have one.
 void mirrorUpperHalf(MapData& map);
 
-/// Same for the left and the right half. The mirror lines go through the middle and the last point of each odd row.
+/// Replace the right half of the map with the mirrored left half. The mirror lines go through the middle and the last
+/// point of each odd row. Headquarters are not copied and those in the right half stay there.
 void mirrorLeftHalf(MapData& map);
 
 /// Keep only the last headquarters of each player, which is the one the game uses. Returns the players that had more.

@@ -12,5 +12,3 @@ class EditorMenuWindow final : public CWindow
 public:
     explicit EditorMenuWindow(CGame& game);
 };
-
-/// Asks whether the user really wants to leave the editor
