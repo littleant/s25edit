@@ -148,7 +148,7 @@ bool loadMapPictures(const boost::filesystem::path& filepath)
     // landscapes contain the moving water there.
     const boost::filesystem::path gatePaletteFile = "GFX/PALETTE/PAL5.BBM";
     const auto* gate =
-      dynamic_cast<const ArchivItem_BitmapBase*>(archive.get(MAPPIC_DOOR_OPEN % MAX_PICTURES_PER_FILE));
+      dynamic_cast<const ArchivItem_BitmapBase*>(archive.get(MAPPIC_GATE_OPEN % MAX_PICTURES_PER_FILE));
     if(!gate || !loadArchive(global::gameDataFilePath / gatePaletteFile, paletteArchive))
         return false;
     palette = findPalette(gatePaletteFile, paletteArchive);
