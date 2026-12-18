@@ -113,6 +113,8 @@ void CWindow::toggleMinimized()
     {
         size_.y = *maximizedHeight_;
         maximizedHeight_ = std::nullopt;
+        // It may have been moved to the lower edge of the screen while it was minimized
+        setPos(pos_);
     } else
     {
         maximizedHeight_ = size_.y;
