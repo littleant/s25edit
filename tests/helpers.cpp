@@ -41,7 +41,7 @@ MapData makeMap(unsigned width, unsigned height)
     return createMap(Extent(width, height), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 4, TRIANGLE_TEXTURE_WATER);
 }
 
-static CGame& getGame()
+CGame& getGame()
 {
     static CGame game = [] {
         Settings settings;

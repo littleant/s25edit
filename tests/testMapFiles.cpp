@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "CGame.h"
 #include "CMap.h"
 #include "MapEditing.h"
 #include "MapFile.h"
@@ -177,6 +178,21 @@ BOOST_AUTO_TEST_CASE(FailedSavingKeepsTheOldFile)
     BOOST_TEST(bfs::file_size(file.filePath) == fileSize);
 
     BOOST_TEST(!saveMapFile(file.filePath.parent_path() / "missing folder" / "map.swd", map).success);
+}
+
+BOOST_AUTO_TEST_CASE(FailedSavingKeepsTheFileOfTheMap)
+{
+    TmpFile file(".swd");
+    file.close();
+    CGame& game = getGame();
+    game.openMap(makeMap(), file.filePath);
+    game.getMap()->turn();
+    game.saveMap(file.filePath.parent_path() / "missing folder" / "map.swd");
+    BOOST_TEST(game.getMap()->getFilepath() == file.filePath);
+    BOOST_TEST(game.getMap()->hasUnsavedChanges());
+    game.saveMap(file.filePath);
+    BOOST_TEST(!game.getMap()->hasUnsavedChanges());
+    game.closeMap();
 }
 
 BOOST_AUTO_TEST_CASE(TerrainOfOtherLandscapes)

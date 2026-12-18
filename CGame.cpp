@@ -120,14 +120,15 @@ void CGame::closeMap()
 
 void CGame::saveMap(const bfs::path& filepath)
 {
-    map_->setFilepath(filepath);
     const MapSaveResult result = saveMapFile(filepath, map_->getMap());
-    if(result.success)
-        map_->setSaved();
     if(!result.success)
+    {
         showMessage("Saving failed!", FontColor::BrightRed);
-    else
-        showMessage("Map saved!", FontColor::Green, result.problems);
+        return;
+    }
+    map_->setFilepath(filepath);
+    map_->setSaved();
+    showMessage("Map saved!", FontColor::Green, result.problems);
 }
 
 void CGame::quickSave()

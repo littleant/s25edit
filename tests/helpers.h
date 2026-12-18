@@ -21,6 +21,10 @@ const libsiedler2::ArchivItem_Map& readMap(const boost::filesystem::path& filepa
 /// A new map like the one the editor starts with
 MapData makeMap(unsigned width = 32, unsigned height = 32);
 
+class CGame;
+/// The editor that all tests share
+CGame& getGame();
+
 /// A map that is opened in the editor, but not shown
 class OpenedMap : public CMap
 {
