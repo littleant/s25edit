@@ -51,6 +51,9 @@ void CGame::onKeyDown(const SDL_KeyboardEvent& key)
     const SDL_Keycode code = key.keysym.sym;
     if((code == SDLK_RETURN || code == SDLK_KP_ENTER) && (key.keysym.mod & KMOD_ALT))
     {
+        // Switch only once while the keys are held
+        if(key.repeat)
+            return;
         Settings settings = getSettings();
         settings.video.isFullscreen = !settings.video.isFullscreen;
         changeSettings(settings);
