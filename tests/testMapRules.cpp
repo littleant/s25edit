@@ -191,7 +191,7 @@ BOOST_AUTO_TEST_CASE(CastleRuinCoversSeveralPoints)
     for(unsigned i = 1; i < 19; i++)
     {
         const Position point = getPointAround(map, center, i);
-        BOOST_TEST(isCoveredByCastleRuin(map, point) == (i <= 3));
+        BOOST_TEST(!!getCoveringCastleRuin(map, point) == (i <= 3));
         BOOST_TEST(canAddObject(map, point, 0x30, 0xC4) == (i > 3));
         BOOST_TEST((getBuildingPlace(map, point) == BuildingPlace::Nothing) == (i <= 3));
     }

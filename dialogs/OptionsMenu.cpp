@@ -4,7 +4,6 @@
 
 #include "OptionsMenu.h"
 #include "CGame.h"
-#include "CIO/CButton.h"
 #include "CIO/CDropDown.h"
 #include "MainMenu.h"
 #include "helpers/containerUtils.h"

@@ -25,6 +25,8 @@ struct BorderSizes
     unsigned top = 0;
     unsigned right = 0;
     unsigned bottom = 0;
+
+    Extent getTotal() const { return Extent(left + right, top + bottom); }
 };
 
 /// Contains buttons, texts etc. Their positions are relative to the area inside the border
@@ -61,7 +63,7 @@ protected:
     void drawChildren(Position origin);
     int getBackground() const { return background_; }
     Position getBorderOffset() const { return Position(border_.left, border_.top); }
-    Extent getBorderSize() const { return Extent(border_.left + border_.right, border_.top + border_.bottom); }
+    Extent getBorderSize() const { return border_.getTotal(); }
 
 private:
     int background_;

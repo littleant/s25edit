@@ -119,8 +119,10 @@ BOOST_AUTO_TEST_CASE(TooManyAreas)
     create(64, 64, TRIANGLE_TEXTURE_WATER);
     // 16 * 16 = 256 islands, the last one is larger
     for(unsigned short y = 0; y < 64; y += 4)
+    {
         for(unsigned short x = 0; x < 64; x += 4)
             map.setMapDataAt(MapLayer::Terrain2, x, y, TRIANGLE_TEXTURE_MEADOW1);
+    }
     map.setMapDataAt(MapLayer::Terrain1, 60, 60, TRIANGLE_TEXTURE_MEADOW1);
     calcS2Layers(map);
     unsigned numLand = 0, numWater = 0;

@@ -7,6 +7,7 @@
 #include "MapEditing.h"
 #include "MapFile.h"
 #include "dialogs/ToolMenus.h"
+#include "dialogs/ToolWindow.h"
 #include "helpers.h"
 #include "gameData/TerrainDesc.h"
 #include "s25util/tmpFile.h"
@@ -15,9 +16,11 @@
 #include <libsiedler2/ArchivItem_Map_Header.h>
 #include <boost/test/unit_test.hpp>
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <random>
 #include <set>
+#include <vector>
 
 namespace bfs = boost::filesystem;
 using libsiedler2::ArchivItem_Map;
@@ -70,6 +73,32 @@ const std::vector<ToolUse> toolUses = {
   {{ToolKind::Headquarters, {{3}}, true}},
   {{ToolKind::Headquarters, {{3}}, true}, SDLK_LSHIFT},
 };
+
+/// Select the last tool of a window for greenland with the mouse and return it
+Tool clickLastTool(ToolWindow& window)
+{
+    struct FrameSizes : CWindow
+    {
+        using CWindow::getFrameSizes;
+    };
+
+    const ToolMenu menu = getToolMenu(window.getId(), MAP_GREENLAND);
+    const unsigned index = menu.entries.size() - 1;
+    const Position cell(index % menu.numColumns, index / menu.numColumns);
+    const BorderSizes frame = FrameSizes::getFrameSizes();
+    const Position pos = window.getRect().getOrigin() + Position(frame.left, frame.top) + cell * Position(menu.cellSize)
+                         + Position(menu.cellSize / 2u);
+    SDL_MouseButtonEvent button{};
+    button.button = SDL_BUTTON_LEFT;
+    button.x = pos.x;
+    button.y = pos.y;
+    for(const Uint8 state : {SDL_PRESSED, SDL_RELEASED})
+    {
+        button.state = state;
+        window.onMouseButton(button);
+    }
+    return menu.entries.back().tool;
+}
 
 void setKey(CMap& map, SDL_Keycode key, bool isPressed, bool isRepeated = false)
 {
@@ -375,9 +404,7 @@ BOOST_AUTO_TEST_CASE(SameResultAtTheMapEdge)
                 for(int y = 0; y < size; y++)
                 {
                     for(int x = 0; x < size; x++)
-                    {
                         isEqual &= edge[y * size + x] == center[(y + offset.y) % size * size + (x + offset.x) % size];
-                    }
                 }
                 BOOST_TEST(isEqual);
             }
@@ -613,6 +640,36 @@ BOOST_AUTO_TEST_CASE(WindowsFollowLandscape)
     BOOST_TEST(numChanges == 1u);
     game.getMap()->undo();
     BOOST_TEST(numChanges == 2u);
+    game.closeMap();
+}
+
+BOOST_AUTO_TEST_CASE(LandscapeChangeKeepsSelectedTool)
+{
+    CGame& game = getGame();
+    game.openMap(makeMap());
+    CMap& map = *game.getMap();
+    for(const WindowId id : {WindowId::Terrain, WindowId::Trees, WindowId::Resources, WindowId::Landscape,
+                             WindowId::SpecialObjects, WindowId::Animals})
+    {
+        ToolWindow window(game, id);
+        const Tool tool = clickLastTool(window);
+        BOOST_TEST_REQUIRE((map.getTool() == tool));
+
+        // The winterland has the last tool of all windows except for the mixed palms
+        const bool hasTool = id != WindowId::Trees;
+        const Tool expected = hasTool ? tool : getToolMenu(id, MAP_WINTERLAND).entries.front().tool;
+        map.setLandscape(MAP_WINTERLAND);
+        window.onLandscapeChanged();
+        BOOST_TEST((map.getTool() == expected));
+
+        // The window remembers its tool while another one is used
+        map.setTool({});
+        map.setLandscape(MAP_GREENLAND);
+        window.onLandscapeChanged();
+        BOOST_TEST((map.getTool() == Tool{}));
+        window.onActivate();
+        BOOST_TEST((map.getTool() == expected));
+    }
     game.closeMap();
 }
 

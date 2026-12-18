@@ -97,8 +97,7 @@ void MapData::setLandscape(MapType newType)
 
 const TerrainDesc* MapData::getTerrain(Uint8 texture) const
 {
-    // Lower 6 bits: terrain, upper 2 bits: flags (RSU: 0x40 harbor, USD: 0x40 mountain road, 0x80 border)
-    const Uint8 s2Id = texture & 0x3F;
+    const Uint8 s2Id = texture & TERRAIN_ID_MASK;
     if(s2Id < s2IdToTerrain.size() && s2IdToTerrain[s2Id])
         return &global::worldDesc.get(s2IdToTerrain[s2Id]);
     return nullptr;

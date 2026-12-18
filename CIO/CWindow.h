@@ -68,6 +68,8 @@ public:
 
 protected:
     CGame& getGame() const { return game_; }
+    /// Return the size of the frame of all windows
+    static BorderSizes getFrameSizes();
     void setSize(Extent size);
     /// Area of the screen inside the frame
     Rect getContentArea() const { return Rect(pos_ + getBorderOffset(), size_ - getBorderSize()); }

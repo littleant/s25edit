@@ -11,15 +11,13 @@ namespace {
 /// Return the 6 triangles that touch a point
 std::array<const TerrainDesc*, 6> getTerrainsAround(const MapData& map, Position pos)
 {
-    const auto points = getPointsAround(map, pos);
-    const MapNode& node = map.getVertex(points[0]);
-    const MapNode& upperLeft = map.getVertex(points[1]);
-    return {map.getTerrain(upperLeft.rsuTexture),
-            map.getTerrain(upperLeft.usdTexture),
-            map.getTerrain(map.getVertex(points[2]).rsuTexture),
-            map.getTerrain(node.usdTexture),
-            map.getTerrain(node.rsuTexture),
-            map.getTerrain(map.getVertex(points[3]).usdTexture)};
+    const MapNode& node = map.getVertex(pos);
+    const MapNode& upperLeft = map.getVertex(getPointAround(map, pos, 1));
+    const MapNode& upperRight = map.getVertex(getPointAround(map, pos, 2));
+    const MapNode& left = map.getVertex(getPointAround(map, pos, 3));
+    return {map.getTerrain(upperLeft.rsuTexture),  map.getTerrain(upperLeft.usdTexture),
+            map.getTerrain(upperRight.rsuTexture), map.getTerrain(node.usdTexture),
+            map.getTerrain(node.rsuTexture),       map.getTerrain(left.usdTexture)};
 }
 
 BuildingPlace getPlaceFromTerrain(const MapData& map, Position pos)
@@ -53,16 +51,16 @@ BuildingPlace limitByHeight(const MapData& map, const std::array<Position, 19>& 
         return BuildingPlace::Flag;
     if(place != BuildingPlace::Castle)
         return place;
-    if(flagDiff > 1)
+    if(flagDiff > MAX_FLAG_RISE)
         return BuildingPlace::Flag;
     for(unsigned i = 1; i < 7; i++)
     {
-        if(std::abs(getHeightDiff(i)) > 3)
+        if(std::abs(getHeightDiff(i)) > MAX_CASTLE_NEIGHBOR_DIFF)
             return BuildingPlace::Flag;
     }
     for(unsigned i = 7; i < points.size(); i++)
     {
-        if(std::abs(getHeightDiff(i)) > 2)
+        if(std::abs(getHeightDiff(i)) > MAX_CASTLE_SURROUNDING_DIFF)
             return BuildingPlace::Small;
     }
     return place;
@@ -79,7 +77,7 @@ enum class Blocking
 Blocking getBlocking(const MapData& map, Position pos)
 {
     // RTTR removes trees and granite covered by a castle ruin, so check for the ruin first
-    if(isCoveredByCastleRuin(map, pos))
+    if(getCoveringCastleRuin(map, pos))
         return Blocking::Single;
     const MapNode& node = map.getVertex(pos);
     if(getTree(node.objectType, node.objectInfo))
@@ -191,17 +189,17 @@ bool isBlockingLandscapeObject(Uint8 objectType, Uint8 objectInfo)
     return object == LandscapeObject::BigRock;
 }
 
-bool isCoveredByCastleRuin(const MapData& map, Position pos)
+std::optional<Position> getCoveringCastleRuin(const MapData& map, Position pos)
 {
-    // The castle ruin also covers the points to its left, upper left and upper right, so look for it in the opposite
-    // directions
-    for(const unsigned i : {4, 5, 6})
+    for(const unsigned i : castleRuinNeighbors)
     {
-        const MapNode& neighbor = map.getVertex(getPointAround(map, pos, i));
-        if(isCastleRuin(neighbor.objectType, neighbor.objectInfo))
-            return true;
+        // Seen from this point, the ruin is in the opposite direction
+        const Position neighbor = getPointAround(map, pos, 7 - i);
+        const MapNode& node = map.getVertex(neighbor);
+        if(isCastleRuin(node.objectType, node.objectInfo))
+            return neighbor;
     }
-    return false;
+    return std::nullopt;
 }
 
 ResourceKind getPossibleResource(const MapData& map, Position pos)
@@ -238,6 +236,6 @@ Uint8 calcShading(const MapData& map, Position pos)
     const int height = map.getVertex(pos).h;
     const auto getHeightDiff = [&](unsigned i) { return map.getVertex(getPointAround(map, pos, i)).h - height; };
     const int result =
-      0x40 + 9 * getHeightDiff(2) - 6 * getHeightDiff(3) - 3 * getHeightDiff(12) - 9 * getHeightDiff(14);
+      FLAT_SHADING + 9 * getHeightDiff(2) - 6 * getHeightDiff(3) - 3 * getHeightDiff(12) - 9 * getHeightDiff(14);
     return static_cast<Uint8>(std::clamp(result, 0x00, 0x80));
 }

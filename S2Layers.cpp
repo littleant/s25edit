@@ -36,8 +36,7 @@ constexpr unsigned ANY_LAND = Buildable | Mountain | Steppe | BuildableWithoutTr
 
 Terrain getTerrain(uint8_t textureId)
 {
-    // The upper bits are flags, e.g. for harbors
-    switch(textureId & 0x3F)
+    switch(textureId & TERRAIN_ID_MASK)
     {
         case 0x01:
         case 0x0B:

@@ -6,6 +6,7 @@
 #include "CGame.h"
 #include "CIO/CFont.h"
 #include "CMap.h"
+#include "MapRules.h"
 #include "Pictures.h"
 #include "gameData/TerrainDesc.h"
 #include <algorithm>
@@ -27,8 +28,8 @@ std::vector<uint32_t> getMinimap(const MapData& map, Extent size, int pointsPerP
             unsigned color = 0xFF;
             for(const int shift : {16, 8, 0})
             {
-                // Flat ground has the shading 0x40 and keeps the color of its terrain
-                const int value = static_cast<int>((terrainColor >> shift) & 0xFF) + node.shading - 0x40;
+                // Flat ground keeps the color of its terrain
+                const int value = static_cast<int>((terrainColor >> shift) & 0xFF) + node.shading - FLAT_SHADING;
                 color = (color << 8) | std::clamp(value, 0, 0xFF);
             }
             pixels[y * size.x + x] = color;
@@ -36,19 +37,12 @@ std::vector<uint32_t> getMinimap(const MapData& map, Extent size, int pointsPerP
     }
     return pixels;
 }
-
-/// Size of the frame around the overview
-Extent getFrameSize()
-{
-    return Extent(getPicture(WINDOW_LEFT_FRAME).size.x + getPicture(WINDOW_RIGHT_FRAME).size.x,
-                  getPicture(WINDOW_UPPER_FRAME).size.y + getPicture(WINDOW_LOWER_FRAME).size.y);
-}
 } // namespace
 
 OverviewWindow::Layout OverviewWindow::getLayout(const CGame& game)
 {
     const MapData& map = game.getMap()->getMap();
-    const Extent maxSize = elMin(game.getScreenSize() - getFrameSize(), Extent(511, 511));
+    const Extent maxSize = elMin(game.getScreenSize() - getFrameSizes().getTotal(), Extent(511, 511));
     const auto fits = [&maxSize](Extent size) { return size.x <= maxSize.x && size.y <= maxSize.y; };
 
     Layout result{map.size};
@@ -67,7 +61,7 @@ OverviewWindow::OverviewWindow(CGame& game) : OverviewWindow(game, getLayout(gam
 
 OverviewWindow::OverviewWindow(CGame& game, const Layout& layout)
     : CWindow(game, WindowId::Overview, std::nullopt,
-              layout.pictureSize * static_cast<unsigned>(layout.pixelSize) + getFrameSize(), "Overview",
+              layout.pictureSize * static_cast<unsigned>(layout.pixelSize) + getFrameSizes().getTotal(), "Overview",
               WINDOW_CLOSE | WINDOW_MOVE, WINDOW_NOTHING),
       layout_(layout)
 {}
@@ -92,20 +86,17 @@ void OverviewWindow::drawContent()
     const auto getScreenPos = [&](Position point) {
         return area.getOrigin() + point * layout_.pixelSize / layout_.pointsPerPixel;
     };
-    const auto drawOnPoint = [](int picture, Position pos) {
-        getTexture(picture).draw(pos - getPicture(picture).origin);
-    };
     const Headquarters headquarters = getHeadquarters(map);
     for(int i = 0; i < MAXPLAYERS; i++)
     {
         if(!headquarters[i])
             continue;
         const Position pos = getScreenPos(*headquarters[i]);
-        drawOnPoint(FLAG_BLUE_DARK + i % 7, pos);
+        drawPicture(getFlagPicture(i), pos);
         CFont::draw(std::to_string(i + 1), pos, FontSize::Small, FontColor::MintGreen);
     }
 
     // The middle of the part that is shown in the editor
     const Position center = editor.getView().getCenter() / Position(TRIANGLE_WIDTH, TRIANGLE_HEIGHT);
-    drawOnPoint(MAPPIC_ARROWCROSS_ORANGE, getScreenPos(map.wrap(center)));
+    drawPicture(MAPPIC_ARROWCROSS_ORANGE, getScreenPos(map.wrap(center)));
 }

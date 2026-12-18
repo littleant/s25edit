@@ -17,8 +17,9 @@
 #include <string>
 #include <utility>
 
-CMap::CMap(CGame& game, MapData newMap, const boost::filesystem::path& filepath)
-    : game_(game), filepath_(filepath), map_(std::move(newMap)), playersWithRemovedHQs_(removeExtraHeadquarters(map_))
+CMap::CMap(CGame& game, MapData newMap, boost::filesystem::path filepath)
+    : game_(game), filepath_(std::move(filepath)), map_(std::move(newMap)),
+      playersWithRemovedHQs_(removeExtraHeadquarters(map_))
 {
     view_.setWindowSize(game_.getScreenSize());
     view_.showMap(map_.getSizeInPixels());

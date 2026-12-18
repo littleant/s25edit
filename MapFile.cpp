@@ -13,10 +13,10 @@
 #include <libsiedler2/ErrorCodes.h>
 #include <boost/filesystem/operations.hpp>
 #include <boost/nowide/fstream.hpp>
+#include <algorithm>
 #include <array>
 #include <exception>
 #include <iostream>
-#include <set>
 #include <utility>
 
 namespace bfs = boost::filesystem;
@@ -44,23 +44,14 @@ constexpr std::array<std::pair<MapLayer, Uint8 MapNode::*>, ArchivItem_Map::NUM_
 /// The header contains the number of players and the headquarters of the first players
 void setPlayers(ArchivItem_Map_Header& header, const MapData& map)
 {
+    const Headquarters headquarters = getHeadquarters(map);
     for(unsigned i = 0; i < ArchivItem_Map_Header::maxPlayers; i++)
-        header.setPlayerHQ(i, 0xFFFF, 0xFFFF);
-    std::set<unsigned> players;
-    for(unsigned y = 0; y < map.size.y; y++)
     {
-        for(unsigned x = 0; x < map.size.x; x++)
-        {
-            const MapNode& node = map.getVertex(x, y);
-            if(!isHeadquarters(node))
-                continue;
-            const unsigned player = node.objectType;
-            players.insert(player);
-            if(player < ArchivItem_Map_Header::maxPlayers)
-                header.setPlayerHQ(player, x, y);
-        }
+        const Position pos = headquarters[i].value_or(Position(0xFFFF, 0xFFFF));
+        header.setPlayerHQ(i, pos.x, pos.y);
     }
-    header.setNumPlayers(static_cast<uint8_t>(players.size()));
+    header.setNumPlayers(static_cast<uint8_t>(
+      std::count_if(headquarters.begin(), headquarters.end(), [](const auto& pos) { return pos.has_value(); })));
 }
 
 bool writeMap(const bfs::path& filepath, const ArchivItem_Map& map)
@@ -101,7 +92,7 @@ std::optional<MapData> loadMapFile(const bfs::path& filepath)
         const auto isValidSize = [](int size) { return size >= MIN_MAP_SIZE && size <= MAX_MAP_SIZE; };
         // Maps repeat in all directions. Every other row is shifted, so the last row only fits to the first one if the
         // height is even. RTTR rejects odd heights, too.
-        if(header.getGfxSet() > MAP_WINTERLAND || !isValidSize(header.getWidth()) || !isValidSize(header.getHeight())
+        if(header.getGfxSet() >= NUM_LANDSCAPES || !isValidSize(header.getWidth()) || !isValidSize(header.getHeight())
            || header.getHeight() % 2 != 0)
         {
             std::cerr << "Invalid landscape or size in " << filepath << "\n";
@@ -157,7 +148,7 @@ MapSaveResult saveMapFile(const bfs::path& filepath, const MapData& map)
         for(auto& texture : fileMap.getLayer(layer))
         {
             if(const TerrainDesc* terrain = map.getTerrain(texture))
-                texture = (texture & 0xC0) | terrain->s2Id;
+                texture = (texture & TERRAIN_FLAGS_MASK) | terrain->s2Id;
         }
     }
     calcS2Layers(fileMap);

@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "MapDrawing.h"
-#include "CIO/CFont.h"
 #include "MapRules.h"
 #include "Pictures.h"
 #include "RttrConfig.h"
@@ -15,6 +14,7 @@
 #include <libsiedler2/ArchivItem_BitmapBase.h>
 #include <libsiedler2/ArchivItem_Palette.h>
 #include <libsiedler2/ArchivItem_PaletteAnimation.h>
+#include <libsiedler2/enumTypes.h>
 #include <glad/glad.h>
 #include <SDL.h>
 #include <algorithm>
@@ -28,7 +28,7 @@
 
 namespace {
 /// All pictures of the animated terrain of each landscape. Each contains all terrains of the landscape
-std::array<std::vector<Texture>, 3> terrainTextures;
+std::array<std::vector<Texture>, NUM_LANDSCAPES> terrainTextures;
 
 struct TerrainPoint
 {
@@ -139,12 +139,6 @@ void drawTriangles(const Triangles& triangles)
 /// (DATA/MAP00.LST, number 364) reaches the farthest, 82 pixels to the right.
 constexpr int objectMarginPx = 82;
 
-/// Draw the picture with its origin at this position
-void drawOnPoint(int picture, Position pos)
-{
-    getTexture(picture).draw(pos - getPicture(picture).origin);
-}
-
 /// Return the current picture of a tree
 /// @param tree Number of the tree type
 int getTreePicture(unsigned tree, Position point)
@@ -235,11 +229,10 @@ int getObjectPicture(const MapData& map, Position point)
     const MapNode& node = map.getVertex(point);
     const Uint8 objectType = node.objectType;
     const Uint8 objectInfo = node.objectInfo;
-    // S2 only has flags for 7 players
     if(isHeadquarters(node))
-        return FLAG_BLUE_DARK + objectType % 7;
+        return getFlagPicture(objectType);
     // RTTR removes objects on points covered by a castle ruin
-    if(isCoveredByCastleRuin(map, point))
+    if(getCoveringCastleRuin(map, point))
         return 0;
     if(const auto tree = getTree(objectType, objectInfo))
         return getTreePicture(*tree, point);
@@ -282,7 +275,8 @@ int getBuildHelpPicture(const MapData& map, Position point)
         case BuildingPlace::Small: return MAPPIC_HOUSE_SMALL;
         case BuildingPlace::Medium: return MAPPIC_HOUSE_MIDDLE;
         case BuildingPlace::Castle:
-            return (map.getVertex(point).rsuTexture & 0x40) ? MAPPIC_HOUSE_HARBOUR : MAPPIC_HOUSE_BIG;
+            return (map.getVertex(point).rsuTexture & libsiedler2::HARBOR_MASK) ? MAPPIC_HOUSE_HARBOUR :
+                                                                                  MAPPIC_HOUSE_BIG;
         case BuildingPlace::Mine: return MAPPIC_MINE;
         default: return 0;
     }
@@ -335,6 +329,7 @@ bool loadTerrainTextures()
         for(unsigned frame = 0; frame < numFrames; frame++)
         {
             std::vector<uint32_t> pixels;
+            pixels.reserve(size.x * size.y);
             for(unsigned y = 0; y < size.y; y++)
             {
                 for(unsigned x = 0; x < size.x; x++)
@@ -454,20 +449,20 @@ void drawObjects(const MapData& map, const Rect& view, bool showBuildHelp)
             if(const int picture = getObjectPicture(map, point))
             {
                 if(!isHeadquarters(node)) // The flag of a headquarters has no shadow
-                    drawOnPoint(getShadowPicture(picture), pos);
-                drawOnPoint(picture, pos);
+                    drawPicture(getShadowPicture(picture), pos);
+                drawPicture(picture, pos);
             }
             if(const int picture = getResourcePicture(node.resource))
             {
                 for(int i = 0; i < node.resource % 8; i++)
-                    drawOnPoint(picture, pos - Position(0, 4 * i));
+                    drawPicture(picture, pos - Position(0, 4 * i));
             }
             if(node.hasAnimal())
-                drawOnPoint(PICTURE_SMALL_BEAR + node.animal, pos);
+                drawPicture(PICTURE_SMALL_BEAR + node.animal, pos);
             if(showBuildHelp)
             {
                 if(const int picture = getBuildHelpPicture(map, point))
-                    drawOnPoint(picture, pos);
+                    drawPicture(picture, pos);
             }
         }
     }
@@ -505,9 +500,7 @@ void drawMapFrame(Extent screenSize)
         }
         const Extent corner = Extent::all(cornerSize);
         for(const Position side : {Position(0, 0), Position(1, 0), Position(0, 1), Position(1, 1)})
-        {
             frame.draw(side * (size - Position(corner)), Rect(side * (frameSize - Position(corner)), corner));
-        }
     }
 
     // Statues in the corners of the frame

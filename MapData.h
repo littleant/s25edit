@@ -29,6 +29,11 @@ constexpr auto MAXPLAYERS = 16;
 constexpr int MIN_MAP_SIZE = 32;
 constexpr int MAX_MAP_SIZE = 2048;
 
+/// Parts of the value that stores the terrain of a triangle. The flags belong to the point: 0x40 is a harbor in
+/// rsuTexture and a mountain road in usdTexture, 0x80 is a border in usdTexture
+constexpr Uint8 TERRAIN_ID_MASK = 0x3F;
+constexpr Uint8 TERRAIN_FLAGS_MASK = 0xC0;
+
 enum TriangleTerrainType
 {
     TRIANGLE_TEXTURE_STEPPE_MEADOW1 = 0x00,
@@ -61,6 +66,7 @@ enum MapType
     MAP_WASTELAND = 0x01,
     MAP_WINTERLAND = 0x02
 };
+constexpr unsigned NUM_LANDSCAPES = MAP_WINTERLAND + 1;
 
 /// Object types of the landscape objects, which have the object info 0xC8 (blocks 5 and 6 in WLD_reference.md)
 enum class LandscapeObject : Uint8

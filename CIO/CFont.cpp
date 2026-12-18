@@ -6,8 +6,6 @@
 #include "CFont.h"
 #include "../Pictures.h"
 #include "../Texture.h"
-#include "../globals.h"
-#include "CollisionDetection.h"
 #include "RttrConfig.h"
 #include "files.h"
 #include "s25util/utf8.h"
@@ -114,13 +112,11 @@ void CFont::draw(const std::string& string, Position pos, FontSize fontsize, Fon
     if(string.empty())
         return;
 
-    const unsigned totalWidth = getTextWidth(string, fontsize);
-    // Apply alignment
     switch(align)
     {
-        case FontAlign::Middle: pos.x -= static_cast<int>(totalWidth / 2); break;
-        case FontAlign::Right: pos.x -= static_cast<int>(totalWidth); break;
-        case FontAlign::Left: break; // no adjustment
+        case FontAlign::Middle: pos.x -= static_cast<int>(getTextWidth(string, fontsize) / 2); break;
+        case FontAlign::Right: pos.x -= static_cast<int>(getTextWidth(string, fontsize)); break;
+        case FontAlign::Left: break;
     }
 
     // Draw each character as a textured quad

@@ -5,8 +5,10 @@
 #include "MapEditing.h"
 #include "MapRules.h"
 #include "gameData/TerrainDesc.h"
-#include <map>
-#include <set>
+#include <libsiedler2/enumTypes.h>
+#include <algorithm>
+#include <array>
+#include <utility>
 
 // Each point stores the terrain of two triangles:
 // - rsuTexture: The triangle below the point, between the point and its lower left and lower right neighbors
@@ -16,8 +18,7 @@
 namespace {
 void replaceTerrain(Uint8& texture, Uint8 newTexture)
 {
-    // The lower 6 bits are the terrain of the triangle. The upper bits are flags of the point, e.g. for harbors
-    texture = (texture & 0xC0) | (newTexture & 0x3F);
+    texture = (texture & TERRAIN_FLAGS_MASK) | (newTexture & TERRAIN_ID_MASK);
 }
 
 /// Copy everything except the terrain of the two triangles
@@ -146,12 +147,11 @@ void makeSpaceForCastle(MapData& map, Position pos)
     const auto points = getPointsAround(map, pos);
     const int height = map.getVertex(pos).h;
     for(unsigned i = 1; i < 6; i++)
-        limitHeightDiff(map, points[i], height, 3, 3);
-    // The flag must not be much higher than the building
-    limitHeightDiff(map, points[6], height, 3, 1);
+        limitHeightDiff(map, points[i], height, MAX_CASTLE_NEIGHBOR_DIFF, MAX_CASTLE_NEIGHBOR_DIFF);
+    limitHeightDiff(map, points[6], height, MAX_CASTLE_NEIGHBOR_DIFF, MAX_FLAG_RISE);
     for(unsigned i = 7; i < points.size(); i++)
-        limitHeightDiff(map, points[i], height, 2, 2);
-    map.getVertex(pos).rsuTexture &= ~0x40; // harbor
+        limitHeightDiff(map, points[i], height, MAX_CASTLE_SURROUNDING_DIFF, MAX_CASTLE_SURROUNDING_DIFF);
+    map.getVertex(pos).rsuTexture &= ~libsiedler2::HARBOR_MASK;
 }
 
 void setTerrain(MapData& map, Position pos, Uint8 terrain, bool below, bool right)
@@ -170,21 +170,19 @@ void addHarbor(MapData& map, Position pos)
     Uint8& texture = map.getVertex(pos).rsuTexture;
     const TerrainDesc* terrain = map.getTerrain(texture);
     if(terrain && terrain->kind == TerrainKind::Land && terrain->is(ETerrain::Buildable))
-        texture |= 0x40;
+        texture |= libsiedler2::HARBOR_MASK;
 }
 
 bool canAddObject(const MapData& map, Position pos, Uint8 objectType, Uint8 objectInfo)
 {
-    if(map.getVertex(pos).objectInfo != 0x00 || isCoveredByCastleRuin(map, pos))
+    const auto isFree = [&map](Position point) {
+        return map.getVertex(point).objectInfo == 0x00 && !getCoveringCastleRuin(map, point);
+    };
+    if(!isFree(pos))
         return false;
-    if(!isCastleRuin(objectType, objectInfo))
-        return true;
-    // It covers the points to its left, upper left and upper right
-    const std::array<unsigned, 3> coveredPoints = {1, 2, 3};
-    return std::all_of(coveredPoints.begin(), coveredPoints.end(), [&](unsigned i) {
-        const Position point = getPointAround(map, pos, i);
-        return map.getVertex(point).objectInfo == 0x00 && !isCoveredByCastleRuin(map, point);
-    });
+    return !isCastleRuin(objectType, objectInfo)
+           || std::all_of(castleRuinNeighbors.begin(), castleRuinNeighbors.end(),
+                          [&](unsigned i) { return isFree(getPointAround(map, pos, i)); });
 }
 
 void addObject(MapData& map, Position pos, Uint8 objectType, Uint8 objectInfo)
@@ -279,14 +277,8 @@ void removeCastleRuinsOverHeadquarters(MapData& map)
     {
         if(!headquarters)
             continue;
-        // A castle ruin covers the points to its left, upper left and upper right
-        for(const unsigned i : {4, 5, 6})
-        {
-            const Position pos = getPointAround(map, *headquarters, i);
-            const MapNode& node = map.getVertex(pos);
-            if(isCastleRuin(node.objectType, node.objectInfo))
-                removeObject(map, pos);
-        }
+        while(const auto ruin = getCoveringCastleRuin(map, *headquarters))
+            removeObject(map, *ruin);
     }
 }
 } // namespace
@@ -398,20 +390,24 @@ void mirrorLeftHalf(MapData& map)
 
 std::vector<unsigned> removeExtraHeadquarters(MapData& map)
 {
-    std::map<unsigned, MapNode*> headquarters;
-    std::set<unsigned> players;
+    std::array<MapNode*, MAXPLAYERS> lastHeadquarters{};
+    std::array<bool, MAXPLAYERS> hadSeveral{};
     for(MapNode& node : map.vertex)
     {
         if(!isHeadquarters(node))
             continue;
-        MapNode*& lastHeadquarters = headquarters[node.objectType];
-        if(lastHeadquarters)
+        const unsigned player = node.objectType;
+        if(MapNode* previous = std::exchange(lastHeadquarters[player], &node))
         {
-            lastHeadquarters->objectType = 0x00;
-            lastHeadquarters->objectInfo = 0x00;
-            players.insert(node.objectType);
+            previous->objectType = previous->objectInfo = 0x00;
+            hadSeveral[player] = true;
         }
-        lastHeadquarters = &node;
     }
-    return {players.begin(), players.end()};
+    std::vector<unsigned> result;
+    for(unsigned player = 0; player < MAXPLAYERS; player++)
+    {
+        if(hadSeveral[player])
+            result.push_back(player);
+    }
+    return result;
 }

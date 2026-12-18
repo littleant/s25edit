@@ -6,13 +6,14 @@
 
 #include "Texture.h"
 #include "defines.h"
+#include <libsiedler2/ArchivItem_Palette.h>
 #include <libsiedler2/PixelBufferBGRA.h>
 #include <boost/filesystem/path.hpp>
+#include <optional>
 
 namespace libsiedler2 {
 class Archiv;
 class ArchivItem_BitmapBase;
-class ArchivItem_Palette;
 } // namespace libsiedler2
 
 /// Load an S2 file with pictures, palettes or fonts. Pictures without their own palette don't get a useful one
@@ -39,6 +40,10 @@ struct Picture
 /// @param picture Result of makePicture
 Picture& getPicture(int picture);
 Texture& getTexture(int picture, bool filterLinear = false);
+/// Draw the picture with its origin at this position
+void drawPicture(int picture, Position pos);
+/// Return the picture for the headquarters of a player. S2 only has flags for 7 players, so some look the same
+int getFlagPicture(unsigned player);
 
 /// Load all pictures of a file of S2 and replace those that were loaded for it before.
 /// Pictures use the palette of their file, or defaultPalette if the file has none.
@@ -52,6 +57,8 @@ bool loadMapPictures(const boost::filesystem::path& filepath);
 /// Load the pictures that S2 doesn't have. Without them, the menus don't mark objects that prevent building
 void loadEditorPictures();
 
-/// Load the (first) palette of a file of S2
+/// Read the (first) palette of a file of S2. Returns nothing if the file is missing or has no palette
+std::optional<libsiedler2::ArchivItem_Palette> readPalette(const boost::filesystem::path& file);
+/// Read the palette of a file of S2 and store it for getPalette
 bool loadPalette(const boost::filesystem::path& file, PaletteId id);
 const libsiedler2::ArchivItem_Palette& getPalette(PaletteId id);

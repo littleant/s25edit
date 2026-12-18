@@ -27,7 +27,7 @@ public:
     void load(const void* bgraPixels, Extent size, bool filterLinear = false);
 
     /// Create a texture of the given size whose pixels are uploaded later
-    void createEmpty(Extent size, bool filterLinear = false);
+    void createEmpty(Extent size);
 
     /// Upload new pixel data to an existing texture (glTexSubImage2D).
     void upload(const void* bgraPixels);

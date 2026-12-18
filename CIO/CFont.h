@@ -31,7 +31,6 @@ public:
     Extent getSize() const;
     void setPos(Position pos) { pos_ = pos; }
     FontSize getFontsize() const { return fontsize_; }
-    void setColor(FontColor color) { color_ = color; }
     void setText(std::string text) { string_ = std::move(text); }
 
     /// Draw this text relative to parentOrigin

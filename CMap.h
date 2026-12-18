@@ -24,7 +24,7 @@ class CMap
 {
 public:
     /// @param filepath Empty for a new map
-    CMap(CGame& game, MapData newMap, const boost::filesystem::path& filepath);
+    CMap(CGame& game, MapData newMap, boost::filesystem::path filepath);
     ~CMap();
     CMap(const CMap&) = delete;
     CMap& operator=(const CMap&) = delete;

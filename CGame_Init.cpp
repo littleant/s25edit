@@ -6,7 +6,6 @@
 #include "CGame.h"
 #include "CIO/CFont.h"
 #include "CIO/CMenu.h"
-#include "CMap.h"
 #include "MapDrawing.h"
 #include "Pictures.h"
 #include "dialogs/MainMenu.h"

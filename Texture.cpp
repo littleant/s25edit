@@ -51,9 +51,9 @@ void Texture::load(const void* bgraPixels, Extent size, bool filterLinear)
     size_ = size;
 }
 
-void Texture::createEmpty(Extent size, bool filterLinear)
+void Texture::createEmpty(Extent size)
 {
-    load(nullptr, size, filterLinear);
+    load(nullptr, size);
 }
 
 void Texture::upload(const void* bgraPixels) // NOLINT(readability-make-member-function-const)
@@ -97,20 +97,7 @@ void Texture::drawSmooth(const Rect& destRect) const
 
 void Texture::draw(Position pos) const
 {
-    if(!texture_)
-        return;
-
-    glBindTexture(GL_TEXTURE_2D, texture_);
-    glBegin(GL_QUADS);
-    glTexCoord2f(0, 0);
-    glVertex2i(pos.x, pos.y);
-    glTexCoord2f(1, 0);
-    glVertex2i(pos.x + size_.x, pos.y);
-    glTexCoord2f(1, 1);
-    glVertex2i(pos.x + size_.x, pos.y + size_.y);
-    glTexCoord2f(0, 1);
-    glVertex2i(pos.x, pos.y + size_.y);
-    glEnd();
+    draw(Rect(pos, size_));
 }
 
 void Texture::draw(Position pos, const Rect& part) const

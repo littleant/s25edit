@@ -20,7 +20,7 @@ std::string getPlayerList(const std::vector<unsigned>& players)
 std::vector<std::string> getMapProblems(const MapData& map, const std::vector<unsigned>& playersWithoutSpaceInS2)
 {
     constexpr unsigned maxPlayersInRTTR = 8;
-    constexpr unsigned maxPlayersInS2 = 7;
+    constexpr unsigned maxPlayersInS2 = libsiedler2::ArchivItem_Map_Header::maxPlayers;
     const Headquarters headquarters = getHeadquarters(map);
     const auto lastPlayer =
       std::find_if(headquarters.rbegin(), headquarters.rend(), [](const auto& hq) { return !!hq; });

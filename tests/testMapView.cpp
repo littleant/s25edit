@@ -5,7 +5,6 @@
 #include "CMap.h"
 #include "MapEditing.h"
 #include "MapView.h"
-#include "globals.h"
 #include "helpers.h"
 #include <boost/test/unit_test.hpp>
 #include <algorithm>

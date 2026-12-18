@@ -4,8 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CTextfield.h"
-#include "../Pictures.h"
-#include "../globals.h"
+#include "../Texture.h"
 #include "CFont.h"
 #include "CollisionDetection.h"
 #include "s25util/utf8.h"

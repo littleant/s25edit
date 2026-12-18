@@ -4,6 +4,7 @@
 
 #include "Tool.h"
 #include "MapEditing.h"
+#include "MapRules.h"
 #include "defines.h"
 #include "helpers/format.hpp"
 #include <cstdlib>
@@ -16,8 +17,7 @@ ToolValue selectValue(const std::vector<ToolValue>& values)
 
 bool isGranite(const Tool& tool)
 {
-    const bool isObject = tool.kind == ToolKind::Object;
-    return isObject && (tool.values.front().objectInfo == 0xCC || tool.values.front().objectInfo == 0xCD);
+    return tool.kind == ToolKind::Object && ::isGranite(tool.values.front().value, tool.values.front().objectInfo);
 }
 
 ToolValue selectObject(const Tool& tool, const ToolOptions& options)
@@ -74,8 +74,10 @@ void useTool(MapData& map, const Tool& tool, const ToolOptions& options, const B
             if(options.isReversed)
                 removeMineResource(map, point.pos, options.mineResourceAmounts.min);
             else
+            {
                 addMineResource(map, point.pos, selectValue(tool.values).value, options.mineResourceAmounts.min,
                                 options.mineResourceAmounts.max);
+            }
             break;
         case ToolKind::Animal: addAnimal(map, point.pos, selectValue(tool.values).value); break;
         case ToolKind::Headquarters:
@@ -122,9 +124,8 @@ std::vector<CursorPicture> getCursorPictures(const Tool& tool, const ToolOptions
         case ToolKind::Terrain: return centered(CURSOR_SYMBOL_TEXTURE);
         case ToolKind::Object:
         {
-            const Uint8 group = tool.values.front().objectInfo;
-            const bool isTree = group >= 0xC4 && group <= 0xC6;
-            return centered(isTree ? CURSOR_SYMBOL_TREE : CURSOR_SYMBOL_LANDSCAPE);
+            const ToolValue& object = tool.values.front();
+            return centered(getTree(object.value, object.objectInfo) ? CURSOR_SYMBOL_TREE : CURSOR_SYMBOL_LANDSCAPE);
         }
         case ToolKind::Resource:
             return centered(options.isReversed ? CURSOR_SYMBOL_PICKAXE_MINUS : CURSOR_SYMBOL_PICKAXE_PLUS);
@@ -156,6 +157,7 @@ std::string getLimitsText(const ToolOptions& options, const Tool& tool)
         return format("resources", options.mineResourceAmounts, MAX_MINE_RESOURCE_AMOUNT);
     if(isGranite(tool))
         return format("size", options.graniteSizes, MAX_GRANITE_SIZE);
-    return helpers::format("min. height: 0x%02X/0x3C  max. height: 0x%02X/0x3C  NormalNull: 0x0A",
-                           unsigned(options.heights.min), unsigned(options.heights.max));
+    return helpers::format("min. height: 0x%02X/0x%02X  max. height: 0x%02X/0x%02X  NormalNull: 0x%02X",
+                           unsigned(options.heights.min), unsigned(MAX_VERTEX_HEIGHT), unsigned(options.heights.max),
+                           unsigned(MAX_VERTEX_HEIGHT), unsigned(GROUND_VERTEX_HEIGHT));
 }

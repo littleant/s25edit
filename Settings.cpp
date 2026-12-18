@@ -78,7 +78,5 @@ void saveSettings(const bfs::path& filepath, const Settings& settings)
         return;
     }
     if(const int result = libsiedler2::write(filepath, archiv))
-    {
         std::cerr << "Could not save settings to " << filepath << ": " << libsiedler2::getErrorString(result) << "\n";
-    }
 }

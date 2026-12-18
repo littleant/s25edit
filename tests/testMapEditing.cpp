@@ -44,10 +44,10 @@ MapContent getContent(const MapData& map)
                                                  node.usdTexture >> 6};
             // Corners: This point and its lower left and lower right neighbors
             result.terrains[wrap((fineX + (fineX - 1) + (fineX + 1)) / 3, (3 * fineY + 2 * 3) / 3)] =
-              node.rsuTexture & 0x3F;
+              node.rsuTexture & TERRAIN_ID_MASK;
             // Corners: This point and its right and lower right neighbors
             result.terrains[wrap((fineX + (fineX + 2) + (fineX + 1)) / 3, (3 * fineY + 3) / 3)] =
-              node.usdTexture & 0x3F;
+              node.usdTexture & TERRAIN_ID_MASK;
         }
     }
     BOOST_TEST_REQUIRE(result.points.size() == map.vertex.size());

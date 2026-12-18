@@ -9,7 +9,7 @@
 #include <libsiedler2/Archiv.h>
 #include <libsiedler2/ArchivItem_BitmapBase.h>
 #include <libsiedler2/ArchivItem_Bitmap_Player.h>
-#include <libsiedler2/ArchivItem_Palette.h>
+#include <libsiedler2/ArchivItem_Map_Header.h>
 #include <libsiedler2/ErrorCodes.h>
 #include <libsiedler2/libsiedler2.h>
 #include <array>
@@ -101,6 +101,16 @@ Texture& getTexture(int picture, bool filterLinear)
     return result.texture;
 }
 
+void drawPicture(int picture, Position pos)
+{
+    getTexture(picture).draw(pos - getPicture(picture).origin);
+}
+
+int getFlagPicture(unsigned player)
+{
+    return FLAG_BLUE_DARK + static_cast<int>(player % libsiedler2::ArchivItem_Map_Header::maxPlayers);
+}
+
 static Picture convertPicture(const ArchivItem_BitmapBase& item, const ArchivItem_Palette& palette)
 {
     Picture result;
@@ -136,7 +146,7 @@ bool loadMapPictures(const boost::filesystem::path& filepath)
 {
     pictures[FILE_MAP].clear();
     pictures[FILE_OPEN_GATE].clear();
-    Archiv archive, paletteArchive;
+    Archiv archive;
     if(!loadArchive(global::gameDataFilePath / filepath, archive))
         return false;
     const ArchivItem_Palette* palette = findPalette(filepath, archive);
@@ -144,22 +154,19 @@ bool loadMapPictures(const boost::filesystem::path& filepath)
         return false;
     convertPictures(FILE_MAP, archive, *palette);
 
-    // The light in the gate uses 4 neighboring colors, which move by one color with each step. The palettes of the
-    // landscapes contain the moving water there.
-    const boost::filesystem::path gatePaletteFile = "GFX/PALETTE/PAL5.BBM";
+    // The light in the gate uses 4 neighboring colors, which move by one color with each step. The palettes in the
+    // files with the landscape pictures have the colors of moving water there, so another palette is needed.
+    const auto gatePalette = readPalette("GFX/PALETTE/PAL5.BBM");
     const auto* gate =
       dynamic_cast<const ArchivItem_BitmapBase*>(archive.get(MAPPIC_GATE_OPEN % MAX_PICTURES_PER_FILE));
-    if(!gate || !loadArchive(global::gameDataFilePath / gatePaletteFile, paletteArchive))
-        return false;
-    palette = findPalette(gatePaletteFile, paletteArchive);
-    if(!palette)
+    if(!gate || !gatePalette)
         return false;
     for(int step = 0; step < NUM_OPEN_GATES; step++)
     {
         constexpr int firstColor = 248;
-        ArchivItem_Palette stepPalette = *palette;
+        ArchivItem_Palette stepPalette = *gatePalette;
         for(int i = 0; i < NUM_OPEN_GATES; i++)
-            stepPalette.set(firstColor + i, palette->get(firstColor + (i + step) % NUM_OPEN_GATES));
+            stepPalette.set(firstColor + i, gatePalette->get(firstColor + (i + step) % NUM_OPEN_GATES));
         pictures[FILE_OPEN_GATE].push_back(convertPicture(*gate, stepPalette));
     }
     return true;
@@ -187,12 +194,18 @@ void loadEditorPictures()
     pictures[FILE_EDITOR].push_back(std::move(picture));
 }
 
-bool loadPalette(const boost::filesystem::path& file, PaletteId id)
+std::optional<ArchivItem_Palette> readPalette(const boost::filesystem::path& file)
 {
     Archiv archive;
     if(!loadArchive(global::gameDataFilePath / file, archive))
-        return false;
+        return std::nullopt;
     const ArchivItem_Palette* palette = findPalette(file, archive);
+    return palette ? std::make_optional(*palette) : std::nullopt;
+}
+
+bool loadPalette(const boost::filesystem::path& file, PaletteId id)
+{
+    const auto palette = readPalette(file);
     if(!palette)
         return false;
     palettes[id] = *palette;

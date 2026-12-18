@@ -15,9 +15,11 @@
 
 namespace bfs = boost::filesystem;
 
+static constexpr Position listPos(10, 5);
+
 LoadWindow::LoadWindow(CGame& game)
     : CWindow(game, WindowId::Load, std::nullopt, Extent(280, 320), "Load", WINDOW_CLOSE | WINDOW_MOVE | WINDOW_RESIZE),
-      files_(addSelectBox(Position(10, 5), Extent(0, 0), FontSize::Medium)),
+      files_(addSelectBox(listPos, Extent(0, 0), FontSize::Medium)),
       loadButton_(addButton(
         [this] {
             if(!selectedFile_.empty())
@@ -55,7 +57,7 @@ void LoadWindow::placeControls()
     constexpr int buttonStep = 25;
     const Extent buttonSize = loadButton_.getSize();
     const Position end(getContentArea().getSize());
-    files_.setSize(Extent(end - Position(buttonSize.x + 10 + 3 * distance, 2 * distance)));
+    files_.setSize(Extent(end - Position(listPos.x + buttonSize.x + 3 * distance, 2 * distance)));
     // Higher up if the window is too small
     const int buttonsY = std::min(140, end.y - distance - buttonStep - Position(buttonSize).y);
     // Positions of the controls include the frame

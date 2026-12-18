@@ -12,12 +12,16 @@
 
 CWindow::CWindow(CGame& game, WindowId id, std::optional<Position> pos, Extent size, std::string title, unsigned flags,
                  int background)
-    : CControlContainer(background, {getPicture(WINDOW_LEFT_FRAME).size.x, getPicture(WINDOW_UPPER_FRAME).size.y,
-                                     getPicture(WINDOW_RIGHT_FRAME).size.x, getPicture(WINDOW_LOWER_FRAME).size.y}),
-      game_(game), id_(id), size_(size), minSize_(elMin(size, Extent(200, 150))), title_(std::move(title)),
-      flags_(flags)
+    : CControlContainer(background, getFrameSizes()), game_(game), id_(id), size_(size),
+      minSize_(elMin(size, Extent(200, 150))), title_(std::move(title)), flags_(flags)
 {
     setPos(pos ? *pos : (Position(game.getScreenSize()) - Position(size)) / 2);
+}
+
+BorderSizes CWindow::getFrameSizes()
+{
+    return {getPicture(WINDOW_LEFT_FRAME).size.x, getPicture(WINDOW_UPPER_FRAME).size.y,
+            getPicture(WINDOW_RIGHT_FRAME).size.x, getPicture(WINDOW_LOWER_FRAME).size.y};
 }
 
 void CWindow::setPos(Position pos)

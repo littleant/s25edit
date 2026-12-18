@@ -25,26 +25,16 @@ std::vector<BrushPoint> getBrushPoints(const Brush& brush, const MapData& map, P
             point.fillRight = brush.fillsRight || (brush.fillsRandom && flipCoin());
             if(!isActive)
                 continue;
-            // The triangles of the outermost points may be outside of the shape
+            // The triangles of the outermost points may be outside the shape
             if(size > 0)
             {
-                const bool isLeft = column == left;
                 const bool isRight = column == right;
-                if(row == size)
-                    point.fillBelow = point.fillRight = false;
-                else if(brush.isHexagon)
-                {
-                    if(row >= 0 && (isLeft || isRight))
-                        point.fillBelow = false;
-                    if(isRight)
-                        point.fillRight = false;
-                } else if(!isShifted)
-                {
-                    if(isLeft || isRight)
-                        point.fillBelow = false;
-                    if(isRight)
-                        point.fillRight = false;
-                } else if(isRight)
+                const bool isAtEdge = column == left || isRight;
+                // The lower half of a hexagon gets narrower, a square is only narrower in its shifted rows
+                const bool isNextRowNarrower = brush.isHexagon ? row >= 0 : !isShifted;
+                if(row == size || (isAtEdge && isNextRowNarrower))
+                    point.fillBelow = false;
+                if(row == size || isRight)
                     point.fillRight = false;
             }
             const int shift = (isShifted && center.y % 2 != 0) ? 1 : 0;
