@@ -155,6 +155,6 @@ std::string getLimitsText(const ToolOptions& options, const Tool& tool)
         return format("resources", options.oreAmounts, MAX_ORE_AMOUNT);
     if(isGranite(tool))
         return format("size", options.graniteSizes, MAX_GRANITE_SIZE);
-    return helpers::format("min. height: %#04x/0x3C  max. height: %#04x/0x3C  NormalNull: 0x0A",
+    return helpers::format("min. height: 0x%02X/0x3C  max. height: 0x%02X/0x3C  NormalNull: 0x0A",
                            unsigned(options.heights.min), unsigned(options.heights.max));
 }
