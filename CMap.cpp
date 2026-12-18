@@ -94,6 +94,8 @@ void CMap::mirrorLeftHalfToRight()
 
 void CMap::setLandscape(MapType type)
 {
+    if(type == map_.type)
+        return;
     changeMap([type](MapData& map) { map.setLandscape(type); });
     loadMapPics();
 }
@@ -206,6 +208,20 @@ void CMap::setHeldKey(SDL_Keycode key, bool isPressed)
 void CMap::onKeyDown(const SDL_KeyboardEvent& key)
 {
     const SDL_Keycode code = key.keysym.sym;
+    // Holding a key that changes the whole map would store a copy of the map for each repetition
+    if(!key.repeat)
+    {
+        switch(code)
+        {
+            case SDLK_r: turn(); return;
+            case SDLK_x: mirrorUpperHalfToLower(); return;
+            case SDLK_y: mirrorLeftHalfToRight(); return;
+            case SDLK_g: setLandscape(MAP_GREENLAND); return;
+            case SDLK_o: setLandscape(MAP_WASTELAND); return;
+            case SDLK_w: setLandscape(MAP_WINTERLAND); return;
+            default: break;
+        }
+    }
     switch(code)
     {
         case SDLK_INSERT:
@@ -214,12 +230,6 @@ void CMap::onKeyDown(const SDL_KeyboardEvent& key)
         case SDLK_DELETE:
         case SDLK_END:
         case SDLK_PAGEDOWN: changeLimit(code); break;
-        case SDLK_r: turn(); break;
-        case SDLK_x: mirrorUpperHalfToLower(); break;
-        case SDLK_y: mirrorLeftHalfToRight(); break;
-        case SDLK_g: setLandscape(MAP_GREENLAND); break;
-        case SDLK_o: setLandscape(MAP_WASTELAND); break;
-        case SDLK_w: setLandscape(MAP_WINTERLAND); break;
         case SDLK_q:
             if(key.keysym.mod & KMOD_SHIFT)
                 redo();

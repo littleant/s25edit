@@ -71,10 +71,11 @@ const std::vector<ToolUse> toolUses = {
   {{ToolKind::Headquarters, {{3}}, true}, SDLK_LSHIFT},
 };
 
-void setKey(CMap& map, SDL_Keycode key, bool isPressed)
+void setKey(CMap& map, SDL_Keycode key, bool isPressed, bool isRepeated = false)
 {
     SDL_KeyboardEvent event{};
     event.type = isPressed ? SDL_KEYDOWN : SDL_KEYUP;
+    event.repeat = isRepeated;
     event.keysym.sym = key;
     map.setKeyboardData(event);
 }
@@ -432,6 +433,29 @@ BOOST_AUTO_TEST_CASE(HeldKeysReplaceTheSelectedTool)
     BOOST_TEST((map.getTool() == terrainTool));
     setKey(map, SDLK_h, false);
     BOOST_TEST((map.getActiveTool() == terrainTool));
+}
+
+BOOST_AUTO_TEST_CASE(HeldKeyChangesTheWholeMapOnce)
+{
+    MapData newMap = makeMap();
+    newMap.vertex[0].h = MAX_VERTEX_HEIGHT;
+    OpenedMap map(std::move(newMap));
+    const Content oldContent = getContent(map.getMap());
+    for(const SDL_Keycode key : {SDLK_r, SDLK_x, SDLK_y, SDLK_w})
+    {
+        setKey(map, key, true);
+        setKey(map, key, true, true);
+        setKey(map, key, false);
+        map.undo();
+        BOOST_TEST((getContent(map.getMap()) == oldContent));
+        BOOST_TEST(map.getMap().type == MAP_GREENLAND);
+    }
+    // Repeating the key of the current landscape changes nothing anyway, so repeat the key of another one
+    for(const SDL_Keycode key : {SDLK_o, SDLK_w})
+    {
+        setKey(map, key, true, true);
+        BOOST_TEST(map.getMap().type == MAP_GREENLAND);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(ShiftAndAltKeysChangeTheHeightTool)
