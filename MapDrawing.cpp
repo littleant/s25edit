@@ -201,9 +201,14 @@ int getObjectPicture(const MapData& map, Position point)
         case 0xC4:
         case 0xC5:
         case 0xC6:
-            // Bits 6 and 7 of the type and the lowest bits of the info select the tree
-            return ((objectType & 0x38) == 0x30) ? getTreePicture((objectInfo - 0xC4) * 4 + (objectType >> 6), point) :
-                                                   0;
+        {
+            // Bits 6 and 7 of the type and the lowest bits of the info select the tree. The game shows a grown tree if
+            // the other bits are 0x30 to 0x3D.
+            const Uint8 state = objectType & 0x3F;
+            if(state < 0x30 || state > 0x3D)
+                return 0;
+            return getTreePicture((objectInfo - 0xC4) * 4 + (objectType >> 6), point);
+        }
         case 0xC8:
         case 0xC9: return getLandscapeObjectPicture(objectType);
         // granite
