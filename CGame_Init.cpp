@@ -45,7 +45,7 @@ bool CGame::Init()
     GameDataLoader gdLoader(global::worldDesc);
     if(!gdLoader.load())
     {
-        std::cerr << "Failed to load game data!" << std::endl;
+        std::cerr << "Failed to load game data!\n";
         return false;
     }
 

@@ -169,7 +169,7 @@ int main(int argc, char* argv[])
     }
     if(!RTTRCONFIG.init())
     {
-        std::cerr << "Failed to init program!" << std::endl;
+        std::cerr << "Failed to init program!\n";
         WaitForEnter();
         return 1;
     }
@@ -182,7 +182,7 @@ int main(int argc, char* argv[])
         global::userMapsPath = RTTRCONFIG.expandPath(s25::folders::mapsOwn);
         if(!checkWriteable(global::userMapsPath))
         {
-            std::cerr << "Could not find a writable folder for maps\nCheck " << global::userMapsPath << std::endl;
+            std::cerr << "Could not find a writable folder for maps\nCheck " << global::userMapsPath << "\n";
             return 1;
         }
     }
@@ -192,7 +192,7 @@ int main(int argc, char* argv[])
     boost::filesystem::create_directories(global::userMapsPath, ec);
     if(ec)
     {
-        std::cerr << "Could not create " << global::userMapsPath << ": " << ec.message() << std::endl;
+        std::cerr << "Could not create " << global::userMapsPath << ": " << ec.message() << "\n";
         WaitForEnter();
         return 1;
     }
@@ -231,7 +231,7 @@ int main(int argc, char* argv[])
         game = nullptr;
     } catch(...)
     {
-        std::cerr << "Unhandled Exception" << std::endl;
+        std::cerr << "Unhandled Exception\n";
         result = 1;
     }
     SDL_Quit();
