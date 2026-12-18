@@ -244,7 +244,8 @@ void adjustResource(MapData& map, Position pos)
         case ResourceKind::Water: resource = 0x21; break;
         case ResourceKind::Fish: resource = 0x87; break;
         case ResourceKind::Ore:
-            if(resource == 0x00)
+            // Keep the ore, but not water or fish of the terrain before
+            if(resource < 0x40 || resource > 0x5F)
                 resource = 0x40;
             break;
         case ResourceKind::Nothing: resource = 0x00; break;
@@ -298,6 +299,26 @@ void turnMap(MapData& map)
     updateShading(map);
 }
 
+namespace {
+/// Resources are copied with their points, but next to the mirror lines the terrain around a point differs from the
+/// terrain around the original one. Only correct them there, so that all others remain as they are in the file.
+/// @param getOldPos Returns where a point was copied from
+template<class T_GetOldPos>
+void correctCopiedResources(MapData& map, const MapData& old, const T_GetOldPos& getOldPos)
+{
+    const Position size(map.size);
+    for(int y = 0; y < size.y; y++)
+    {
+        for(int x = 0; x < size.x; x++)
+        {
+            const Position pos(x, y);
+            if(getPossibleResource(map, pos) != getPossibleResource(old, getOldPos(pos)))
+                adjustResource(map, pos);
+        }
+    }
+}
+} // namespace
+
 void mirrorUpperHalf(MapData& map)
 {
     const MapData old = map;
@@ -315,12 +336,8 @@ void mirrorUpperHalf(MapData& map)
             replaceTerrain(node.usdTexture, getUpperRight(old, x, oldY).rsuTexture);
         }
     }
-    // The terrain changed on one side of the mirror lines
-    for(int x = 0; x < size.x; x++)
-    {
-        adjustResource(map, {x, 0});
-        adjustResource(map, {x, middle});
-    }
+    correctCopiedResources(map, old,
+                           [&](Position pos) { return pos.y > middle ? Position(pos.x, size.y - pos.y) : pos; });
     updateShading(map);
 }
 
@@ -331,34 +348,28 @@ void mirrorLeftHalf(MapData& map)
     // Horizontal positions in halves of a triangle, because odd rows are shifted by that to the right
     const int middle = size.x - 1;
     const int last = 2 * size.x - 1;
+    const auto isBetweenLines = [&](int halves) { return halves > middle && halves < last; };
+    const auto isRightHalf = [&](Position pos) { return isBetweenLines(2 * pos.x + pos.y % 2); };
+    const auto getMirroredX = [&](Position pos) { return positiveModulo(size.x - 1 - pos.y % 2 - pos.x, size.x); };
     for(int y = 0; y < size.y; y++)
     {
-        const int shift = y % 2;
         for(int x = 0; x < size.x; x++)
         {
-            const int pos = 2 * x + shift;
-            const int oldX = positiveModulo(size.x - 1 - shift - x, size.x);
-            MapNode& node = map.getVertex(x, y);
+            const Position pos(x, y);
+            const int oldX = getMirroredX(pos);
+            MapNode& node = map.getVertex(pos);
             // The first triangle is centered at the point, the second one half a triangle further to the right
-            if(pos > middle && pos < last)
+            if(isRightHalf(pos))
             {
                 copyPointWithoutHeadquarters(old.getVertex(oldX, y), node);
                 replaceTerrain(node.rsuTexture, old.getVertex(oldX, y).rsuTexture);
             }
-            if(pos + 1 > middle && pos + 1 < last)
+            if(isBetweenLines(2 * x + y % 2 + 1))
                 replaceTerrain(node.usdTexture, getLeft(old, oldX, y).usdTexture);
         }
     }
-    // The terrain changed on one side of the mirror lines. If the width is even, they only go through points in odd
-    // rows
-    for(int y = 0; y < size.y; y++)
-    {
-        for(const int mirrorLine : {middle, last})
-        {
-            if((mirrorLine - y) % 2 == 0)
-                adjustResource(map, {mirrorLine / 2, y});
-        }
-    }
+    correctCopiedResources(map, old,
+                           [&](Position pos) { return isRightHalf(pos) ? Position(getMirroredX(pos), pos.y) : pos; });
     updateShading(map);
 }
 

@@ -157,7 +157,7 @@ BOOST_AUTO_TEST_CASE(TurnRttrMaps)
     }
 }
 
-BOOST_AUTO_TEST_CASE(MirroringCorrectsResourcesOnlyOnTheMirrorLines)
+BOOST_AUTO_TEST_CASE(MirroringKeepsOreAndCorrectsItNextToTheMirrorLines)
 {
     // Upper left part: Mountain with gold up to the mirror lines
     MapData newMap = createMap(Extent(32, 32), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, 0);
@@ -199,6 +199,39 @@ BOOST_AUTO_TEST_CASE(MirroringCorrectsResourcesOnlyOnTheMirrorLines)
     BOOST_TEST(countOre() == 2 * numOre);
     map.undo();
     BOOST_TEST(countOre() == numOre);
+}
+
+BOOST_AUTO_TEST_CASE(MirroringCorrectsFish)
+{
+    const auto hasCorrectResources = [](const MapData& map) {
+        MapData corrected = map;
+        for(int y = 0; y < static_cast<int>(map.size.y); y++)
+        {
+            for(int x = 0; x < static_cast<int>(map.size.x); x++)
+                adjustResource(corrected, {x, y});
+        }
+        return corrected.vertex == map.vertex;
+    };
+    for(const Extent size : {Extent(32, 32), Extent(33, 34)})
+    {
+        // Land close to the mirror lines
+        for(const Position land :
+            {Position(10, 16), Position(10, 14), Position(10, 18), Position(10, 1), Position(16, 10), Position(14, 11),
+             Position(18, 10), Position(1, 11), Position(31, 11)})
+        {
+            BOOST_TEST_CONTEXT("Width " << size.x << ", land at " << land.x << "," << land.y)
+            {
+                MapData map = createMap(size, MAP_GREENLAND, TRIANGLE_TEXTURE_WATER, 0, TRIANGLE_TEXTURE_WATER);
+                setTerrain(map, land, TRIANGLE_TEXTURE_MEADOW1, true, true);
+                BOOST_TEST_REQUIRE(hasCorrectResources(map));
+                MapData mirrored = map;
+                mirrorUpperHalf(mirrored);
+                BOOST_TEST(hasCorrectResources(mirrored));
+                mirrorLeftHalf(map);
+                BOOST_TEST(hasCorrectResources(map));
+            }
+        }
+    }
 }
 
 BOOST_AUTO_TEST_CASE(UndoOfMovedHeadquarters)
