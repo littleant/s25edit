@@ -288,6 +288,14 @@ BOOST_AUTO_TEST_CASE(Ore)
     BOOST_TEST(getResource() == 0x53);
     addOre(map, pos, 0x41, 0, 0);
     BOOST_TEST(getResource() == 0x53);
+
+    // Fish or water on a mountain, e.g. at the mirror line, becomes ore without units
+    for(const Uint8 resource : {0x21, 0x87})
+    {
+        map.getVertex(pos).resource = resource;
+        removeOre(map, pos);
+        BOOST_TEST(getResource() == 0x40);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(OnlyLastHeadquartersIsKept)

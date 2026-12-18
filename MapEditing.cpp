@@ -244,7 +244,8 @@ void adjustResource(MapData& map, Position pos)
         case ResourceKind::Water: resource = 0x21; break;
         case ResourceKind::Fish: resource = 0x87; break;
         case ResourceKind::Ore:
-            if(resource == 0x00)
+            // Keep the ore, but not water or fish of the terrain before
+            if(resource < 0x40 || resource > 0x5F)
                 resource = 0x40;
             break;
         case ResourceKind::Nothing: resource = 0x00; break;
