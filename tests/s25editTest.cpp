@@ -4,7 +4,6 @@
 
 #define BOOST_TEST_MODULE s25edit_Test
 
-#include "CGame.h"
 #include "CIO/CFont.h"
 #include "RttrConfig.h"
 #include "globals.h"
@@ -15,8 +14,6 @@
 /// Everything a map needs. Works without a window and without the files of the original game
 struct EditorFixture
 {
-    CGame game{Settings{}};
-
     EditorFixture()
     {
         BOOST_TEST_REQUIRE(LocaleHelper::init());
