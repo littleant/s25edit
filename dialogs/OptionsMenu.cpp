@@ -199,9 +199,6 @@ void OptionsMenu::updateGuiScales()
 {
     // The possible scales depend on the size
     const GuiScaleRange range = getGame().getWindow().getGuiScaleRange(newSettings_.video);
-    unsigned& guiScale = newSettings_.video.guiScalePercent;
-    guiScale = std::min(guiScale, range.max);
-
     shownGuiScales_ = {0};
     std::vector<std::string> texts = {"Auto (" + std::to_string(range.recommended) + "%)"};
     for(unsigned percent = range.min; percent <= range.max; percent += 10)
@@ -209,6 +206,9 @@ void OptionsMenu::updateGuiScales()
         shownGuiScales_.push_back(percent);
         texts.push_back(std::to_string(percent) + "%");
     }
+    // A larger scale than the window allows becomes the largest one in the list
+    unsigned& guiScale = newSettings_.video.guiScalePercent;
+    guiScale = std::min(guiScale, shownGuiScales_.back());
     guiScales_.setItems(std::move(texts),
                         findIndex(shownGuiScales_, [guiScale](unsigned percent) { return percent == guiScale; }));
 }
