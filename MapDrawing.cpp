@@ -142,15 +142,13 @@ int getTreePicture(unsigned tree, Position point)
     constexpr std::array<int, 9> trees = {MAPPIC_TREE_PINE,    MAPPIC_TREE_BIRCH,  MAPPIC_TREE_OAK,
                                           MAPPIC_TREE_PALM1,   MAPPIC_TREE_PALM2,  MAPPIC_TREE_PINEAPPLE,
                                           MAPPIC_TREE_CYPRESS, MAPPIC_TREE_CHERRY, MAPPIC_TREE_FIR};
-    if(tree >= trees.size())
-        return 0;
     // Neighboring trees move at different speeds and start with different pictures
     const unsigned x = point.x;
     const unsigned y = point.y;
     constexpr unsigned numPictures = 8;
     const unsigned duration = 630 * (7 - x % 2) / (3 + y % 3);
     const unsigned offset = x * y * 10 * tree;
-    return trees[tree] + (SDL_GetTicks() % duration * numPictures / duration + offset) % numPictures;
+    return trees.at(tree) + (SDL_GetTicks() % duration * numPictures / duration + offset) % numPictures;
 }
 
 /// Return the picture for a landscape object or 0 if it is unknown
@@ -195,28 +193,14 @@ int getObjectPicture(const MapData& map, Position point)
     const MapNode& node = map.getVertex(point);
     const Uint8 objectType = node.objectType;
     const Uint8 objectInfo = node.objectInfo;
+    if(const auto tree = getTree(objectType, objectInfo))
+        return getTreePicture(*tree, point);
+    if(isGranite(objectType, objectInfo))
+        return (objectInfo == 0xCC ? MAPPIC_GRANITE_1_1 : MAPPIC_GRANITE_2_1) + (objectType - 0x01);
     switch(objectInfo)
     {
-        // trees
-        case 0xC4:
-        case 0xC5:
-        case 0xC6:
-        {
-            // Bits 6 and 7 of the type and the lowest bits of the info select the tree. The game shows a grown tree if
-            // the other bits are 0x30 to 0x3D.
-            const Uint8 state = objectType & 0x3F;
-            if(state < 0x30 || state > 0x3D)
-                return 0;
-            return getTreePicture((objectInfo - 0xC4) * 4 + (objectType >> 6), point);
-        }
         case 0xC8:
         case 0xC9: return getLandscapeObjectPicture(objectType);
-        // granite
-        case 0xCC:
-        case 0xCD:
-            if(objectType < 0x01 || objectType > 0x06)
-                return 0;
-            return (objectInfo == 0xCC ? MAPPIC_GRANITE_1_1 : MAPPIC_GRANITE_2_1) + (objectType - 0x01);
         // headquarters, the type is the number of the player. The original game has only 7 players with different flags
         case 0x80: return FLAG_BLUE_DARK + objectType % 7;
         default: return 0;

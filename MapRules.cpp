@@ -88,15 +88,11 @@ Blocking getBlocking(const MapData& map, Position pos)
     if(isCoveredByCastleRuin(map, pos))
         return Blocking::Single;
     const MapNode& node = map.getVertex(pos);
-    switch(node.objectInfo)
-    {
-        case 0xC4:
-        case 0xC5:
-        case 0xC6: return Blocking::Tree;
-        case 0xCC:
-        case 0xCD: return Blocking::Granite;
-        default: return isBlockingLandscapeObject(node.objectType, node.objectInfo) ? Blocking::Single : Blocking::None;
-    }
+    if(getTree(node.objectType, node.objectInfo))
+        return Blocking::Tree;
+    if(isGranite(node.objectType, node.objectInfo))
+        return Blocking::Granite;
+    return isBlockingLandscapeObject(node.objectType, node.objectInfo) ? Blocking::Single : Blocking::None;
 }
 
 BuildingPlace limitByObjects(const MapData& map, const std::array<Position, 19>& points, BuildingPlace place)
@@ -160,6 +156,25 @@ BuildingPlace getBuildingPlace(const MapData& map, Position pos)
 bool isCastleRuin(Uint8 objectType, Uint8 objectInfo)
 {
     return isLandscapeObject(objectInfo) && objectType == 0x2F;
+}
+
+std::optional<unsigned> getTree(Uint8 objectType, Uint8 objectInfo)
+{
+    if(objectInfo < 0xC4 || objectInfo > 0xC6)
+        return std::nullopt;
+    // Bits 6 and 7 of the type and the lowest bits of the info select the tree. The other bits of the type must be 0x30
+    // to 0x3D, which is a grown tree.
+    const unsigned tree = (objectInfo - 0xC4) * 4 + (objectType >> 6);
+    const Uint8 state = objectType & 0x3F;
+    if(tree >= 9 || state < 0x30 || state > 0x3D)
+        return std::nullopt;
+    return tree;
+}
+
+bool isGranite(Uint8 objectType, Uint8 objectInfo)
+{
+    // The type is the size of the granite
+    return (objectInfo == 0xCC || objectInfo == 0xCD) && objectType >= 0x01 && objectType <= 0x06;
 }
 
 bool isBlockingLandscapeObject(Uint8 objectType, Uint8 objectInfo)
