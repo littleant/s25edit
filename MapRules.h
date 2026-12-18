@@ -5,6 +5,7 @@
 #pragma once
 
 #include "MapData.h"
+#include <optional>
 
 /// What can be built at a point according to the rules of the game
 enum class BuildingPlace
@@ -20,6 +21,10 @@ enum class BuildingPlace
 BuildingPlace getBuildingPlace(const MapData& map, Position pos);
 
 bool isCastleRuin(Uint8 objectType, Uint8 objectInfo);
+/// Return which of the 9 kinds of trees the object is, or nothing if the game doesn't place a tree for it
+std::optional<unsigned> getTree(Uint8 objectType, Uint8 objectInfo);
+/// Return whether the game places granite for the object
+bool isGranite(Uint8 objectType, Uint8 objectInfo);
 /// Return whether a landscape object prevents building on its point. Trees and granite, which can be removed in the
 /// game, are not landscape objects
 bool isBlockingLandscapeObject(Uint8 objectType, Uint8 objectInfo);

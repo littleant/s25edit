@@ -155,6 +155,10 @@ BOOST_AUTO_TEST_CASE(BuildingPlaceDependsOnObjects)
     BOOST_TEST(getPlace(6, 0x30, 0xC4) == BuildingPlace::Flag);
     BOOST_TEST(getPlace(3, 0x01, 0xCC) == BuildingPlace::Flag);
     BOOST_TEST(getPlace(12, 0x01, 0xCC) == BuildingPlace::Castle);
+    // The game ignores trees and granite with other values
+    BOOST_TEST(getPlace(0, 0x70, 0xC6) == BuildingPlace::Castle);
+    BOOST_TEST(getPlace(0, 0x20, 0xC4) == BuildingPlace::Castle);
+    BOOST_TEST(getPlace(3, 0x07, 0xCC) == BuildingPlace::Castle);
     // Mushrooms don't block, a stalagmite does
     BOOST_TEST(getPlace(0, 0x00, 0xC8) == BuildingPlace::Castle);
     BOOST_TEST(getPlace(0, 0x18, 0xC8) == BuildingPlace::Nothing);
