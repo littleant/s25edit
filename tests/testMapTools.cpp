@@ -37,8 +37,7 @@ Headquarters getCheckedHQs(CMap& map)
     std::array<unsigned, MAXPLAYERS> numHeadquarters{};
     for(const MapNode& node : map.getMap().vertex)
     {
-        // Some maps contain invalid player numbers, which the game ignores too
-        if(node.objectInfo == 0x80 && node.objectType < MAXPLAYERS)
+        if(isHeadquarters(node))
             numHeadquarters[node.objectType]++;
     }
     BOOST_TEST(*std::max_element(numHeadquarters.begin(), numHeadquarters.end()) <= 1u);

@@ -50,10 +50,9 @@ void setPlayers(ArchivItem_Map_Header& header, const MapData& map)
         for(unsigned x = 0; x < map.size.x; x++)
         {
             const MapNode& node = map.getVertex(x, y);
-            const unsigned player = node.objectType;
-            // The game ignores invalid player numbers, which some maps contain
-            if(node.objectInfo != 0x80 || player >= MAXPLAYERS)
+            if(!isHeadquarters(node))
                 continue;
+            const unsigned player = node.objectType;
             players.insert(player);
             if(player < ArchivItem_Map_Header::maxPlayers)
                 header.setPlayerHQ(player, x, y);

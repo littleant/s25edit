@@ -170,8 +170,7 @@ Headquarters getHeadquarters(const MapData& map)
         for(int x = 0; x < size.x; x++)
         {
             const MapNode& node = map.getVertex(x, y);
-            // objectType is the number of the player
-            if(node.objectInfo == 0x80 && node.objectType < result.size())
+            if(isHeadquarters(node))
                 result[node.objectType] = Position(x, y);
         }
     }

@@ -89,6 +89,13 @@ struct MapNode
     bool operator!=(const MapNode& other) const { return !(*this == other); }
 };
 
+/// The type of a headquarters is the number of its player. The game ignores headquarters with invalid numbers, which
+/// some maps contain.
+inline bool isHeadquarters(const MapNode& node)
+{
+    return node.objectInfo == 0x80 && node.objectType < MAXPLAYERS;
+}
+
 /// The map repeats in all directions
 struct MapData
 {

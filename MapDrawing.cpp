@@ -193,18 +193,16 @@ int getObjectPicture(const MapData& map, Position point)
     const MapNode& node = map.getVertex(point);
     const Uint8 objectType = node.objectType;
     const Uint8 objectInfo = node.objectInfo;
+    // The original game has only 7 players with different flags
+    if(isHeadquarters(node))
+        return FLAG_BLUE_DARK + objectType % 7;
     if(const auto tree = getTree(objectType, objectInfo))
         return getTreePicture(*tree, point);
     if(isGranite(objectType, objectInfo))
         return (objectInfo == 0xCC ? MAPPIC_GRANITE_1_1 : MAPPIC_GRANITE_2_1) + (objectType - 0x01);
-    switch(objectInfo)
-    {
-        case 0xC8:
-        case 0xC9: return getLandscapeObjectPicture(objectType);
-        // headquarters, the type is the number of the player. The original game has only 7 players with different flags
-        case 0x80: return FLAG_BLUE_DARK + objectType % 7;
-        default: return 0;
-    }
+    if(objectInfo == 0xC8 || objectInfo == 0xC9)
+        return getLandscapeObjectPicture(objectType);
+    return 0;
 }
 
 /// Return the shadow of a picture that is shown for an object
@@ -407,7 +405,7 @@ void drawObjects(const MapData& map, const Rect& view, bool showBuildHelp)
             const MapNode& node = map.getVertex(point);
             if(const int picture = getObjectPicture(map, point))
             {
-                if(node.objectInfo != 0x80) // The flag of a headquarters has no shadow
+                if(!isHeadquarters(node)) // The flag of a headquarters has no shadow
                     drawOnPoint(getShadowPicture(picture), pos);
                 drawOnPoint(picture, pos);
             }

@@ -34,11 +34,11 @@ void copyPointWithoutHeadquarters(const MapNode& from, MapNode& to)
 {
     const MapNode old = to;
     copyPoint(from, to);
-    if(old.objectInfo == 0x80)
+    if(isHeadquarters(old))
     {
         to.objectType = old.objectType;
         to.objectInfo = old.objectInfo;
-    } else if(to.objectInfo == 0x80)
+    } else if(isHeadquarters(to))
     {
         to.objectType = 0x00;
         to.objectInfo = 0x00;
@@ -197,7 +197,7 @@ void addObject(MapData& map, Position pos, Uint8 objectType, Uint8 objectInfo)
 void removeObject(MapData& map, Position pos)
 {
     MapNode& node = map.getVertex(pos);
-    if(node.objectInfo != 0x80)
+    if(!isHeadquarters(node))
         node.objectType = node.objectInfo = 0x00;
 }
 
@@ -255,7 +255,7 @@ void adjustResource(MapData& map, Position pos)
 void placeHeadquarters(MapData& map, Position pos, unsigned player)
 {
     MapNode& node = map.getVertex(pos);
-    if(player >= MAXPLAYERS || node.objectInfo == 0x80 || getBuildingPlace(map, pos) != BuildingPlace::Castle)
+    if(player >= MAXPLAYERS || isHeadquarters(node) || getBuildingPlace(map, pos) != BuildingPlace::Castle)
         return;
     if(const auto oldPos = getHeadquarters(map)[player])
         removeHeadquarters(map, *oldPos);
@@ -266,7 +266,7 @@ void placeHeadquarters(MapData& map, Position pos, unsigned player)
 void removeHeadquarters(MapData& map, Position pos)
 {
     MapNode& node = map.getVertex(pos);
-    if(node.objectInfo == 0x80)
+    if(isHeadquarters(node))
         node.objectType = node.objectInfo = 0x00;
 }
 
@@ -392,8 +392,7 @@ std::vector<unsigned> removeExtraHeadquarters(MapData& map)
     std::set<unsigned> players;
     for(MapNode& node : map.vertex)
     {
-        // The game ignores invalid player numbers, which some maps contain
-        if(node.objectInfo != 0x80 || node.objectType >= MAXPLAYERS)
+        if(!isHeadquarters(node))
             continue;
         MapNode*& lastHeadquarters = headquarters[node.objectType];
         if(lastHeadquarters)

@@ -291,6 +291,13 @@ BOOST_AUTO_TEST_CASE(PlaceHeadquarters)
     }
     placeHeadquarters(map, {20, 20}, MAXPLAYERS);
     BOOST_TEST(+map.getVertex(20, 20).objectInfo == 0);
+    // A headquarters with an invalid player number is an object that can be replaced or removed
+    addObject(map, {20, 20}, MAXPLAYERS, 0x80);
+    placeHeadquarters(map, {20, 20}, 1);
+    BOOST_TEST((getHeadquarters(map)[1] == Position(20, 20)));
+    addObject(map, {10, 10}, MAXPLAYERS, 0x80);
+    removeObject(map, {10, 10});
+    BOOST_TEST(+map.getVertex(10, 10).objectInfo == 0);
 }
 
 BOOST_AUTO_TEST_CASE(Ore)
