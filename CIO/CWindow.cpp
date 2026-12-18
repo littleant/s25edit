@@ -201,7 +201,9 @@ void CWindow::setMouseData(SDL_MouseButtonEvent button)
         }
     }
 
-    if(!maximizedHeight_)
+    // A press on a frame button or the title doesn't belong to the controls, which can overlap the resize button
+    const bool isOnFrame = button.state == SDL_PRESSED && (frameButton || moveOffset_);
+    if(!maximizedHeight_ && !isOnFrame)
     {
         button.x -= pos_.x;
         button.y -= pos_.y;
