@@ -117,8 +117,13 @@ OptionsMenu::OptionsMenu(CGame& game, const Settings& newSettings)
     addDropDown(scrollingPos, Extent(140, 20), selectScrolling)
       .setItems({"Fixed cursor", "Drag map"}, newSettings_.dragScrolling ? 1 : 0);
 
-    addButton([this] { getGame().changeSettings(newSettings_); }, Position(middle - 100, 430), Extent(200, 20),
-              BUTTON_GREEN2, "Save");
+    addButton(
+      [this] {
+          // The window can get another size than selected, which the options show then
+          oldSettings_ = newSettings_;
+          getGame().changeSettings(newSettings_);
+      },
+      Position(middle - 100, 430), Extent(200, 20), BUTTON_GREEN2, "Save");
     addButton([&game] { game.showMenu(std::make_unique<MainMenu>(game)); }, Position(middle - 100, 460),
               Extent(200, 20), BUTTON_RED1, "Back");
 
@@ -131,7 +136,8 @@ void OptionsMenu::onScreenChanged()
     // Keep what the user selected, unless it was changed by resizing the window or with Alt+Enter
     Settings settings = newSettings_;
     const Settings current = getGame().getSettings();
-    settings.video.windowSize = current.video.windowSize;
+    if(current.video.windowSize != oldSettings_.video.windowSize)
+        settings.video.windowSize = current.video.windowSize;
     if(current.video.isFullscreen != oldSettings_.video.isFullscreen)
         settings.video.isFullscreen = current.video.isFullscreen;
     getGame().showMenu(std::unique_ptr<OptionsMenu>(new OptionsMenu(getGame(), settings)));
