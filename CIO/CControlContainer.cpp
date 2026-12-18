@@ -20,6 +20,8 @@ void CControlContainer::setMouseData(const SDL_MouseMotionEvent motion)
 {
     for(const auto& button : buttons_)
         button->setMouseData(motion);
+    for(const auto& picture : pictures_)
+        picture->setMouseData(motion);
     for(const auto& selectbox : selectboxes_)
         selectbox->setMouseData(motion);
     for(const auto& dropDown : dropDowns_)

@@ -92,6 +92,8 @@ private:
     Rect getTitleRect() const;
     void resize(Extent size);
     void toggleMinimized();
+    /// Stop moving, resizing, dragging the content and pressing a frame button
+    void forgetPress();
     void drawFrame() const;
 
     CGame& game_;

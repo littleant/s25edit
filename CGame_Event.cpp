@@ -180,6 +180,18 @@ void CGame::onWindowEvent(const SDL_WindowEvent& event)
             map_->stopScrolling();
             map_->stopModifying();
         }
+        // Also forget pressed controls, which a release would click when the editor gets the focus back
+        if(pressedWindow_)
+        {
+            pressedWindow_->onMouseLeave();
+            hoveredWindow_ = pressedWindow_ = nullptr;
+        }
+        if(menu_)
+        {
+            SDL_MouseMotionEvent motion{};
+            motion.x = motion.y = -1;
+            menu_->setMouseData(motion);
+        }
     }
     if(window_.onWindowEvent(event))
         onScreenChanged();

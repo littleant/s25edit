@@ -38,6 +38,9 @@ CButton::CButton(std::function<void()> onClick, Position pos, Extent size, int c
 void CButton::setMouseData(const SDL_MouseMotionEvent& motion)
 {
     isHovered_ = isPointInRect(motion.x, motion.y, getRect());
+    // Without the left mouse button held, a press is over, even if its release didn't arrive
+    if((motion.state & SDL_BUTTON_LMASK) == 0)
+        isPressed_ = false;
 }
 
 void CButton::setMouseData(const SDL_MouseButtonEvent& button)

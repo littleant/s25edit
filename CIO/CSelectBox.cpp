@@ -118,9 +118,12 @@ void CSelectBox::setMouseData(SDL_MouseMotionEvent motion)
     // Make the coordinates relative to the select box, like the positions of the scroll buttons and entries
     motion.x -= pos_.x;
     motion.y -= pos_.y;
-    // The release of the button might have been missed, e.g. when it happened outside of the parent window
+    // Without the left mouse button held, a press is over, even if its release didn't arrive
     if((motion.state & SDL_BUTTON_LMASK) == 0)
+    {
         sliderDragging_ = false;
+        pressedEntry_ = std::nullopt;
+    }
     if(sliderDragging_)
     {
         const int dy = motion.y - dragStartMouseY_;

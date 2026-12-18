@@ -125,13 +125,9 @@ void CWindow::toggleMinimized()
 void CWindow::setMouseData(SDL_MouseMotionEvent motion)
 {
     const Position mousePos(motion.x, motion.y);
-    // The release of the button can be missed, for example if another program was opened meanwhile
+    // Without the left mouse button held, a press is over, even if its release didn't arrive
     if(!(motion.state & SDL_BUTTON_LMASK))
-    {
-        moveOffset_ = resizeOffset_ = std::nullopt;
-        pressedButton_ = std::nullopt;
-        isDraggingContent_ = false;
-    }
+        forgetPress();
     if(moveOffset_)
     {
         setPos(mousePos - *moveOffset_);
@@ -150,8 +146,17 @@ void CWindow::setMouseData(SDL_MouseMotionEvent motion)
     }
 }
 
+void CWindow::forgetPress()
+{
+    moveOffset_ = resizeOffset_ = std::nullopt;
+    pressedButton_ = std::nullopt;
+    isDraggingContent_ = false;
+}
+
 void CWindow::onMouseLeave()
 {
+    // All mouse motion goes to the pressed window until the release, so leaving it means the release was missed
+    forgetPress();
     hoveredButton_ = std::nullopt;
     SDL_MouseMotionEvent motion{};
     motion.x = motion.y = -1;
@@ -175,6 +180,7 @@ void CWindow::setMouseData(SDL_MouseButtonEvent button)
     const std::optional<FrameButton> frameButton = getFrameButtonAt(mousePos);
     if(button.state == SDL_PRESSED)
     {
+        forgetPress();
         pressedButton_ = frameButton;
         if(frameButton == FrameButton::Resize)
             resizeOffset_ = mousePos - (pos_ + Position(size_));
@@ -187,9 +193,8 @@ void CWindow::setMouseData(SDL_MouseButtonEvent button)
         }
     } else
     {
-        isDraggingContent_ = false;
-        moveOffset_ = resizeOffset_ = std::nullopt;
-        const std::optional<FrameButton> pressedButton = std::exchange(pressedButton_, std::nullopt);
+        const std::optional<FrameButton> pressedButton = pressedButton_;
+        forgetPress();
         if(pressedButton && pressedButton == frameButton)
         {
             if(*pressedButton == FrameButton::Close)

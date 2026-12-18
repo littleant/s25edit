@@ -21,6 +21,7 @@ public:
     void setVisible(bool isVisible) { isVisible_ = isVisible; }
     /// @param mouseArea Area in which the picture reacts to the mouse. It can be larger than the picture
     void setOnClick(std::function<void()> onClick, const Rect& mouseArea);
+    void setMouseData(const SDL_MouseMotionEvent& motion);
     void setMouseData(const SDL_MouseButtonEvent& button);
     void draw(Position parentOrigin) const;
 

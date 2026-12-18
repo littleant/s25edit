@@ -33,6 +33,13 @@ void CPicture::setOnClick(std::function<void()> onClick, const Rect& mouseArea)
     mouseArea_ = mouseArea;
 }
 
+void CPicture::setMouseData(const SDL_MouseMotionEvent& motion)
+{
+    // Without the left mouse button held, a press is over, even if its release didn't arrive
+    if((motion.state & SDL_BUTTON_LMASK) == 0)
+        isPressed_ = false;
+}
+
 void CPicture::setMouseData(const SDL_MouseButtonEvent& button)
 {
     if(button.button != SDL_BUTTON_LEFT || !onClick_)
