@@ -82,6 +82,17 @@ void MapData::setLandscape(MapType newType)
             s2IdToTerrain[terrain.s2Id] = i;
         }
     }
+    // Only the wasteland has terrain that the other landscapes don't have, a second kind of lava. It stays on the map
+    // when the landscape changes, but is shown, handled and saved as lava.
+    const DescIdx<TerrainDesc> lava = s2IdToTerrain.at(TRIANGLE_TEXTURE_LAVA);
+    for(DescIdx<TerrainDesc> i(0); i.value < global::worldDesc.terrain.size(); i.value++)
+    {
+        const Uint8 s2Id = global::worldDesc.get(i).s2Id;
+        if(s2IdToTerrain.size() <= s2Id)
+            s2IdToTerrain.resize(s2Id + 1);
+        if(!s2IdToTerrain[s2Id])
+            s2IdToTerrain[s2Id] = lava;
+    }
 }
 
 const TerrainDesc* MapData::getTerrain(Uint8 texture) const
