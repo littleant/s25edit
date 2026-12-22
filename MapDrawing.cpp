@@ -152,39 +152,71 @@ int getTreePicture(unsigned tree, Position point)
 }
 
 /// Return the picture for a landscape object or 0 if it is unknown
-int getLandscapeObjectPicture(Uint8 objectType)
+int getLandscapeObjectPicture(LandscapeObject object)
 {
-    if(objectType <= 0x0F)
-        return MAPPIC_MUSHROOM1 + objectType;
-    if(objectType <= 0x14)
-        return MAPPIC_BUSH2 + (objectType - 0x10);
-    if(objectType >= 0x22 && objectType <= 0x2B)
-        return MAPPIC_MUSHROOM3 + (objectType - 0x22);
-    // In the other files, every second picture is a shadow
-    if(objectType >= 0x18 && objectType <= 0x1E)
-        return MIS1BOBS_STONE1 + (objectType - 0x18) * 2;
-    if(objectType >= 0x2C && objectType <= 0x30)
-        return MIS2BOBS_TENT + (objectType - 0x2C) * 2;
-    switch(objectType)
+    switch(object)
     {
-        case 0x15: return MIS0BOBS_SHIP;
-        case 0x16: return MAPPIC_DOOR;
-        case 0x17:
+        case LandscapeObject::Mushroom1: return MAPPIC_MUSHROOM1;
+        case LandscapeObject::Mushroom2: return MAPPIC_MUSHROOM2;
+        case LandscapeObject::Stone1: return MAPPIC_STONE1;
+        case LandscapeObject::Stone2: return MAPPIC_STONE2;
+        case LandscapeObject::Stone3: return MAPPIC_STONE3;
+        case LandscapeObject::DeadTreeTrunk: return MAPPIC_TREE_TRUNK_DEAD;
+        case LandscapeObject::DeadTree: return MAPPIC_TREE_DEAD;
+        case LandscapeObject::Bone1: return MAPPIC_BONE1;
+        case LandscapeObject::Bone2: return MAPPIC_BONE2;
+        case LandscapeObject::Flowers: return MAPPIC_FLOWERS;
+        case LandscapeObject::Bush1: return MAPPIC_BUSH1;
+        case LandscapeObject::Bush2: return MAPPIC_BUSH2;
+        case LandscapeObject::Bush3: return MAPPIC_BUSH3;
+        case LandscapeObject::Bush4: return MAPPIC_BUSH4;
+        case LandscapeObject::BigRock: return MAPPIC_ROCK4;
+        case LandscapeObject::Cactus1: return MAPPIC_CACTUS1;
+        case LandscapeObject::Cactus2: return MAPPIC_CACTUS2;
+        case LandscapeObject::Shrub1: return MAPPIC_SHRUB1;
+        case LandscapeObject::Shrub2: return MAPPIC_SHRUB2;
+        case LandscapeObject::Shrub3: return MAPPIC_SHRUB3;
+        case LandscapeObject::Shrub4: return MAPPIC_SHRUB4;
+        case LandscapeObject::StrandedShip: return MIS0BOBS_SHIP;
+        case LandscapeObject::Gate: return MAPPIC_GATE;
+        case LandscapeObject::OpenGate:
         {
             // Milliseconds until the pictures repeat
             constexpr unsigned duration = 630 * 5 / 4;
             return OPEN_GATE + (SDL_GetTicks() % duration * NUM_OPEN_GATES / duration + 1) % NUM_OPEN_GATES;
         }
-        case 0x1F: return MIS1BOBS_TREE1;
-        case 0x20: return MIS1BOBS_TREE2;
-        case 0x21: return MIS1BOBS_SKELETON;
-        case 0x31: return MIS3BOBS_VIKING;
-        case 0x32: return MIS4BOBS_SCROLLS;
-        case 0x33: return MIS5BOBS_SKELETON1;
-        case 0x34: return MIS5BOBS_SKELETON2;
-        case 0x35: return MIS5BOBS_CAVE;
-        default: return 0;
+        case LandscapeObject::Stalagmite1: return MIS1BOBS_STONE1;
+        case LandscapeObject::Stalagmite2: return MIS1BOBS_STONE2;
+        case LandscapeObject::Stalagmite3: return MIS1BOBS_STONE3;
+        case LandscapeObject::Stalagmite4: return MIS1BOBS_STONE4;
+        case LandscapeObject::Stalagmite5: return MIS1BOBS_STONE5;
+        case LandscapeObject::Stalagmite6: return MIS1BOBS_STONE6;
+        case LandscapeObject::Stalagmite7: return MIS1BOBS_STONE7;
+        case LandscapeObject::BigDeadTree1: return MIS1BOBS_TREE1;
+        case LandscapeObject::BigDeadTree2: return MIS1BOBS_TREE2;
+        case LandscapeObject::RibCage: return MIS1BOBS_SKELETON;
+        case LandscapeObject::Mushroom3: return MAPPIC_MUSHROOM3;
+        case LandscapeObject::Stone4: return MAPPIC_STONE4;
+        case LandscapeObject::Stone5: return MAPPIC_STONE5;
+        case LandscapeObject::Pebble1: return MAPPIC_PEBBLE1;
+        case LandscapeObject::Pebble2: return MAPPIC_PEBBLE2;
+        case LandscapeObject::Pebble3: return MAPPIC_PEBBLE3;
+        case LandscapeObject::BigGrass: return MAPPIC_SHRUB5;
+        case LandscapeObject::BlueFlowers: return MAPPIC_SHRUB6;
+        case LandscapeObject::SmallGrass: return MAPPIC_SHRUB7;
+        case LandscapeObject::Snowman: return MAPPIC_SNOWMAN;
+        case LandscapeObject::Tent: return MIS2BOBS_TENT;
+        case LandscapeObject::GuardhouseRuin: return MIS2BOBS_GUARDHOUSE;
+        case LandscapeObject::GuardTowerRuin: return MIS2BOBS_GUARDTOWER;
+        case LandscapeObject::CastleRuin: return MIS2BOBS_FORTRESS;
+        case LandscapeObject::Doll: return MIS2BOBS_PUPPY;
+        case LandscapeObject::VikingWithBoat: return MIS3BOBS_VIKING;
+        case LandscapeObject::Scrolls: return MIS4BOBS_SCROLLS;
+        case LandscapeObject::WhaleSkeleton1: return MIS5BOBS_SKELETON1;
+        case LandscapeObject::WhaleSkeleton2: return MIS5BOBS_SKELETON2;
+        case LandscapeObject::Cave: return MIS5BOBS_CAVE;
     }
+    return 0;
 }
 
 /// Return the picture for an object of the map or 0 if nothing is shown
@@ -204,7 +236,7 @@ int getObjectPicture(const MapData& map, Position point)
     if(isGranite(objectType, objectInfo))
         return (objectInfo == 0xCC ? MAPPIC_GRANITE_1_1 : MAPPIC_GRANITE_2_1) + (objectType - 0x01);
     if(objectInfo == 0xC8 || objectInfo == 0xC9)
-        return getLandscapeObjectPicture(objectType);
+        return getLandscapeObjectPicture(static_cast<LandscapeObject>(objectType));
     return 0;
 }
 
@@ -212,7 +244,7 @@ int getObjectPicture(const MapData& map, Position point)
 int getShadowPicture(int objectPicture)
 {
     if(objectPicture / MAX_PICTURES_PER_FILE == FILE_OPEN_GATE)
-        return MAPPIC_DOOR_OPEN + 100;
+        return MAPPIC_GATE_OPEN + 100;
     if(objectPicture / MAX_PICTURES_PER_FILE != FILE_MAP)
         return objectPicture + 1;
     return objectPicture + (objectPicture < MAPPIC_MUSHROOM1 ? 150 : 100);

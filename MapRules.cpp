@@ -155,7 +155,7 @@ BuildingPlace getBuildingPlace(const MapData& map, Position pos)
 
 bool isCastleRuin(Uint8 objectType, Uint8 objectInfo)
 {
-    return isLandscapeObject(objectInfo) && objectType == 0x2F;
+    return isLandscapeObject(objectInfo) && static_cast<LandscapeObject>(objectType) == LandscapeObject::CastleRuin;
 }
 
 std::optional<unsigned> getTree(Uint8 objectType, Uint8 objectInfo)
@@ -179,10 +179,16 @@ bool isGranite(Uint8 objectType, Uint8 objectInfo)
 
 bool isBlockingLandscapeObject(Uint8 objectType, Uint8 objectInfo)
 {
-    return isLandscapeObject(objectInfo)
-           && (objectType == 0x0B                              // big rock
-               || (objectType >= 0x15 && objectType <= 0x21)   // ship, gates, stalagmites, big dead trees and rib cage
-               || (objectType >= 0x2C && objectType <= 0x35)); // tent, ruins, doll, viking, scrolls, whales, cave
+    if(!isLandscapeObject(objectInfo))
+        return false;
+    const auto object = static_cast<LandscapeObject>(objectType);
+    // stranded ship, gates, stalagmites, big dead trees and rib cage
+    if(object >= LandscapeObject::StrandedShip && object <= LandscapeObject::RibCage)
+        return true;
+    // tent, ruins, doll, viking, scrolls, whale skeletons and cave
+    if(object >= LandscapeObject::Tent && object <= LandscapeObject::Cave)
+        return true;
+    return object == LandscapeObject::BigRock;
 }
 
 bool isCoveredByCastleRuin(const MapData& map, Position pos)

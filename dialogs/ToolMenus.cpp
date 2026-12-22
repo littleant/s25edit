@@ -8,6 +8,8 @@
 #include <utility>
 
 namespace {
+using Object = LandscapeObject;
+
 const std::vector<ToolValue> pine = {{0x30, 0xC4}};
 const std::vector<ToolValue> birch = {{0x70, 0xC4}};
 const std::vector<ToolValue> oak = {{0xB0, 0xC4}};
@@ -45,11 +47,11 @@ Tool makeGraniteTool()
 }
 
 /// Tool for similar landscape objects
-Tool makeObjectTool(const std::vector<Uint8>& types)
+Tool makeObjectTool(const std::vector<Object>& objects)
 {
     Tool tool{ToolKind::Object};
-    for(const Uint8 type : types)
-        tool.values.push_back({type, 0xC8});
+    for(const Object object : objects)
+        tool.values.push_back({static_cast<Uint8>(object), 0xC8});
     return tool;
 }
 
@@ -100,16 +102,18 @@ std::vector<ToolMenu::Entry> getTreeTools(MapType landscape)
 
 std::vector<ToolMenu::Entry> getLandscapeTools(MapType landscape)
 {
-    const Tool deadTrees = makeObjectTool({0x05, 0x06});
-    const Tool stones = makeObjectTool({0x02, 0x03, 0x04});
-    const Tool cacti = makeObjectTool({0x0C, 0x0D});
-    const Tool pebbles = makeObjectTool({0x25, 0x26, 0x27});
-    const Tool bushes = makeObjectTool({0x10, 0x11, 0x12, 0x0A});
-    const Tool shrubs = makeObjectTool({0x0E, 0x0F, 0x13, 0x14});
-    const Tool bones = makeObjectTool({0x07, 0x08});
-    const Tool mushrooms = makeObjectTool({0x00, 0x01, 0x22});
+    const Tool deadTrees = makeObjectTool({Object::DeadTreeTrunk, Object::DeadTree});
+    const Tool stones = makeObjectTool({Object::Stone1, Object::Stone2, Object::Stone3});
+    const Tool cacti = makeObjectTool({Object::Cactus1, Object::Cactus2});
+    const Tool pebbles = makeObjectTool({Object::Pebble1, Object::Pebble2, Object::Pebble3});
+    const Tool bushes = makeObjectTool({Object::Bush2, Object::Bush3, Object::Bush4, Object::Bush1});
+    const Tool shrubs = makeObjectTool({Object::Shrub1, Object::Shrub2, Object::Shrub3, Object::Shrub4});
+    const Tool bones = makeObjectTool({Object::Bone1, Object::Bone2});
+    const Tool mushrooms = makeObjectTool({Object::Mushroom1, Object::Mushroom2, Object::Mushroom3});
     // Same chances as in the original editor
-    const Tool stalagmites = makeObjectTool({0x18, 0x19, 0x19, 0x1A, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E});
+    const Tool stalagmites = makeObjectTool({Object::Stalagmite1, Object::Stalagmite2, Object::Stalagmite2,
+                                             Object::Stalagmite3, Object::Stalagmite3, Object::Stalagmite4,
+                                             Object::Stalagmite5, Object::Stalagmite6, Object::Stalagmite7});
 
     const bool hasStalagmites = landscape == MAP_WASTELAND;
     std::vector<ToolMenu::Entry> result;
@@ -136,14 +140,17 @@ std::vector<ToolMenu::Entry> getLandscapeTools(MapType landscape)
     }
     // The original editor has no pictures for these objects
     for(const ToolMenu::Entry& entry : {
-          ToolMenu::Entry{MAPPIC_FLOWERS, makeObjectTool({0x09})},
-          ToolMenu::Entry{MAPPIC_ROCK4, makeObjectTool({0x0B})},
-          ToolMenu::Entry{MIS1BOBS_TREE2, makeObjectTool({0x1F, 0x20})},
-          ToolMenu::Entry{MAPPIC_STONE5, makeObjectTool({0x23, 0x24})},
-          ToolMenu::Entry{MIS1BOBS_SKELETON, makeObjectTool({0x21})},
+          ToolMenu::Entry{MAPPIC_FLOWERS, makeObjectTool({Object::Flowers})},
+          ToolMenu::Entry{MAPPIC_ROCK4, makeObjectTool({Object::BigRock})},
+          ToolMenu::Entry{MIS1BOBS_TREE2, makeObjectTool({Object::BigDeadTree1, Object::BigDeadTree2})},
+          ToolMenu::Entry{MAPPIC_STONE5, makeObjectTool({Object::Stone4, Object::Stone5})},
+          ToolMenu::Entry{MIS1BOBS_SKELETON, makeObjectTool({Object::RibCage})},
           // Much small grass, some big grass and a few blue flowers
-          ToolMenu::Entry{MAPPIC_SHRUB5, makeObjectTool({0x2A, 0x2A, 0x2A, 0x2A, 0x2A, 0x2A, 0x28, 0x28, 0x28, 0x29})},
-          ToolMenu::Entry{MAPPIC_SNOWMAN, makeObjectTool({0x2B})},
+          ToolMenu::Entry{MAPPIC_SHRUB5,
+                          makeObjectTool({Object::SmallGrass, Object::SmallGrass, Object::SmallGrass,
+                                          Object::SmallGrass, Object::SmallGrass, Object::SmallGrass, Object::BigGrass,
+                                          Object::BigGrass, Object::BigGrass, Object::BlueFlowers})},
+          ToolMenu::Entry{MAPPIC_SNOWMAN, makeObjectTool({Object::Snowman})},
         })
         result.push_back(entry);
     return result;
@@ -152,12 +159,18 @@ std::vector<ToolMenu::Entry> getLandscapeTools(MapType landscape)
 std::vector<ToolMenu::Entry> getSpecialObjectTools()
 {
     std::vector<ToolMenu::Entry> result = {
-      {MIS2BOBS_GUARDHOUSE, makeObjectTool({0x2D})}, {MIS2BOBS_GUARDTOWER, makeObjectTool({0x2E})},
-      {MIS2BOBS_FORTRESS, makeObjectTool({0x2F})},   {MIS2BOBS_TENT, makeObjectTool({0x2C})},
-      {MAPPIC_DOOR, makeObjectTool({0x16})},         {MAPPIC_DOOR_OPEN, makeObjectTool({0x17})},
-      {MIS5BOBS_CAVE, makeObjectTool({0x35})},       {MIS0BOBS_SHIP, makeObjectTool({0x15})},
-      {MIS3BOBS_VIKING, makeObjectTool({0x31})},     {MIS5BOBS_SKELETON1, makeObjectTool({0x33, 0x34})},
-      {MIS2BOBS_PUPPY, makeObjectTool({0x30})},      {MIS4BOBS_SCROLLS, makeObjectTool({0x32})}};
+      {MIS2BOBS_GUARDHOUSE, makeObjectTool({Object::GuardhouseRuin})},
+      {MIS2BOBS_GUARDTOWER, makeObjectTool({Object::GuardTowerRuin})},
+      {MIS2BOBS_FORTRESS, makeObjectTool({Object::CastleRuin})},
+      {MIS2BOBS_TENT, makeObjectTool({Object::Tent})},
+      {MAPPIC_GATE, makeObjectTool({Object::Gate})},
+      {MAPPIC_GATE_OPEN, makeObjectTool({Object::OpenGate})},
+      {MIS5BOBS_CAVE, makeObjectTool({Object::Cave})},
+      {MIS0BOBS_SHIP, makeObjectTool({Object::StrandedShip})},
+      {MIS3BOBS_VIKING, makeObjectTool({Object::VikingWithBoat})},
+      {MIS5BOBS_SKELETON1, makeObjectTool({Object::WhaleSkeleton1, Object::WhaleSkeleton2})},
+      {MIS2BOBS_PUPPY, makeObjectTool({Object::Doll})},
+      {MIS4BOBS_SCROLLS, makeObjectTool({Object::Scrolls})}};
     // Most of them are too large to place several next to each other
     for(ToolMenu::Entry& entry : result)
         entry.tool.usesSinglePoint = true;
