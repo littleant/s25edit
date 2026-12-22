@@ -426,7 +426,7 @@ void drawObjects(const MapData& map, const Rect& view, bool showBuildHelp)
             }
             if(const int picture = getResourcePicture(node.resource))
             {
-                for(int i = 1; i <= node.resource % 8; i++)
+                for(int i = 0; i < node.resource % 8; i++)
                     drawOnPoint(picture, pos - Position(0, 4 * i));
             }
             if(node.hasAnimal())
