@@ -355,12 +355,18 @@ void CMap::drawCursor(const Rect& shownArea) const
 {
     const std::vector<CursorPicture> pictures = getCursorPictures(getActiveTool(), toolOptions_);
     const Position mousePos = view_.toMapPos(lastMousePos_);
+    // The symbols grow with the map when zooming in, but keep their normal size when zooming out, so they stay visible
+    const float scale = std::max(1.f, 1.f / view_.getZoom());
     // Positioned at draw time so that the symbols move with points being raised or lowered
     for(const BrushPoint& point : brushPoints_)
     {
         const Position pos = map_.nearestCopy(map_.getPixelPos(point.pos), mousePos) - shownArea.getOrigin();
+        glPushMatrix();
+        glTranslatef(pos.x, pos.y, 0.f);
+        glScalef(scale, scale, 1.f);
         for(const CursorPicture& picture : pictures)
-            getTexture(picture.picture).draw(pos + picture.offset);
+            getTexture(picture.picture).draw(picture.offset);
+        glPopMatrix();
     }
 }
 
