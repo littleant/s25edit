@@ -49,8 +49,8 @@ bool loadPictures(PictureFile file, const boost::filesystem::path& filepath, Pal
 /// @param filepath Path relative to the folder of the original game
 bool loadMapPictures(const boost::filesystem::path& filepath);
 
-/// Create the pictures that the original game doesn't have
-void createEditorPictures();
+/// Load the pictures that S2 doesn't have. Without them, the menus don't mark objects that prevent building
+void loadEditorPictures();
 
 /// Load the (first) palette of a file of the original game
 bool loadPalette(const boost::filesystem::path& file, PaletteId id);
