@@ -85,39 +85,21 @@ enum
     GOU
 };
 
-/// Copy of a picture, scaled for the zoomed map
-struct ScaledSurface
-{
-    SdlSurface surface;
-    /// The copy is `factor` times the size of the picture, scaled around the picture's point `origin`
-    float factor = 0;
-    Position origin;
-};
-
 // Structure for Bobtypes 2 (RLE-Bitmaps), 4 (specific Bitmaps), 14 (uncompressed Bitmaps)
 struct bobBMP
 {
-    Sint16 nx;
-    Sint16 ny;
+    Uint16 nx;
+    Uint16 ny;
     Uint16 w;
     Uint16 h;
     Extent16 getSize() const { return {w, h}; }
     SdlSurface surface;
-    ScaledSurface scaled;
 };
 
 // Structure for Bobtype 5 (Palette)
-using bobPAL = std::array<SDL_Color, 256>;
-
-// Structure for Bobtype 7 (Shadow-Bitmaps)
-struct bobSHADOW
+struct bobPAL
 {
-    Sint16 nx;
-    Sint16 ny;
-    Uint16 w;
-    Uint16 h;
-    SdlSurface surface;
-    ScaledSurface scaled;
+    std::array<SDL_Color, 256> colors;
 };
 
 // Datatypes for the Map
@@ -135,82 +117,6 @@ struct IntVector
 constexpr Uint8 MIN_VERTEX_HEIGHT = 0x00;
 constexpr Uint8 GROUND_VERTEX_HEIGHT = 0x0A;
 constexpr Uint8 MAX_VERTEX_HEIGHT = 0x3C;
-
-// Object types of the landscape objects, which have the object info 0xC8 (blocks 5 and 6 in WLD_reference.md)
-enum class LandscapeObject : Uint8
-{
-    Mushroom1 = 0x00,
-    Mushroom2 = 0x01,
-    Stone1 = 0x02,
-    Stone2 = 0x03,
-    Stone3 = 0x04,
-    DeadTreeTrunk = 0x05,
-    DeadTree = 0x06,
-    Bone1 = 0x07,
-    Bone2 = 0x08,
-    Flowers = 0x09,
-    Bush1 = 0x0A,
-    BigRock = 0x0B,
-    Cactus1 = 0x0C,
-    Cactus2 = 0x0D,
-    Shrub1 = 0x0E,
-    Shrub2 = 0x0F,
-    Bush2 = 0x10,
-    Bush3 = 0x11,
-    Bush4 = 0x12,
-    Shrub3 = 0x13,
-    Shrub4 = 0x14,
-    StrandedShip = 0x15,
-    Gate = 0x16,
-    OpenGate = 0x17,
-    Stalagmite1 = 0x18,
-    Stalagmite2 = 0x19,
-    Stalagmite3 = 0x1A,
-    Stalagmite4 = 0x1B,
-    Stalagmite5 = 0x1C,
-    Stalagmite6 = 0x1D,
-    Stalagmite7 = 0x1E,
-    BigDeadTree1 = 0x1F,
-    BigDeadTree2 = 0x20,
-    RibCage = 0x21,
-    Mushroom3 = 0x22,
-    Stone4 = 0x23,
-    Stone5 = 0x24,
-    Pebble1 = 0x25,
-    Pebble2 = 0x26,
-    Pebble3 = 0x27,
-    BigGrass = 0x28,
-    BlueFlowers = 0x29,
-    SmallGrass = 0x2A,
-    Snowman = 0x2B,
-    Tent = 0x2C,
-    GuardhouseRuin = 0x2D,
-    GuardTowerRuin = 0x2E,
-    CastleRuin = 0x2F,
-    Doll = 0x30,
-    VikingWithBoat = 0x31,
-    Scrolls = 0x32,
-    WhaleSkeleton1 = 0x33,
-    WhaleSkeleton2 = 0x34,
-    Cave = 0x35,
-};
-static constexpr auto maxEnumValue(LandscapeObject)
-{
-    return LandscapeObject::Cave;
-}
-
-/// Returns whether a landscape object of this type prevents building on its vertex
-constexpr bool isBlockingLandscapeObject(LandscapeObject object)
-{
-    // stranded ship, gates, stalagmites, big dead trees and rib cage
-    if(object >= LandscapeObject::StrandedShip && object <= LandscapeObject::RibCage)
-        return true;
-    // tent, ruins, doll, viking, scrolls, whale skeletons and cave
-    if(object >= LandscapeObject::Tent && object <= LandscapeObject::Cave)
-        return true;
-    return object == LandscapeObject::BigRock;
-}
-
 // point structure
 struct MapNode
 {
@@ -262,9 +168,9 @@ struct bobMAP
     /// Header of the map file. The landscape, the size and the players are only updated when saving
     libsiedler2::ArchivItem_Map_Header header;
     Uint16 height;
-    unsigned height_pixel;
+    Sint32 height_pixel;
     Uint16 width;
-    unsigned width_pixel;
+    Sint32 width_pixel;
     MapType type;
     std::vector<MapNode> vertex;
     MapNode& getVertex(unsigned x, unsigned y) { return vertex[y * width + x]; }
@@ -306,6 +212,7 @@ enum class FontAlign
     Right
 };
 
+/// Font color in order they are loaded (see usage of NUM_FONT_COLORS)
 enum class FontColor
 {
     Blue,
@@ -318,29 +225,27 @@ enum class FontColor
 };
 constexpr unsigned NUM_FONT_COLORS = static_cast<unsigned>(FontColor::BrightRed) + 1u;
 
-/// Font sizes matching their indices in fonts.lst
+/// Font sizes with values equal to height in pixels
 enum class FontSize
 {
-    Small,
-    Medium,
-    Large
+    Small = 9,
+    Medium = 11,
+    Large = 14
 };
-/// Pixel height of Latin glyphs for the given font size, available once CFont::loadFonts() has succeeded
-unsigned getFontHeight(FontSize size);
 /// Height of 1 line for the given font including vertical spacing
 inline unsigned getLineHeight(FontSize size)
 {
-    const auto fontHeight = getFontHeight(size);
+    const auto fontSize = static_cast<unsigned>(size);
     switch(size)
     {
         default:
-        case FontSize::Small: return fontHeight + 1;
-        case FontSize::Medium: return fontHeight + 2;
-        case FontSize::Large: return fontHeight + 3;
+        case FontSize::Small: return fontSize + 1;
+        case FontSize::Medium: return fontSize + 3;
+        case FontSize::Large: return fontSize + 4;
     }
 }
 
-// player colors, necessary for read_bob04 and font coloring
+// player colors, necessary for the read_bob03- and read_bob04-function
 enum
 {
     PLAYER_BLUE = 0x80,
@@ -460,10 +365,364 @@ enum
     // END: /GFX/PICS/WORLDMSK.LBM
 
     // BEGIN: /DATA/RESOURCE.IDX (AND /DATA/RESOURCE.DAT) OR /DATA/EDITRES.IDX (AND /DATA/EDITRES.DAT)
-    // The fonts at the start of these files are skipped because text is drawn with the RTTR fonts.
-    // Main resources (frames, cursor, ...) follow.
+    // BEGIN: FONT
+
+    /// IMPORTANT:   BECAUSE OF MULTIPLE COLORS FOR EACH CHARACTER THIS FONT-ENUMERATION IS NO LONGER CONSISTENT.
+    ///             ONLY THE START-VALUES (FONT9_SPACE, FONT11_SPACE, FONT14_SPACE) HAVE THE RIGHT INDEX!
+
+    // fontsize 11
+    FONT11_SPACE,                                       // spacebar
+    FONT11_EXCLAMATION_POINT,                           // !
+    FONT11_DOUBLE_QUOTES,                               // "
+    FONT11_SHARP,                                       // #
+    FONT11_DOLLAR,                                      // $
+    FONT11_PERCENT,                                     // %
+    FONT11_AMPERSAND,                                   // &
+    FONT11_SINGLE_QUOTES,                               // '
+    FONT11_ROUND_BRACKET_OPEN,                          // (
+    FONT11_ROUND_BRACKET_CLOSE,                         // )
+    FONT11_STAR,                                        // *
+    FONT11_PLUS,                                        // +
+    FONT11_COMMA,                                       // ,
+    FONT11_MINUS,                                       // -
+    FONT11_DOT,                                         // .
+    FONT11_SLASH,                                       // /
+    FONT11_0,                                           // 0
+    FONT11_1,                                           // 1
+    FONT11_2,                                           // 2
+    FONT11_3,                                           // 3
+    FONT11_4,                                           // 4
+    FONT11_5,                                           // 5
+    FONT11_6,                                           // 6
+    FONT11_7,                                           // 7
+    FONT11_8,                                           // 8
+    FONT11_9,                                           // 9
+    FONT11_COLON,                                       // :
+    FONT11_SEMICOLON,                                   // ;
+    FONT11_ARROW_BRACKET_OPEN,                          // <
+    FONT11_EQUAL,                                       // =
+    FONT11_ARROW_BRACKET_CLOSE,                         // >
+    FONT11_INTERROGATION_POINT,                         // ?
+    FONT11_AT,                                          // @
+    FONT11_A,                                           // A
+    FONT11_B,                                           // B
+    FONT11_C,                                           // C
+    FONT11_D,                                           // D
+    FONT11_E,                                           // E
+    FONT11_F,                                           // F
+    FONT11_G,                                           // G
+    FONT11_H,                                           // H
+    FONT11_I,                                           // I
+    FONT11_J,                                           // J
+    FONT11_K,                                           // K
+    FONT11_L,                                           // L
+    FONT11_M,                                           // M
+    FONT11_N,                                           // N
+    FONT11_O,                                           // O
+    FONT11_P,                                           // P
+    FONT11_Q,                                           // Q
+    FONT11_R,                                           // R
+    FONT11_S,                                           // S
+    FONT11_T,                                           // T
+    FONT11_U,                                           // U
+    FONT11_V,                                           // V
+    FONT11_W,                                           // W
+    FONT11_X,                                           // X
+    FONT11_Y,                                           // Y
+    FONT11_Z,                                           // Z
+    FONT11_BACKSLASH,                                   //
+    FONT11_UNDERSCORE,                                  // _
+    FONT11_a,                                           // a
+    FONT11_b,                                           // b
+    FONT11_c,                                           // c
+    FONT11_d,                                           // d
+    FONT11_e,                                           // e
+    FONT11_f,                                           // f
+    FONT11_g,                                           // g
+    FONT11_h,                                           // h
+    FONT11_i,                                           // i
+    FONT11_j,                                           // j
+    FONT11_k,                                           // k
+    FONT11_l,                                           // l
+    FONT11_m,                                           // m
+    FONT11_n,                                           // n
+    FONT11_o,                                           // o
+    FONT11_p,                                           // p
+    FONT11_q,                                           // q
+    FONT11_r,                                           // r
+    FONT11_s,                                           // s
+    FONT11_t,                                           // t
+    FONT11_u,                                           // u
+    FONT11_v,                                           // v
+    FONT11_w,                                           // w
+    FONT11_x,                                           // x
+    FONT11_y,                                           // y
+    FONT11_z,                                           // z
+    FONT11_ANSI_199,                                    // Ç
+    FONT11_ANSI_252,                                    // ü
+    FONT11_ANSI_233,                                    // é
+    FONT11_ANSI_226,                                    // â
+    FONT11_ANSI_228,                                    // ä
+    FONT11_ANSI_224,                                    // à
+    FONT11_ANSI_231,                                    // ç
+    FONT11_ANSI_234,                                    // ê
+    FONT11_ANSI_235,                                    // ë
+    FONT11_ANSI_232,                                    // è
+    FONT11_ANSI_239,                                    // ï
+    FONT11_ANSI_238,                                    // î
+    FONT11_ANSI_236,                                    // ì
+    FONT11_ANSI_196,                                    // Ä
+    FONT11_ANSI_244,                                    // ô
+    FONT11_ANSI_246,                                    // ö
+    FONT11_ANSI_242,                                    // ò
+    FONT11_ANSI_251,                                    // û
+    FONT11_ANSI_249,                                    // ù
+    FONT11_ANSI_214,                                    // Ö
+    FONT11_ANSI_220,                                    // Ü
+    FONT11_ANSI_225,                                    // á
+    FONT11_ANSI_237,                                    // í
+    FONT11_ANSI_243,                                    // ó
+    FONT11_ANSI_250,                                    // ú
+    FONT11_ANSI_241,                                    // ñ
+    FONT11_ANSI_223,                                    // ß
+    FONT11_ANSI_169,                                    // ©
+                                                        // fontsize 9
+    FONT9_SPACE = FONT11_SPACE + NUM_FONT_COLORS * 115, // spacebar
+    FONT9_EXCLAMATION_POINT,                            // !
+    FONT9_DOUBLE_QUOTES,                                // "
+    FONT9_SHARP,                                        // #
+    FONT9_DOLLAR,                                       // $
+    FONT9_PERCENT,                                      // %
+    FONT9_AMPERSAND,                                    // &
+    FONT9_SINGLE_QUOTES,                                // '
+    FONT9_ROUND_BRACKET_OPEN,                           // (
+    FONT9_ROUND_BRACKET_CLOSE,                          // )
+    FONT9_STAR,                                         // *
+    FONT9_PLUS,                                         // +
+    FONT9_COMMA,                                        // ,
+    FONT9_MINUS,                                        // -
+    FONT9_DOT,                                          // .
+    FONT9_SLASH,                                        // /
+    FONT9_0,                                            // 0
+    FONT9_1,                                            // 1
+    FONT9_2,                                            // 2
+    FONT9_3,                                            // 3
+    FONT9_4,                                            // 4
+    FONT9_5,                                            // 5
+    FONT9_6,                                            // 6
+    FONT9_7,                                            // 7
+    FONT9_8,                                            // 8
+    FONT9_9,                                            // 9
+    FONT9_COLON,                                        // :
+    FONT9_SEMICOLON,                                    // ;
+    FONT9_ARROW_BRACKET_OPEN,                           // <
+    FONT9_EQUAL,                                        // =
+    FONT9_ARROW_BRACKET_CLOSE,                          // >
+    FONT9_INTERROGATION_POINT,                          // ?
+    FONT9_AT,                                           // @
+    FONT9_A,                                            // A
+    FONT9_B,                                            // B
+    FONT9_C,                                            // C
+    FONT9_D,                                            // D
+    FONT9_E,                                            // E
+    FONT9_F,                                            // F
+    FONT9_G,                                            // G
+    FONT9_H,                                            // H
+    FONT9_I,                                            // I
+    FONT9_J,                                            // J
+    FONT9_K,                                            // K
+    FONT9_L,                                            // L
+    FONT9_M,                                            // M
+    FONT9_N,                                            // N
+    FONT9_O,                                            // O
+    FONT9_P,                                            // P
+    FONT9_Q,                                            // Q
+    FONT9_R,                                            // R
+    FONT9_S,                                            // S
+    FONT9_T,                                            // T
+    FONT9_U,                                            // U
+    FONT9_V,                                            // V
+    FONT9_W,                                            // W
+    FONT9_X,                                            // X
+    FONT9_Y,                                            // Y
+    FONT9_Z,                                            // Z
+    FONT9_BACKSLASH,                                    //
+    FONT9_UNDERSCORE,                                   // _
+    FONT9_a,                                            // a
+    FONT9_b,                                            // b
+    FONT9_c,                                            // c
+    FONT9_d,                                            // d
+    FONT9_e,                                            // e
+    FONT9_f,                                            // f
+    FONT9_g,                                            // g
+    FONT9_h,                                            // h
+    FONT9_i,                                            // i
+    FONT9_j,                                            // j
+    FONT9_k,                                            // k
+    FONT9_l,                                            // l
+    FONT9_m,                                            // m
+    FONT9_n,                                            // n
+    FONT9_o,                                            // o
+    FONT9_p,                                            // p
+    FONT9_q,                                            // q
+    FONT9_r,                                            // r
+    FONT9_s,                                            // s
+    FONT9_t,                                            // t
+    FONT9_u,                                            // u
+    FONT9_v,                                            // v
+    FONT9_w,                                            // w
+    FONT9_x,                                            // x
+    FONT9_y,                                            // y
+    FONT9_z,                                            // z
+    FONT9_ANSI_199,                                     // Ç
+    FONT9_ANSI_252,                                     // ü
+    FONT9_ANSI_233,                                     // é
+    FONT9_ANSI_226,                                     // â
+    FONT9_ANSI_228,                                     // ä
+    FONT9_ANSI_224,                                     // à
+    FONT9_ANSI_231,                                     // ç
+    FONT9_ANSI_234,                                     // ê
+    FONT9_ANSI_235,                                     // ë
+    FONT9_ANSI_232,                                     // è
+    FONT9_ANSI_239,                                     // ï
+    FONT9_ANSI_238,                                     // î
+    FONT9_ANSI_236,                                     // ì
+    FONT9_ANSI_196,                                     // Ä
+    FONT9_ANSI_244,                                     // ô
+    FONT9_ANSI_246,                                     // ö
+    FONT9_ANSI_242,                                     // ò
+    FONT9_ANSI_251,                                     // û
+    FONT9_ANSI_249,                                     // ù
+    FONT9_ANSI_214,                                     // Ö
+    FONT9_ANSI_220,                                     // Ü
+    FONT9_ANSI_225,                                     // á
+    FONT9_ANSI_237,                                     // í
+    FONT9_ANSI_243,                                     // ó
+    FONT9_ANSI_250,                                     // ú
+    FONT9_ANSI_241,                                     // ñ
+    FONT9_ANSI_223,                                     // ß
+    FONT9_ANSI_169,                                     // ©
+                                                        // fontsize 14
+    FONT14_SPACE = FONT9_SPACE + NUM_FONT_COLORS * 115, // spacebar
+    FONT14_EXCLAMATION_POINT,                           // !
+    FONT14_DOUBLE_QUOTES,                               // "
+    FONT14_SHARP,                                       // #
+    FONT14_DOLLAR,                                      // $
+    FONT14_PERCENT,                                     // %
+    FONT14_AMPERSAND,                                   // &
+    FONT14_SINGLE_QUOTES,                               // '
+    FONT14_ROUND_BRACKET_OPEN,                          // (
+    FONT14_ROUND_BRACKET_CLOSE,                         // )
+    FONT14_STAR,                                        // *
+    FONT14_PLUS,                                        // +
+    FONT14_COMMA,                                       // ,
+    FONT14_MINUS,                                       // -
+    FONT14_DOT,                                         // .
+    FONT14_SLASH,                                       // /
+    FONT14_0,                                           // 0
+    FONT14_1,                                           // 1
+    FONT14_2,                                           // 2
+    FONT14_3,                                           // 3
+    FONT14_4,                                           // 4
+    FONT14_5,                                           // 5
+    FONT14_6,                                           // 6
+    FONT14_7,                                           // 7
+    FONT14_8,                                           // 8
+    FONT14_9,                                           // 9
+    FONT14_COLON,                                       // :
+    FONT14_SEMICOLON,                                   // ;
+    FONT14_ARROW_BRACKET_OPEN,                          // <
+    FONT14_EQUAL,                                       // =
+    FONT14_ARROW_BRACKET_CLOSE,                         // >
+    FONT14_INTERROGATION_POINT,                         // ?
+    FONT14_AT,                                          // @
+    FONT14_A,                                           // A
+    FONT14_B,                                           // B
+    FONT14_C,                                           // C
+    FONT14_D,                                           // D
+    FONT14_E,                                           // E
+    FONT14_F,                                           // F
+    FONT14_G,                                           // G
+    FONT14_H,                                           // H
+    FONT14_I,                                           // I
+    FONT14_J,                                           // J
+    FONT14_K,                                           // K
+    FONT14_L,                                           // L
+    FONT14_M,                                           // M
+    FONT14_N,                                           // N
+    FONT14_O,                                           // O
+    FONT14_P,                                           // P
+    FONT14_Q,                                           // Q
+    FONT14_R,                                           // R
+    FONT14_S,                                           // S
+    FONT14_T,                                           // T
+    FONT14_U,                                           // U
+    FONT14_V,                                           // V
+    FONT14_W,                                           // W
+    FONT14_X,                                           // X
+    FONT14_Y,                                           // Y
+    FONT14_Z,                                           // Z
+    FONT14_BACKSLASH,                                   //
+    FONT14_UNDERSCORE,                                  // _
+    FONT14_a,                                           // a
+    FONT14_b,                                           // b
+    FONT14_c,                                           // c
+    FONT14_d,                                           // d
+    FONT14_e,                                           // e
+    FONT14_f,                                           // f
+    FONT14_g,                                           // g
+    FONT14_h,                                           // h
+    FONT14_i,                                           // i
+    FONT14_j,                                           // j
+    FONT14_k,                                           // k
+    FONT14_l,                                           // l
+    FONT14_m,                                           // m
+    FONT14_n,                                           // n
+    FONT14_o,                                           // o
+    FONT14_p,                                           // p
+    FONT14_q,                                           // q
+    FONT14_r,                                           // r
+    FONT14_s,                                           // s
+    FONT14_t,                                           // t
+    FONT14_u,                                           // u
+    FONT14_v,                                           // v
+    FONT14_w,                                           // w
+    FONT14_x,                                           // x
+    FONT14_y,                                           // y
+    FONT14_z,                                           // z
+    FONT14_ANSI_199,                                    // Ç
+    FONT14_ANSI_252,                                    // ü
+    FONT14_ANSI_233,                                    // é
+    FONT14_ANSI_226,                                    // â
+    FONT14_ANSI_228,                                    // ä
+    FONT14_ANSI_224,                                    // à
+    FONT14_ANSI_231,                                    // ç
+    FONT14_ANSI_234,                                    // ê
+    FONT14_ANSI_235,                                    // ë
+    FONT14_ANSI_232,                                    // è
+    FONT14_ANSI_239,                                    // ï
+    FONT14_ANSI_238,                                    // î
+    FONT14_ANSI_236,                                    // ì
+    FONT14_ANSI_196,                                    // Ä
+    FONT14_ANSI_244,                                    // ô
+    FONT14_ANSI_246,                                    // ö
+    FONT14_ANSI_242,                                    // ò
+    FONT14_ANSI_251,                                    // û
+    FONT14_ANSI_249,                                    // ù
+    FONT14_ANSI_214,                                    // Ö
+    FONT14_ANSI_220,                                    // Ü
+    FONT14_ANSI_225,                                    // á
+    FONT14_ANSI_237,                                    // í
+    FONT14_ANSI_243,                                    // ó
+    FONT14_ANSI_250,                                    // ú
+    FONT14_ANSI_241,                                    // ñ
+    FONT14_ANSI_223,                                    // ß
+    FONT14_ANSI_169,                                    // ©
+                                                        // END: FONT
+
+    // now the main resources will follow (frames, cursor, ...)
     // resolution behind means not resolution of the pic but window resolution the pic belongs to
-    MAINFRAME_640_480,
+    MAINFRAME_640_480 = 2441,
     SPLITFRAME_LEFT_640_480,
     SPLITFRAME_RIGHT_640_480,
     MAINFRAME_800_600,
@@ -624,8 +883,8 @@ enum
     PICTURE_RESOURCE_ORE,
     PICTURE_RESOURCE_COAL,
     PICTURE_RESOURCE_GRANITE,
-    // 8 bobtype 14 pictures missing here
-    MENUBAR_TREE = PICTURE_RESOURCE_GRANITE + 9,
+    // some bobtype 14 pictures missing here
+    MENUBAR_TREE = 538 + 2069,
     MENUBAR_RESOURCE,
     MENUBAR_TEXTURE,
     MENUBAR_HEIGHT,
@@ -635,7 +894,7 @@ enum
     MENUBAR_NEWWORLD,
     PICTURE_EYE_CROSS,
     MENUBAR_COMPUTER_DOUBLE_ENTRY,
-    // 3 bobtype 14 pictures missing here
+    // some bobtype 14 pictures missing here
     PICTURE_LANDSCAPE_GRANITE = MENUBAR_COMPUTER_DOUBLE_ENTRY + 4,
     PICTURE_LANDSCAPE_TREE_DEAD,
     PICTURE_LANDSCAPE_STONE,
@@ -729,12 +988,8 @@ enum
     MIS5BOBS_VIKING,
     // END: /DATA/MIS*BOBS.LST
 
-    // Crossed-out house for objects that prevent building, from RTTR/editor/not_removable.bmp
-    PICTURE_NOT_REMOVABLE,
-
     // BEGIN: /DATA/MAP00.LST (ONLY IF A MAP IS ACTIVE)
-    MAPPIC_FIRST,
-    MAPPIC_ARROWCROSS_YELLOW = MAPPIC_FIRST,
+    MAPPIC_ARROWCROSS_YELLOW,
     MAPPIC_CIRCLE_YELLOW,
     MAPPIC_ARROWCROSS_RED,
     MAPPIC_ARROWCROSS_ORANGE,
@@ -752,8 +1007,7 @@ enum
     MAPPIC_MINE,
     MAPPIC_HOUSE_HARBOUR,
     // some pictures missing here
-    MAPPIC_FIRST_ENV = MAPPIC_HOUSE_HARBOUR + 10,
-    MAPPIC_TREE_PINE = MAPPIC_FIRST_ENV,
+    MAPPIC_TREE_PINE = MAPPIC_HOUSE_HARBOUR + 10,
     MAPPIC_TREE_BIRCH = MAPPIC_TREE_PINE + 15,
     MAPPIC_TREE_OAK = MAPPIC_TREE_PINE + 30,
     MAPPIC_TREE_PALM1 = MAPPIC_TREE_PINE + 45,
@@ -818,172 +1072,11 @@ enum
     MAPPIC_SHRUB6,
     MAPPIC_SHRUB7,
     MAPPIC_SNOWMAN,
-    MAPPIC_GATE,
-    MAPPIC_GATE_OPEN,
+    MAPPIC_DOOR,
     // some pictures missing here
-    MAPPIC_LAST_ENTRY = MAPPIC_FIRST + 814,
+    MAPPIC_LAST_ENTRY = 1432 + 2070
     // END: /DATA/MAP00.LST
-    // number of picture slots
-    MAXBOBBMP
 };
-
-// enumeration for BobtypeSHADOW (shadows for the pics)
-enum
-{
-    MIS0BOBS_SHIP_SHADOW = 0,
-    MIS0BOBS_TENT_SHADOW,
-    MIS1BOBS_STONE1_SHADOW,
-    MIS1BOBS_STONE2_SHADOW,
-    MIS1BOBS_STONE3_SHADOW,
-    MIS1BOBS_STONE4_SHADOW,
-    MIS1BOBS_STONE5_SHADOW,
-    MIS1BOBS_STONE6_SHADOW,
-    MIS1BOBS_STONE7_SHADOW,
-    MIS1BOBS_TREE1_SHADOW,
-    MIS1BOBS_TREE2_SHADOW,
-    MIS1BOBS_SKELETON_SHADOW,
-    MIS2BOBS_TENT_SHADOW,
-    MIS2BOBS_GUARDHOUSE_SHADOW,
-    MIS2BOBS_GUARDTOWER_SHADOW,
-    MIS2BOBS_FORTRESS_SHADOW,
-    MIS2BOBS_PUPPY_SHADOW,
-    MIS3BOBS_VIKING_SHADOW,
-    MIS4BOBS_SCROLLS_SHADOW,
-    MIS5BOBS_SKELETON1_SHADOW,
-    MIS5BOBS_SKELETON2_SHADOW,
-    MIS5BOBS_CAVE_SHADOW,
-    MIS5BOBS_VIKING_SHADOW,
-
-    // BEGIN: /DATA/MAP0x.LST (ONLY IF A MAP IS ACTIVE)
-    MAPPIC_FIRST_SHADOW,
-    MAPPIC_FIRST_ENV_SHADOW = MAPPIC_FIRST_SHADOW,
-    MAPPIC_MUSHROOM1_SHADOW = 151,
-    MAPPIC_MUSHROOM2_SHADOW,
-    MAPPIC_STONE1_SHADOW,
-    MAPPIC_STONE2_SHADOW,
-    MAPPIC_STONE3_SHADOW,
-    MAPPIC_TREE_TRUNK_DEAD_SHADOW,
-    MAPPIC_TREE_DEAD_SHADOW,
-    MAPPIC_BONE1_SHADOW,
-    MAPPIC_BONE2_SHADOW,
-    MAPPIC_FLOWERS_SHADOW,
-    MAPPIC_BUSH1_SHADOW,
-    MAPPIC_ROCK4_SHADOW,
-    MAPPIC_CACTUS1_SHADOW,
-    MAPPIC_CACTUS2_SHADOW,
-    MAPPIC_SHRUB1_SHADOW,
-    MAPPIC_SHRUB2_SHADOW,
-    MAPPIC_GRANITE_1_1_SHADOW,
-    MAPPIC_GRANITE_1_2_SHADOW,
-    MAPPIC_GRANITE_1_3_SHADOW,
-    MAPPIC_GRANITE_1_4_SHADOW,
-    MAPPIC_GRANITE_1_5_SHADOW,
-    MAPPIC_GRANITE_1_6_SHADOW,
-    MAPPIC_GRANITE_2_1_SHADOW,
-    MAPPIC_GRANITE_2_2_SHADOW,
-    MAPPIC_GRANITE_2_3_SHADOW,
-    MAPPIC_GRANITE_2_4_SHADOW,
-    MAPPIC_GRANITE_2_5_SHADOW,
-    MAPPIC_GRANITE_2_6_SHADOW,
-    MAPPIC_UNKNOWN_PICTURE_SHADOW,
-    MAPPIC_FIELD_1_1_SHADOW,
-    MAPPIC_FIELD_1_2_SHADOW,
-    MAPPIC_FIELD_1_3_SHADOW,
-    MAPPIC_FIELD_1_4_SHADOW,
-    MAPPIC_FIELD_1_5_SHADOW,
-    MAPPIC_FIELD_2_1_SHADOW,
-    MAPPIC_FIELD_2_2_SHADOW,
-    MAPPIC_FIELD_2_3_SHADOW,
-    MAPPIC_FIELD_2_4_SHADOW,
-    MAPPIC_FIELD_2_5_SHADOW,
-    MAPPIC_BUSH2_SHADOW,
-    MAPPIC_BUSH3_SHADOW,
-    MAPPIC_BUSH4_SHADOW,
-    MAPPIC_SHRUB3_SHADOW,
-    MAPPIC_SHRUB4_SHADOW,
-    // BONE3, BONE4 and STONE4 have no shadow entries in MAP0x.LST
-    MAPPIC_END_DENSE_SHADOWS,
-    MAPPIC_MUSHROOM3_SHADOW = MAPPIC_END_DENSE_SHADOWS,
-    MAPPIC_STONE5_SHADOW,
-    MAPPIC_PEBBLE1_SHADOW,
-    MAPPIC_PEBBLE2_SHADOW,
-    MAPPIC_PEBBLE3_SHADOW,
-    MAPPIC_SHRUB5_SHADOW,
-    MAPPIC_SHRUB6_SHADOW,
-    MAPPIC_SHRUB7_SHADOW,
-    MAPPIC_SNOWMAN_SHADOW,
-    MAPPIC_GATE_SHADOW,
-    MAPPIC_GATE_OPEN_SHADOW,
-    // END: /DATA/MAP00.LST
-    // extra shadows in MAP01/MAP02.LST
-    MAPPIC_END_EXTRA_SHADOWS = MAPPIC_GATE_SHADOW + 182,
-    // number of shadow slots
-    MAXBOBSHADOW
-};
-
-/// Returns the picture of a landscape object, which is drawn in the map,
-/// or -1 if the map format contains no picture for it
-constexpr int getLandscapeObjectPicture(LandscapeObject object)
-{
-    switch(object)
-    {
-        case LandscapeObject::Mushroom1: return MAPPIC_MUSHROOM1;
-        case LandscapeObject::Mushroom2: return MAPPIC_MUSHROOM2;
-        case LandscapeObject::Mushroom3: return MAPPIC_MUSHROOM3;
-        case LandscapeObject::Stone1: return MAPPIC_STONE1;
-        case LandscapeObject::Stone2: return MAPPIC_STONE2;
-        case LandscapeObject::Stone3: return MAPPIC_STONE3;
-        case LandscapeObject::Stone4: return MAPPIC_STONE4;
-        case LandscapeObject::Stone5: return MAPPIC_STONE5;
-        case LandscapeObject::DeadTreeTrunk: return MAPPIC_TREE_TRUNK_DEAD;
-        case LandscapeObject::DeadTree: return MAPPIC_TREE_DEAD;
-        case LandscapeObject::Bone1: return MAPPIC_BONE1;
-        case LandscapeObject::Bone2: return MAPPIC_BONE2;
-        case LandscapeObject::Flowers: return MAPPIC_FLOWERS;
-        case LandscapeObject::Bush1: return MAPPIC_BUSH1;
-        case LandscapeObject::Bush2: return MAPPIC_BUSH2;
-        case LandscapeObject::Bush3: return MAPPIC_BUSH3;
-        case LandscapeObject::Bush4: return MAPPIC_BUSH4;
-        case LandscapeObject::BigRock: return MAPPIC_ROCK4;
-        case LandscapeObject::Cactus1: return MAPPIC_CACTUS1;
-        case LandscapeObject::Cactus2: return MAPPIC_CACTUS2;
-        case LandscapeObject::Shrub1: return MAPPIC_SHRUB1;
-        case LandscapeObject::Shrub2: return MAPPIC_SHRUB2;
-        case LandscapeObject::Shrub3: return MAPPIC_SHRUB3;
-        case LandscapeObject::Shrub4: return MAPPIC_SHRUB4;
-        case LandscapeObject::Pebble1: return MAPPIC_PEBBLE1;
-        case LandscapeObject::Pebble2: return MAPPIC_PEBBLE2;
-        case LandscapeObject::Pebble3: return MAPPIC_PEBBLE3;
-        case LandscapeObject::BigGrass: return MAPPIC_SHRUB5;
-        case LandscapeObject::BlueFlowers: return MAPPIC_SHRUB6;
-        case LandscapeObject::SmallGrass: return MAPPIC_SHRUB7;
-        case LandscapeObject::Snowman: return MAPPIC_SNOWMAN;
-        case LandscapeObject::StrandedShip: return MIS0BOBS_SHIP;
-        case LandscapeObject::Gate: return MAPPIC_GATE;
-        case LandscapeObject::OpenGate: return MAPPIC_GATE_OPEN;
-        case LandscapeObject::Stalagmite1: return MIS1BOBS_STONE1;
-        case LandscapeObject::Stalagmite2: return MIS1BOBS_STONE2;
-        case LandscapeObject::Stalagmite3: return MIS1BOBS_STONE3;
-        case LandscapeObject::Stalagmite4: return MIS1BOBS_STONE4;
-        case LandscapeObject::Stalagmite5: return MIS1BOBS_STONE5;
-        case LandscapeObject::Stalagmite6: return MIS1BOBS_STONE6;
-        case LandscapeObject::Stalagmite7: return MIS1BOBS_STONE7;
-        case LandscapeObject::BigDeadTree1: return MIS1BOBS_TREE1;
-        case LandscapeObject::BigDeadTree2: return MIS1BOBS_TREE2;
-        case LandscapeObject::RibCage: return MIS1BOBS_SKELETON;
-        case LandscapeObject::Tent: return MIS2BOBS_TENT;
-        case LandscapeObject::GuardhouseRuin: return MIS2BOBS_GUARDHOUSE;
-        case LandscapeObject::GuardTowerRuin: return MIS2BOBS_GUARDTOWER;
-        case LandscapeObject::CastleRuin: return MIS2BOBS_FORTRESS;
-        case LandscapeObject::Doll: return MIS2BOBS_PUPPY;
-        case LandscapeObject::VikingWithBoat: return MIS3BOBS_VIKING;
-        case LandscapeObject::Scrolls: return MIS4BOBS_SCROLLS;
-        case LandscapeObject::WhaleSkeleton1: return MIS5BOBS_SKELETON1;
-        case LandscapeObject::WhaleSkeleton2: return MIS5BOBS_SKELETON2;
-        case LandscapeObject::Cave: return MIS5BOBS_CAVE;
-        default: return -1;
-    }
-}
 
 // enumeration for BobtypePAL (palettes for the pics)
 enum
@@ -991,11 +1084,7 @@ enum
     PAL_RESOURCE = 0,
     PAL_IO,
     PAL_MAPxx,
-    PAL_xBBM,
-    // palette supplied by EDITBOB.LST (used for the editor bob images)
-    PAL_EDITBOB,
-    // number of palette slots
-    MAXBOBPAL
+    PAL_xBBM
 };
 
 // Button-Colors (after all used by CButton and other Objects using CButton)
@@ -1065,17 +1154,22 @@ enum
 // maximum range for the cursor in editor mode (user can increase or decrease by pressing '+' or '-') --> Must be >= 0.
 constexpr auto MAX_CHANGE_SECTION = 10;
 
+// maximum values for global arrays
+// maximum pics
+constexpr auto MAXBOBBMP = 5000;
+// maximum palettes
+constexpr auto MAXBOBPAL = 100;
+
 // maximum players for a map
 constexpr auto MAXPLAYERS = 16;
-// minimum and maximum map size: smaller maps can crash the editor, the game rejects bigger ones
-constexpr auto MINMAPWIDTH = 32;
-constexpr auto MINMAPHEIGHT = 32;
-constexpr auto MAXMAPWIDTH = 2048;
-constexpr auto MAXMAPHEIGHT = 2048;
+// maximum map size
+constexpr auto MAXMAPWIDTH = 1024;
+constexpr auto MAXMAPHEIGHT = 1024;
 
 enum TriangleTerrainType
 {
     TRIANGLE_TEXTURE_STEPPE_MEADOW1 = 0x00,
+    TRIANGLE_TEXTURE_STEPPE_MEADOW1_HARBOUR = 0x40,
     TRIANGLE_TEXTURE_MINING1 = 0x01,
     TRIANGLE_TEXTURE_SNOW = 0x02,
     TRIANGLE_TEXTURE_SWAMP = 0x03,
@@ -1084,20 +1178,27 @@ enum TriangleTerrainType
     TRIANGLE_TEXTURE_WATER_ = 0x06,
     TRIANGLE_TEXTURE_STEPPE_ = 0x07,
     TRIANGLE_TEXTURE_MEADOW1 = 0x08,
+    TRIANGLE_TEXTURE_MEADOW1_HARBOUR = 0x48,
     TRIANGLE_TEXTURE_MEADOW2 = 0x09,
+    TRIANGLE_TEXTURE_MEADOW2_HARBOUR = 0x49,
     TRIANGLE_TEXTURE_MEADOW3 = 0x0A,
+    TRIANGLE_TEXTURE_MEADOW3_HARBOUR = 0x4A,
     TRIANGLE_TEXTURE_MINING2 = 0x0B,
     TRIANGLE_TEXTURE_MINING3 = 0x0C,
     TRIANGLE_TEXTURE_MINING4 = 0x0D,
     TRIANGLE_TEXTURE_STEPPE_MEADOW2 = 0x0E,
+    TRIANGLE_TEXTURE_STEPPE_MEADOW2_HARBOUR = 0x4E,
     TRIANGLE_TEXTURE_FLOWER = 0x0F,
+    TRIANGLE_TEXTURE_FLOWER_HARBOUR = 0x4F,
     TRIANGLE_TEXTURE_LAVA = 0x10,
     TRIANGLE_TEXTURE_COLOR = 0x11,
     TRIANGLE_TEXTURE_MINING_MEADOW = 0x12,
+    TRIANGLE_TEXTURE_MINING_MEADOW_HARBOUR = 0x52,
     TRIANGLE_TEXTURE_WATER__ = 0x13,
     TRIANGLE_TEXTURE_STEPPE__ = 0x80,
     TRIANGLE_TEXTURE_STEPPE___ = 0x84,
     TRIANGLE_TEXTURE_MEADOW_MIXED =
       0xBF, // this will not be written to map-files, it is only a indicator for mixed meadow in editor mode
-    TRIANGLE_TEXTURE_COUNT,
+    TRIANGLE_TEXTURE_MEADOW_MIXED_HARBOUR =
+      0xFF, // this will not be written to map-files, it is only a indicator for mixed meadow in editor mode
 };

@@ -8,7 +8,7 @@
 
 // NOTE: don't forget that if the map quits (Param: MAP_QUIT), there are many windows that have to be closed.
 // This happens for example if a new Map will be loaded or user goes to main menu. So if you add a new window, don't
-// forget to add it to this "close lists" if it's necessary (also in CMap.cpp: onLeftMouseDown, changeLandscape).
+// forget to add it to this "close lists" if it's necessary (also in the file CMap.cpp, function onMouseButton(Button)).
 
 #pragma once
 
@@ -22,7 +22,6 @@ enum
     SHOW_SAVED = 1,
     SHOW_SAVING_FAILED,
     SHOW_LOADING_FAILED,
-    SHOW_INVALID_FILENAME,
     SHOW_HQS_REMOVED
 };
 void ShowStatus(int Param);
@@ -38,7 +37,6 @@ void EditorTextureMenu(int Param);
 void EditorTreeMenu(int Param);
 void EditorResourceMenu(int Param);
 void EditorLandscapeMenu(int Param);
-void EditorSpecialObjectsMenu(int Param);
 void EditorAnimalMenu(int Param);
 void EditorPlayerMenu(int Param);
 void EditorCreateMenu(int Param);

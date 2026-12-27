@@ -66,7 +66,7 @@ private:
     CFont* resourceText;
     CFont* shadingText;
     CFont* editorModeText;
-    FontSize fontsize = FontSize::Small;
+    FontSize fontsize;
     // temporary pointer to Map-Object
     CMap* MapObj;
     // temporary pointer to map

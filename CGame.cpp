@@ -20,8 +20,10 @@
 namespace bfs = boost::filesystem;
 
 CGame::CGame(Extent GameResolution_, bool fullscreen_)
-    : GameResolution(GameResolution_), fullscreen(fullscreen_), Running(true), showLoadScreen(true)
+    : GameResolution(GameResolution_), fullscreen(fullscreen_), Running(true), showLoadScreen(true),
+      lastFps("", Position{0, 0}, FontSize::Medium)
 {
+    global::bmpArray.resize(MAXBOBBMP);
     global::s2 = this;
 }
 
@@ -41,6 +43,7 @@ int CGame::Execute()
         return -1;
 
     SDL_Event Event;
+    lastFps.setText("");
     lastFpsTick = SDL_GetTicks();
     lastFrameTime = SDL_GetTicks();
     framesPassedSinceLastFps = 0;
@@ -155,7 +158,10 @@ void CGame::enterEditor(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
     delMapObj();
     setMapObj(std::make_unique<CMap>(std::move(newMap), filepath));
     if(!getMapObj()->getPlayersWithRemovedHQs().empty())
+    {
+        callback::ShowStatus(INITIALIZING_CALL);
         callback::ShowStatus(callback::SHOW_HQS_REMOVED);
+    }
 }
 
 void CGame::LoadSettings()

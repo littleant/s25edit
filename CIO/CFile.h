@@ -9,31 +9,25 @@
 
 #include "defines.h"
 #include <boost/filesystem/path.hpp>
-#include <cstddef>
 #include <cstdio>
 #include <string>
+
+struct bobBMP;
+struct bobPAL;
 
 class CFile
 {
 private:
     static bool loadPAL;
-    // write indices into the global arrays (global::bmpArray, global::shadowArray, global::palArray)
-    static std::size_t bmpWriteIdx;
-    static std::size_t shadowWriteIdx;
-    static std::size_t palWriteIdx;
-    // palette used for new pictures (index into global::palArray)
-    static std::size_t palActualIdx;
-    static bool initialized;
-
+    static bobBMP* bmpArray;
+    static bobPAL* palArray;
+    static bobPAL* palActual; // surfaces for new pictures will use this palette
 public:
-    // Set write indices, allows one-past-end, ie. size()
-    static void setBmpWriteIdx(std::size_t idx);
-    static void setShadowWriteIdx(std::size_t idx);
-    static void setPalWriteIdx(std::size_t idx);
-    // Set used palettes
-    static void setPalActualIdx(std::size_t idx);
-    static void setPalToLastLoaded() { setPalActualIdx((palWriteIdx > 0) ? palWriteIdx - 1 : 0); }
-    static void setPalToNextEmpty();
+    // Access Methods
+    static void set_palActual(bobPAL* Actual) { palActual = Actual; }
+    static bobPAL* get_palArray() { return palArray; }
+    static void set_palArray(bobPAL* Array) { palArray = Array; }
+    static void set_bmpArray(bobBMP* new_bmpArray) { bmpArray = new_bmpArray; }
 
 private:
     // Methods
@@ -45,11 +39,10 @@ private:
     static bool read_gou(FILE* fp);
     static bool read_bob01(FILE* fp); // not implemented yet
     static bool read_bob02(FILE* fp);
-    /// Skip a font entry; text is drawn with the RTTR fonts instead
-    static bool skip_bob03(FILE* fp);
+    static bool read_bob03(FILE* fp);
     static bool read_bob04(FILE* fp, int player_color = PLAYER_BLUE);
     static bool read_bob05(FILE* fp);
-    static bool read_bob07(FILE* fp);
+    static void skip_bob07(FILE* fp);
     static bool read_bob14(FILE* fp);
 
 public:

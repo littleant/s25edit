@@ -8,7 +8,6 @@
 #include "defines.h"
 #include <boost/filesystem/path.hpp>
 #include <Point.h>
-#include <Rect.h>
 #include <SDL.h>
 #include <array>
 #include <list>
@@ -16,13 +15,6 @@
 #include <optional>
 #include <string>
 #include <vector>
-
-/// Area of the special objects icon in the right menu bar that opens the menu when clicked,
-/// relative to the middle of the window's right edge
-constexpr Rect SPECIAL_OBJECTS_ICON_AREA(-37, -202, 37, 37);
-/// Area of the tent picture drawn as that icon, relative to the same point
-constexpr Rect SPECIAL_OBJECTS_ICON_PICTURE_AREA(SPECIAL_OBJECTS_ICON_AREA.left + 1, SPECIAL_OBJECTS_ICON_AREA.top + 9,
-                                                 32, 18);
 
 struct SavedVertex
 {
@@ -59,12 +51,6 @@ private:
     boost::filesystem::path filepath_;
     SdlSurface Surf_Map;
     SdlSurface Surf_RightMenubar;
-    /// Step of the water and lava animation that is currently shown
-    std::optional<unsigned> waterAndLavaStep;
-    /// Sets the colors of water and lava in the terrain to the given step of their animation
-    void setWaterAndLavaColors(unsigned step);
-    /// Keeps the terrain and objects of the map, but shows and handles them as in the new landscape
-    void changeLandscape(MapType type);
     std::unique_ptr<bobMAP> map;
     DisplayRectangle displayRect;
     bool active;
@@ -74,10 +60,8 @@ private:
     int BitsPerPixel;
     // editor mode variables
     int mode;
-    /// Mode to return to when the held key is released
+    // necessary for release the EDITOR_MODE_CUT (set back to last used mode)
     int lastMode;
-    /// Held key that temporarily switched the mode
-    std::optional<SDL_Keycode> heldModeKey_;
     // these variables are used by the callback functions to define what new data should go into the vertex
     int modeContent;
     int modeContent2;
@@ -198,10 +182,18 @@ public:
     void setMode(int mode) { this->mode = mode; }
     int getMode() const { return mode; }
     void setModeContent(int modeContent) { this->modeContent = modeContent; }
-    void setModeContent(LandscapeObject object) { modeContent = static_cast<int>(object); }
     void setModeContent2(int modeContent2) { this->modeContent2 = modeContent2; }
     int getModeContent() const { return modeContent; }
     int getModeContent2() const { return modeContent2; }
+    /// Return the mode and its contents, which define what a click on the map does
+    std::array<int, 3> getTool() const
+    {
+        // Shift only changes the direction, the selected resource stays the same
+        const int toolMode = (mode == EDITOR_MODE_RESOURCE_REDUCE) ? EDITOR_MODE_RESOURCE_RAISE : mode;
+        // Only trees and landscape objects use the second value, for the other modes it can have any value
+        const bool usesContent2 = (mode == EDITOR_MODE_TREE || mode == EDITOR_MODE_LANDSCAPE);
+        return {toolMode, modeContent, usesContent2 ? modeContent2 : 0};
+    }
     bobMAP* getMap() { return map.get(); }
     SDL_Surface* getSurface()
     {
@@ -216,9 +208,9 @@ public:
     const std::vector<unsigned>& getPlayersWithRemovedHQs() const { return playersWithRemovedHQs_; }
     const boost::filesystem::path& getFilepath() const { return filepath_; }
     void setFilepath(boost::filesystem::path filepath) { filepath_ = std::move(filepath); }
-    std::string getMapname() const;
+    std::string getMapname() const { return map->header.getName(); }
     void setMapname(const std::string& name);
-    std::string getAuthor() const;
+    std::string getAuthor() const { return map->header.getAuthor(); }
     void setAuthor(const std::string& author);
 
     void drawMinimap(std::vector<uint32_t>& pixels, int w, int h, int& scale);
@@ -294,10 +286,3 @@ private:
     void restoreVertices(std::list<SavedVertex>& from, std::list<SavedVertex>& to);
     void onLeftMouseDown(const Point32& pos);
 };
-
-/// Returns the terrain of a texture value from the map, or nullptr if it is unknown. The second lava of the wasteland
-/// is normal lava in the other landscapes.
-const TerrainDesc* getTerrainDesc(const bobMAP& map, Uint8 rawTextureId);
-/// Returns the texture value with the second lava of the wasteland (0x11) replaced by normal lava (0x10) if the map has
-/// a landscape where 0x11 cannot be used. All other terrain and the flags, e.g. for harbors, stay the same.
-Uint8 getLandscapeTexture(const bobMAP& map, Uint8 rawTextureId);

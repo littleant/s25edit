@@ -7,9 +7,6 @@
 
 #include "CControlContainer.h"
 #include <array>
-#include <string>
-
-class CMap;
 
 enum class WindowPos
 {
@@ -47,15 +44,8 @@ private:
     int priority = 0; // for register, blit, event
     void (*callback_)(int);
     int callbackQuitMessage;
-    /// Mode and contents of the map editor that tell the tools of the menus apart. They do not exactly describe what a
-    /// click on the map does: raising and reducing a resource give the same value, because Shift only switches the
-    /// direction. The second content is only kept for trees and landscape objects, because the other modes ignore it.
-    using ToolId = std::array<int, 3>;
     /// Tool of the map editor that belongs to the selected picture
-    ToolId selectedTool_{};
-
-    /// Return the tool that is currently active in the map editor
-    static ToolId getActiveTool(const CMap& map);
+    std::array<int, 3> selectedTool_{};
 
     /// Draw a frame around the selected picture if its tool is currently used
     void drawSelection() const;
@@ -68,11 +58,10 @@ public:
             int color = WINDOW_GREEN1, Uint8 flags = 0);
     CWindow(void callback(int), int callbackQuitMessage, WindowPos pos, Extent size, const char* title = nullptr,
             int color = WINDOW_GREEN1, Uint8 flags = 0);
-    static constexpr Extent defaultCellSize{34, 34};
-    /// Let each picture react to the mouse in the whole cell of the tool menu grid that contains its center. This
-    /// avoids gaps between small pictures. Each cell must contain only one picture.
+    /// Let each picture react to the mouse in the whole cell of the grid that contains its center. This avoids gaps
+    /// between small pictures. Each cell must contain only one picture.
     /// Also select the picture with the given parameter. Its tool must already be active.
-    void initToolPictures(int selectedParam, Extent cellSize = defaultCellSize);
+    void initToolPictures(Extent cellSize, int selectedParam);
     // Access
     Position getPos() const { return pos_; }
     Extent getSize() const { return size_; }
@@ -80,10 +69,8 @@ public:
     int getPriority() const { return priority; }
     void setPriority(int priority) { this->priority = priority; }
     void setTitle(const char* title);
-    /// Return the thickness of the window frame on each edge
-    static BorderSizes getFrameSizes();
-    void onMouseMotion(const SDL_MouseMotionEvent& motion) final;
-    void onMouseButton(const SDL_MouseButtonEvent& button) final;
+    void onMouseMotion(SDL_MouseMotionEvent motion) final;
+    void onMouseButton(SDL_MouseButtonEvent button) final;
     void onMouseWheel(const SDL_MouseWheelEvent& wheel, Position mousePos) final;
     void setActive()
     {
@@ -101,6 +88,4 @@ public:
     // etc.) is active to not deliver the input to other gui-element in the event system
     bool hasActiveInputElement();
     void setColor(int color);
-    /// Add text centered horizontally in the window
-    CFont* addCenteredText(std::string text, int y, FontSize fontsize, FontColor color = FontColor::Yellow);
 };

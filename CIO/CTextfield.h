@@ -8,7 +8,7 @@
 #include "defines.h"
 #include <SDL.h>
 #include <memory>
-#include <string>
+#include <vector>
 
 class CFont;
 
@@ -19,11 +19,11 @@ class CTextfield
 private:
     std::unique_ptr<CFont> textObj;
     Extent size_;
-    unsigned maxChars_;
+    Uint16 cols;
+    Uint16 rows;
     int pic_background;
     int pic_foreground;
-    /// Entered text as UTF-8
-    std::string text_;
+    std::vector<char> text_;
     // if active, keyboard data will be delivered and the cursor is blinking
     bool active;
     // if true, the textfield looks like a button
@@ -33,24 +33,22 @@ private:
 
 public:
     // Constructor - Destructor
-    CTextfield(Position pos = {0, 0}, unsigned maxChars = 10, FontSize fontsize = FontSize::Large,
+    CTextfield(Position pos = {0, 0}, Uint16 cols = 10, Uint16 rows = 1, FontSize fontsize = FontSize::Large,
                FontColor text_color = FontColor::Yellow, int bg_color = -1, bool button_style = false);
-    /// Return the pixel width of a text field with the given character limit and font size
-    static unsigned calcWidth(unsigned maxChars, FontSize fontsize);
     // Access
     Position getPos() const;
     void setPos(Position pos);
     Extent getSize() const { return size_; };
-    /// Set the text, truncated to the maximum number of characters
+    int getCols() const { return cols; }
+    int getRows() const { return rows; }
     void setText(const std::string& text);
     void setActive() { active = true; }
     void setInactive() { active = false; }
     bool isActive() const { return active; }
-    void onMouseButton(const SDL_MouseButtonEvent& button);
+    void onMouseButton(SDL_MouseButtonEvent button);
     void onKey(const SDL_KeyboardEvent& key);
-    void onTextInput(const SDL_TextInputEvent& input);
     void draw(Position parentOrigin);
     void setColor(int color);
     void setTextColor(FontColor color);
-    const std::string& getText() const { return text_; }
+    std::string getText() const { return text_.data(); }
 };

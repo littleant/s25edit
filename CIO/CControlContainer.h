@@ -62,7 +62,7 @@ protected:
 
     auto& getTextFields() { return textfields; }
     const auto& getTextFields() const { return textfields; }
-    auto& getPictures() { return pictures; }
+    const auto& getPictures() const { return pictures; }
     int getBackground() const { return pic_background; }
 
 public:
@@ -76,10 +76,9 @@ public:
         return {static_cast<unsigned>(border.left + border.right), static_cast<unsigned>(border.top + border.bottom)};
     }
     void setBackgroundPicture(int pic_background);
-    virtual void onMouseMotion(const SDL_MouseMotionEvent& motion);
-    virtual void onMouseButton(const SDL_MouseButtonEvent& button);
+    virtual void onMouseMotion(SDL_MouseMotionEvent motion);
+    virtual void onMouseButton(SDL_MouseButtonEvent button);
     void onKey(const SDL_KeyboardEvent& key);
-    void onTextInput(const SDL_TextInputEvent& input);
     virtual void onMouseWheel(const SDL_MouseWheelEvent& wheel, Position mousePos);
     void setWaste() { waste = true; }
     bool isWaste() const { return waste; }
@@ -87,15 +86,15 @@ public:
     CButton* addButton(void callback(int), int clickedParam, Position pos = {0, 0}, Extent size = {20, 20},
                        int color = BUTTON_GREY, const char* text = nullptr, int picture = -1);
     bool delButton(CButton* ButtonToDelete);
-    CFont* addText(std::string string, Position pos, FontSize fontsize, FontColor color = FontColor::Yellow,
-                   FontAlign align = FontAlign::Left);
+    CFont* addText(std::string string, Position pos, FontSize fontsize, FontColor color = FontColor::Yellow);
     bool delText(CFont* TextToDelete);
-    CPicture* addPicture(void callback(int), int clickedParam, Position pos, int picture, Extent maxSize = {0, 0});
+    CPicture* addPicture(void callback(int), int clickedParam, Position pos, int picture);
     bool delPicture(CPicture* PictureToDelete);
     int addStaticPicture(Position pos, int picture);
     bool delStaticPicture(int picId);
-    CTextfield* addTextfield(Position pos = {0, 0}, unsigned maxChars = 10, FontSize fontsize = FontSize::Large,
-                             FontColor text_color = FontColor::Yellow, int bg_color = -1, bool button_style = false);
+    CTextfield* addTextfield(Position pos = {0, 0}, Uint16 cols = 10, Uint16 rows = 1,
+                             FontSize fontsize = FontSize::Large, FontColor text_color = FontColor::Yellow,
+                             int bg_color = -1, bool button_style = false);
     bool delTextfield(CTextfield* TextfieldToDelete);
     CSelectBox* addSelectBox(Position pos, Extent size, FontSize fontsize = FontSize::Large,
                              FontColor text_color = FontColor::Yellow, int bg_color = -1);

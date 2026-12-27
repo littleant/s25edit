@@ -182,7 +182,7 @@ void CSelectBox::onMouseMotion(SDL_MouseMotionEvent motion)
     ScrollDownButton->onMouseMotion(motion);
 }
 
-void CSelectBox::forwardMouseButtonToEntries(const SDL_MouseButtonEvent& button)
+void CSelectBox::setEntriesMouseData(const SDL_MouseButtonEvent& button)
 {
     // The whole row is clickable: From the left border to the scrollbar or right border
     const int rowWidth = hasScrollbar() ? getScrollTrack().left : static_cast<int>(size_.x);
@@ -241,7 +241,7 @@ void CSelectBox::onMouseButton(SDL_MouseButtonEvent button)
     }
 
     if(isPointInRect(mousePos, Rect(Position(0, 0), size_)))
-        forwardMouseButtonToEntries(button);
+        setEntriesMouseData(button);
     if(scrollbar)
     {
         ScrollUpButton->onMouseButton(button);

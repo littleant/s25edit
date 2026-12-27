@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "CFile.h"
-#include "../CMap.h"
 #include "../CSurface.h"
 #include "../globals.h"
 #include "libendian/libendian.h"
@@ -16,11 +15,9 @@
 //-V:fseek:303
 //-V:ftell:303
 
-std::size_t CFile::bmpWriteIdx = 0;
-std::size_t CFile::shadowWriteIdx = 0;
-std::size_t CFile::palWriteIdx = 0;
-std::size_t CFile::palActualIdx = 0;
-bool CFile::initialized = false;
+bobBMP* CFile::bmpArray = nullptr;
+bobPAL* CFile::palArray = nullptr;
+bobPAL* CFile::palActual = nullptr;
 bool CFile::loadPAL = false;
 
 #define STRINGIZE(x) STRINGIZE2(x)
@@ -32,24 +29,17 @@ bool CFile::loadPAL = false;
 
 void CFile::init()
 {
-    bmpWriteIdx = 0;
-    shadowWriteIdx = 0;
-    palWriteIdx = 0;
-    palActualIdx = 0;
+    bmpArray = global::bmpArray.data();
+    palArray = global::palArray.data();
+    palActual = global::palArray.data();
     loadPAL = false;
-    initialized = true;
-
-    // pre-grow the arrays for the pictures and shadows loaded at startup,
-    // the slots for the map pictures (added by CMap::loadMapPics) do not exist yet
-    global::bmpArray.resize(MAPPIC_FIRST);
-    global::shadowArray.resize(MAPPIC_FIRST_SHADOW);
 }
 
 void* CFile::open_file(const boost::filesystem::path& filepath, char filetype, bool only_loadPAL)
 {
     void* return_value = nullptr;
 
-    if(filepath.empty() || !initialized)
+    if(filepath.empty() || !bmpArray || !palArray || !palActual)
         return nullptr;
     s25util::file_handle fh(boost::nowide::fopen(filepath.string().c_str(), "rb"));
     if(!fh)
@@ -111,41 +101,6 @@ void* CFile::open_file(const boost::filesystem::path& filepath, char filetype, b
     return return_value;
 }
 
-void CFile::setBmpWriteIdx(std::size_t idx)
-{
-    if(idx > global::bmpArray.size())
-        throw std::out_of_range("No more free bmps");
-    bmpWriteIdx = idx;
-}
-
-void CFile::setShadowWriteIdx(std::size_t idx)
-{
-    if(idx > global::shadowArray.size())
-        throw std::out_of_range("No more free shadow bmps");
-    shadowWriteIdx = idx;
-}
-
-void CFile::setPalActualIdx(std::size_t idx)
-{
-    if(idx >= global::palArray.size())
-        throw std::out_of_range("Invalid palette idx");
-    palActualIdx = idx;
-}
-
-void CFile::setPalWriteIdx(std::size_t idx)
-{
-    if(idx > global::palArray.size())
-        throw std::out_of_range("Invalid palette idx for writing");
-    palWriteIdx = idx;
-}
-
-void CFile::setPalToNextEmpty()
-{
-    if(palWriteIdx >= global::palArray.size())
-        throw std::out_of_range("No palette left");
-    setPalActualIdx(palWriteIdx);
-}
-
 bool CFile::read_lst(FILE* fp)
 {
     // type of entry (used or unused entry)
@@ -189,7 +144,7 @@ bool CFile::read_lst(FILE* fp)
                 break;
 
             case BOBTYPE03:
-                if(!skip_bob03(fp))
+                if(!read_bob03(fp))
                     return false;
                 break;
 
@@ -204,8 +159,9 @@ bool CFile::read_lst(FILE* fp)
                 break;
 
             case BOBTYPE07:
-                if(!read_bob07(fp))
-                    return false;
+                // Shadow of a picture. Skipped because the editor does not draw shadows.
+                // TODO: Read and draw the shadows
+                skip_bob07(fp);
                 break;
 
             case BOBTYPE14:
@@ -286,7 +242,7 @@ bool CFile::open_idx(const boost::filesystem::path& filepath)
                 break;
 
             case BOBTYPE03:
-                if(!skip_bob03(*fh_dat))
+                if(!read_bob03(*fh_dat))
                     return false;
                 break;
 
@@ -297,11 +253,6 @@ bool CFile::open_idx(const boost::filesystem::path& filepath)
 
             case BOBTYPE05:
                 if(!read_bob05(*fh_dat))
-                    return false;
-                break;
-
-            case BOBTYPE07:
-                if(!read_bob07(*fh_dat))
                     return false;
                 break;
 
@@ -318,24 +269,21 @@ bool CFile::open_idx(const boost::filesystem::path& filepath)
     return true;
 }
 
-static bobPAL readPaletteData(FILE* fp)
+bool CFile::read_bbm(FILE* fp)
 {
-    bobPAL pal;
-    for(auto& color : pal)
+    // skip header (48 Bytes)
+    fseek(fp, 48, SEEK_CUR);
+
+    for(auto& color : palArray->colors)
     {
         CHECK_READ(libendian::read(&(color.r), 1, fp));
         CHECK_READ(libendian::read(&(color.g), 1, fp));
         CHECK_READ(libendian::read(&(color.b), 1, fp));
         color.a = 255;
     }
-    return pal;
-}
 
-bool CFile::read_bbm(FILE* fp)
-{
-    // skip header (48 Bytes)
-    fseek(fp, 48, SEEK_CUR);
-    global::palArray.at(palWriteIdx++) = readPaletteData(fp);
+    palArray++;
+
     return true;
 }
 
@@ -355,10 +303,10 @@ bool CFile::read_lbm(FILE* fp, const boost::filesystem::path& filepath)
     Uint8 compression_flag;
     // compression type
     Sint8 ctype;
+    // array for palette colors
+    std::array<SDL_Color, 256> colors;
     // color value for read pixel
     Uint8 color_value;
-    // the picture read into this entry of the global picture array
-    auto& bmp = global::bmpArray.at(bmpWriteIdx);
 
     // skip File-Identifier "FORM" (1x 4 Bytes) + unknown data (4x 1 Byte) + Header-Identifier "PBM " (1x 4 Bytes) = 12
     // Bytes
@@ -375,9 +323,9 @@ bool CFile::read_lbm(FILE* fp, const boost::filesystem::path& filepath)
     // length of data block
     CHECK_READ(libendian::be_read_ui(&length, fp));
     // width of picture (2 Bytes)
-    CHECK_READ(libendian::be_read_us(&(bmp.w), fp));
+    CHECK_READ(libendian::be_read_us(&(bmpArray->w), fp));
     // heigth of picture (2 Bytes)
-    CHECK_READ(libendian::be_read_us(&(bmp.h), fp));
+    CHECK_READ(libendian::be_read_us(&(bmpArray->h), fp));
     // skip unknown data (4x 1 Bytes)
     fseek(fp, 4, SEEK_CUR);
     // color depth of the picture (1x 2 Bytes)
@@ -414,7 +362,13 @@ bool CFile::read_lbm(FILE* fp, const boost::filesystem::path& filepath)
     // must be 768 (RGB = 3 Byte x 256 Colors)
     if(length != 3u * 256u)
         return false;
-    const bobPAL colors = readPaletteData(fp);
+    // palette
+    for(auto& color : colors)
+    {
+        CHECK_READ(libendian::read(&color.r, 1, fp));
+        CHECK_READ(libendian::read(&color.g, 1, fp));
+        CHECK_READ(libendian::read(&color.b, 1, fp));
+    }
 
     /* READ THIRD CHUNK "BODY" */
 
@@ -441,7 +395,7 @@ bool CFile::read_lbm(FILE* fp, const boost::filesystem::path& filepath)
     CHECK_READ(libendian::be_read_ui(&length, fp));
 
     // now we are ready to read the picture lines and fill the surface, so lets create one
-    if(!(bmp.surface = makePalSurface(bmp.w, bmp.h, colors)))
+    if(!(bmpArray->surface = makePalSurface(bmpArray->w, bmpArray->h, colors)))
     {
         std::cerr << "Failed to create surface: " << SDL_GetError() << std::endl;
         return false;
@@ -451,15 +405,15 @@ bool CFile::read_lbm(FILE* fp, const boost::filesystem::path& filepath)
     {
         // picture uncompressed
         // main loop for reading picture lines
-        for(Position pos{0, 0}; pos.y < bmp.h; pos.y++)
+        for(Position pos{0, 0}; pos.y < bmpArray->h; pos.y++)
         {
             // loop for reading pixels of the actual picture line
-            for(pos.x = 0; pos.x < bmp.w; pos.x++)
+            for(pos.x = 0; pos.x < bmpArray->w; pos.x++)
             {
                 // read color value (1 Byte)
                 CHECK_READ(libendian::read(&color_value, 1, fp));
                 // draw
-                CSurface::DrawPixel_Color(*bmp.surface, pos, (Uint32)color_value);
+                CSurface::DrawPixel_Color(bmpArray->surface.get(), pos, (Uint32)color_value);
             }
         }
 
@@ -468,12 +422,12 @@ bool CFile::read_lbm(FILE* fp, const boost::filesystem::path& filepath)
         // picture compressed
 
         // main loop for reading picture lines
-        for(Position pos{0, 0}; pos.y < bmp.h; pos.y++)
+        for(Position pos{0, 0}; pos.y < bmpArray->h; pos.y++)
         {
             // loop for reading pixels of the actual picture line
             //(cause of a kind of RLE-Compression we cannot read the pixels sequentially)
             //'x' will be incremented WITHIN the loop
-            for(pos.x = 0; pos.x < bmp.w;)
+            for(pos.x = 0; pos.x < bmpArray->w;)
             {
                 // read compression type
                 CHECK_READ(libendian::read(&ctype, 1, fp));
@@ -486,7 +440,7 @@ bool CFile::read_lbm(FILE* fp, const boost::filesystem::path& filepath)
                         // read color value (1 Byte)
                         CHECK_READ(libendian::read(&color_value, 1, fp));
                         // draw
-                        CSurface::DrawPixel_Color(*bmp.surface, pos, (Uint32)color_value);
+                        CSurface::DrawPixel_Color(bmpArray->surface.get(), pos, (Uint32)color_value);
                     }
                 } else if(ctype >= -127)
                 {
@@ -494,7 +448,7 @@ bool CFile::read_lbm(FILE* fp, const boost::filesystem::path& filepath)
                     CHECK_READ(libendian::read(&color_value, 1, fp));
 
                     for(int k = 0; k < -ctype + 1; k++, pos.x++)
-                        CSurface::DrawPixel_Color(*bmp.surface, pos, (Uint32)color_value);
+                        CSurface::DrawPixel_Color(bmpArray->surface.get(), pos, (Uint32)color_value);
                 } else // if (ctype == -128)
                 {
                     // ignore
@@ -504,25 +458,25 @@ bool CFile::read_lbm(FILE* fp, const boost::filesystem::path& filepath)
     } else
         return false;
 
-    bmpWriteIdx++; // Claim slot after successfull load
-
     // if this is a texture file, we need a secondary 32-bit surface for SGE and we set a color key at both surfaces
     if(filepath.filename() == "TEX5.LBM" || filepath.filename() == "TEX6.LBM" || filepath.filename() == "TEX7.LBM"
        || filepath.filename() == "TEXTUR_0.LBM" || filepath.filename() == "TEXTUR_3.LBM")
     {
-        SDL_SetColorKey(bmp.surface.get(), SDL_TRUE, SDL_MapRGB(bmp.surface->format, 0, 0, 0));
+        SDL_SetColorKey(bmpArray->surface.get(), SDL_TRUE, SDL_MapRGB(bmpArray->surface->format, 0, 0, 0));
 
-        // the secondary 32-bit surface goes into the NEXT slot of the picture array
-        auto& bmp32 = global::bmpArray.at(bmpWriteIdx++);
-        if((bmp32.surface = makeRGBSurface(bmp.w, bmp.h)))
+        bmpArray++;
+        if((bmpArray->surface = makeRGBSurface((bmpArray - 1)->w, (bmpArray - 1)->h)))
         {
-            SDL_SetColorKey(bmp32.surface.get(), SDL_TRUE, SDL_MapRGB(bmp32.surface->format, 0, 0, 0));
-            CSurface::Draw(*bmp32.surface, bmp.surface);
+            SDL_SetColorKey(bmpArray->surface.get(), SDL_TRUE, SDL_MapRGB(bmpArray->surface->format, 0, 0, 0));
+            CSurface::Draw(bmpArray->surface, (bmpArray - 1)->surface);
         } else
-            --bmpWriteIdx;
+            bmpArray--;
     }
 
     // we are finished, the surface is filled
+    // increment bmpArray for the next picture
+    bmpArray++;
+
     return true;
 }
 
@@ -554,6 +508,8 @@ bool CFile::read_bob02(FILE* fp)
     Uint8 endmark;
 
     // Pic-Data
+    // start adresses of picture lines in the file (offsets)
+    Uint16* starts;
     // starting point for start adresses (starting_point + starts[i] = beginning of i. picture line)
     Uint32 starting_point;
     // number of following colored pixels in data block
@@ -563,19 +519,16 @@ bool CFile::read_bob02(FILE* fp)
     // color value for read pixel
     Uint8 color_value;
 
-    // the picture read into this entry of the global picture array
-    auto& bmp = global::bmpArray.at(bmpWriteIdx);
-
     // coordinate for zeropoint x (2 Bytes)
-    CHECK_READ(libendian::le_read_s(&(bmp.nx), fp));
+    CHECK_READ(libendian::le_read_us(&(bmpArray->nx), fp));
     // coordinate for zeropoint y (2 Bytes)
-    CHECK_READ(libendian::le_read_s(&(bmp.ny), fp));
+    CHECK_READ(libendian::le_read_us(&(bmpArray->ny), fp));
     // skip unknown data (4x 1 Byte)
     fseek(fp, 4, SEEK_CUR);
     // width of picture (2 Bytes)
-    CHECK_READ(libendian::le_read_us(&(bmp.w), fp));
+    CHECK_READ(libendian::le_read_us(&(bmpArray->w), fp));
     // height of picture (2 Bytes)
-    CHECK_READ(libendian::le_read_us(&(bmp.h), fp));
+    CHECK_READ(libendian::le_read_us(&(bmpArray->h), fp));
     // skip unknown data (1x 2 Bytes)
     fseek(fp, 2, SEEK_CUR);
     // length of data block (1x 4 Bytes)
@@ -584,29 +537,29 @@ bool CFile::read_bob02(FILE* fp)
     starting_point = ftell(fp);
     next_entry = starting_point + length;
 
-    // if we only want to read a palette don't claim slot and set the filepointer to the next entry
+    // if we only want to read a palette at the moment (loadPAL == 1) so skip this and set the filepointer to the next
+    // entry
     if(loadPAL)
     {
         fseek(fp, (long int)next_entry, SEEK_SET);
         return true;
     }
-    ++bmpWriteIdx;
 
     // array for start addresses of picture lines
-    std::vector<uint16_t> starts(bmp.h);
+    starts = new Uint16[bmpArray->h];
 
     // read start addresses
-    for(int y = 0; y < bmp.h; y++)
+    for(int y = 0; y < bmpArray->h; y++)
         CHECK_READ(libendian::le_read_us(&starts[y], fp));
 
     // now we are ready to read the picture lines and fill the surface, so lets create one
-    if((bmp.surface = makePalSurface(bmp.w, bmp.h, global::palArray.at(palActualIdx))) == nullptr)
+    if((bmpArray->surface = makePalSurface(bmpArray->w, bmpArray->h, palActual->colors)) == nullptr)
         return false;
-    SDL_SetColorKey(bmp.surface.get(), SDL_TRUE, SDL_MapRGB(bmp.surface->format, 0, 0, 0));
-    // SDL_setAlpha(bmp.surface, SDL_SRCALPHA, 128);
+    SDL_SetColorKey(bmpArray->surface.get(), SDL_TRUE, SDL_MapRGB(bmpArray->surface->format, 0, 0, 0));
+    // SDL_setAlpha(bmpArray->surface, SDL_SRCALPHA, 128);
 
     // main loop for reading picture lines
-    for(Position pos{0, 0}; pos.y < bmp.h; pos.y++)
+    for(Position pos{0, 0}; pos.y < bmpArray->h; pos.y++)
     {
         // set fp to the needed offset (where the picture line starts)
         fseek(fp, starting_point + (Uint32)starts[pos.y], SEEK_SET);
@@ -614,7 +567,7 @@ bool CFile::read_bob02(FILE* fp)
         // loop for reading pixels of the actual picture line
         //(cause of a kind of RLE-Compression we cannot read the pixels sequentially)
         //'x' will be incremented WITHIN the loop
-        for(pos.x = 0; pos.x < bmp.w;)
+        for(pos.x = 0; pos.x < bmpArray->w;)
         {
             // number of following colored pixels (1 Byte)
             CHECK_READ(libendian::read(&count_color, 1, fp));
@@ -625,7 +578,7 @@ bool CFile::read_bob02(FILE* fp)
                 // read color value (1 Byte)
                 CHECK_READ(libendian::read(&color_value, 1, fp));
                 // draw
-                CSurface::DrawPixel_Color(*bmp.surface, pos, (Uint32)color_value);
+                CSurface::DrawPixel_Color(bmpArray->surface.get(), pos, (Uint32)color_value);
             }
 
             // number of transparent pixels to draw now (1 Byte)
@@ -634,7 +587,7 @@ bool CFile::read_bob02(FILE* fp)
             // loop for drawing the transparent pixels to the surface
             for(int k = 0; k < count_trans; k++, pos.x++)
             {
-                CSurface::DrawPixel_RGBA(*bmp.surface, pos, 0, 0, 0, 0);
+                CSurface::DrawPixel_RGBA(bmpArray->surface.get(), pos, 0, 0, 0, 0);
             }
         }
 
@@ -658,31 +611,52 @@ bool CFile::read_bob02(FILE* fp)
         fseek(fp, (long int)next_entry, SEEK_SET);
         return false;
     }
+
+    // increment bmpArray for the next picture
+    bmpArray++;
+
+    delete[] starts;
+
     return true;
 }
 
-bool CFile::skip_bob03(FILE* fp)
+bool CFile::read_bob03(FILE* fp)
 {
-    // skip x- and y-spacing (2x 1 Byte)
+    // temporary skip x- and y-spacing (2x 1 Byte) --> we will handle this later
     fseek(fp, 2, SEEK_CUR);
 
-    // one bobtype04 picture for each of the 115 font characters
+    // read bobtype04 115 times (for 115 ansi chars)
     for(int i = 1; i <= 115; i++)
     {
+        // bobtype of the entry
         Uint16 bobtype;
+        // following data blocks are bobtype04 for some ascii chars, bobtype is repeated at the beginning of each data
+        // block
         CHECK_READ(libendian::le_read_us(&bobtype, fp));
 
-        // pictures may be separated by zero padding
-        while(bobtype == 0)
-            CHECK_READ(libendian::le_read_us(&bobtype, fp));
+        // bobtype should be 04. if not, it's possible that there are a lot of zeros till the next block begins
         if(bobtype != BOBTYPE04)
-            return false;
+        {
+            // read the zeros (2 Bytes for each zero)
+            while(bobtype == 0)
+                CHECK_READ(libendian::le_read_us(&bobtype, fp));
 
-        // skip zeropoint, unknown data, width, height and unknown data (14 Bytes) up to the length of the pixel data
-        fseek(fp, 14, SEEK_CUR);
-        Uint32 length;
-        CHECK_READ(libendian::le_read_ui(&length, fp));
-        fseek(fp, static_cast<long>(length), SEEK_CUR);
+            // at the end of all the zeros --> if bobtype is STILL NOT 04, an error has occured
+            if(bobtype != BOBTYPE04)
+                return false;
+        }
+
+        // now read the picture for each player color
+        const auto offset = ftell(fp);
+        constexpr std::array<int, 7> player_colors{
+          PLAYER_BLUE, PLAYER_RED, PLAYER_ORANGE, PLAYER_GREEN, PLAYER_MINTGREEN, PLAYER_YELLOW, PLAYER_RED_BRIGHT,
+        };
+        for(const int player_color : player_colors)
+        {
+            fseek(fp, offset, SEEK_SET);
+            if(!read_bob04(fp, player_color))
+                return false;
+        }
     }
 
     return true;
@@ -698,24 +672,23 @@ bool CFile::read_bob04(FILE* fp, int player_color)
     // Pic-Data
     //'shift' (1 Byte) --> to decide what pixels and how many we have to draw
     Uint8 shift;
+    // start adresses of picture lines in the file (offsets)
+    Uint16* starts;
     // starting point for start adresses (starting_point + starts[i] = beginning of i. picture line)
     Uint32 starting_point;
     // color value for read pixel
     Uint8 color_value;
 
-    // the picture read into this entry of the global picture array
-    auto& bmp = global::bmpArray.at(bmpWriteIdx);
-
     // coordinate for zeropoint x (2 Bytes)
-    CHECK_READ(libendian::le_read_s(&(bmp.nx), fp));
+    CHECK_READ(libendian::le_read_us(&(bmpArray->nx), fp));
     // coordinate for zeropoint y (2 Bytes)
-    CHECK_READ(libendian::le_read_s(&(bmp.ny), fp));
+    CHECK_READ(libendian::le_read_us(&(bmpArray->ny), fp));
     // skip unknown data (4x 1 Byte)
     fseek(fp, 4, SEEK_CUR);
     // width of picture (2 Bytes)
-    CHECK_READ(libendian::le_read_us(&(bmp.w), fp));
+    CHECK_READ(libendian::le_read_us(&(bmpArray->w), fp));
     // heigth of picture (2 Bytes)
-    CHECK_READ(libendian::le_read_us(&(bmp.h), fp));
+    CHECK_READ(libendian::le_read_us(&(bmpArray->h), fp));
     // skip unknown data (1x 2 Bytes)
     fseek(fp, 2, SEEK_CUR);
     // length of datablock (1x 4 Bytes)
@@ -724,29 +697,29 @@ bool CFile::read_bob04(FILE* fp, int player_color)
     starting_point = ftell(fp);
     next_entry = starting_point + length;
 
-    // if we only want to read a palette don't claim slot and set the filepointer to the next entry
+    // if we only want to read a palette at the moment (loadPAL == 1) so skip this and set the filepointer to the next
+    // entry
     if(loadPAL)
     {
         fseek(fp, (long int)next_entry, SEEK_SET);
         return true;
     }
-    ++bmpWriteIdx;
 
     // array for start addresses of picture lines
-    std::vector<uint16_t> starts(bmp.h);
+    starts = new Uint16[bmpArray->h];
 
     // read start addresses
-    for(int y = 0; y < bmp.h; y++)
+    for(int y = 0; y < bmpArray->h; y++)
         CHECK_READ(libendian::le_read_us(&starts[y], fp));
 
     // now we are ready to read the picture lines and fill the surface, so lets create one
-    if((bmp.surface = makePalSurface(bmp.w, bmp.h, global::palArray.at(palActualIdx))) == nullptr)
+    if((bmpArray->surface = makePalSurface(bmpArray->w, bmpArray->h, palActual->colors)) == nullptr)
         return false;
 
-    SDL_SetColorKey(bmp.surface.get(), SDL_TRUE, SDL_MapRGB(bmp.surface->format, 0, 0, 0));
+    SDL_SetColorKey(bmpArray->surface.get(), SDL_TRUE, SDL_MapRGB(bmpArray->surface->format, 0, 0, 0));
 
     // main loop for reading picture lines
-    for(Position pos{0, 0}; pos.y < bmp.h; pos.y++)
+    for(Position pos{0, 0}; pos.y < bmpArray->h; pos.y++)
     {
         // set fp to the needed offset (where the picture line starts)
         fseek(fp, starting_point + (Uint32)starts[pos.y], SEEK_SET);
@@ -754,7 +727,7 @@ bool CFile::read_bob04(FILE* fp, int player_color)
         // loop for reading pixels of the actual picture line
         //(cause of a kind of RLE-Compression we cannot read the pixels sequentially)
         //'x' will be incremented WITHIN the loop
-        for(pos.x = 0; pos.x < bmp.w;)
+        for(pos.x = 0; pos.x < bmpArray->w;)
         {
             // read our 'shift' (1 Byte)
             CHECK_READ(libendian::read(&shift, 1, fp));
@@ -763,7 +736,7 @@ bool CFile::read_bob04(FILE* fp, int player_color)
             {
                 for(int i = 1; i <= shift; i++, pos.x++)
                 {
-                    CSurface::DrawPixel_RGBA(*bmp.surface, pos, 0, 0, 0, 0);
+                    CSurface::DrawPixel_RGBA(bmpArray->surface.get(), pos, 0, 0, 0, 0);
                 }
             } else if(shift < 0x81)
             {
@@ -771,7 +744,7 @@ bool CFile::read_bob04(FILE* fp, int player_color)
 
                 for(int i = 1; i <= shift - 0x40; i++, pos.x++)
                 {
-                    CSurface::DrawPixel_Color(*bmp.surface, pos, /*0x80 - 0x40*/ +(Uint32)color_value);
+                    CSurface::DrawPixel_Color(bmpArray->surface.get(), pos, /*0x80 - 0x40*/ +(Uint32)color_value);
                 }
             } else if(shift < 0xC1)
             {
@@ -779,7 +752,7 @@ bool CFile::read_bob04(FILE* fp, int player_color)
 
                 for(int i = 1; i <= shift - 0x80; i++, pos.x++)
                 {
-                    CSurface::DrawPixel_Color(*bmp.surface, pos, player_color + (Uint32)color_value);
+                    CSurface::DrawPixel_Color(bmpArray->surface.get(), pos, player_color + (Uint32)color_value);
                 }
             } else // if (shift > 0xC0)
             {
@@ -787,7 +760,7 @@ bool CFile::read_bob04(FILE* fp, int player_color)
 
                 for(int i = 1; i <= shift - 0xC0; i++, pos.x++)
                 {
-                    CSurface::DrawPixel_Color(*bmp.surface, pos, (Uint32)color_value);
+                    CSurface::DrawPixel_Color(bmpArray->surface.get(), pos, (Uint32)color_value);
                 }
             }
         }
@@ -802,6 +775,11 @@ bool CFile::read_bob04(FILE* fp, int player_color)
         // return false;
     }
 
+    // increment bmpArray for the next picture
+    bmpArray++;
+
+    delete[] starts;
+
     return true;
 }
 
@@ -809,114 +787,28 @@ bool CFile::read_bob05(FILE* fp)
 {
     // skip: unknown data (1x 2 Bytes)
     fseek(fp, 2, SEEK_CUR);
-    global::palArray.at(palWriteIdx++) = readPaletteData(fp);
+
+    for(auto& color : palArray->colors)
+    {
+        CHECK_READ(libendian::read(&(color.r), 1, fp));
+        CHECK_READ(libendian::read(&(color.g), 1, fp));
+        CHECK_READ(libendian::read(&(color.b), 1, fp));
+        color.a = 255;
+    }
+
+    palArray++;
+
     return true;
 }
 
-bool CFile::read_bob07(FILE* fp)
+void CFile::skip_bob07(FILE* fp)
 {
-    // length of data block
-    Uint32 length;
-    // endmark - to test, if a data block has correctly read
-    Uint8 endmark;
-
-    // Pic-Data
-    // number of half-transparent black pixels in data block
-    Uint8 count_black;
-    // number of transparent pixels
-    Uint8 count_trans;
-
-    // the shadow read into this entry of the global shadow array
-    auto& shadow = global::shadowArray.at(shadowWriteIdx);
-
-    // coordinate for zeropoint x (2 Bytes)
-    CHECK_READ(libendian::le_read_s(&(shadow.nx), fp));
-    // coordinate for zeropoint y (2 Bytes)
-    CHECK_READ(libendian::le_read_s(&(shadow.ny), fp));
-    // skip unknown data (4x 1 Byte)
-    fseek(fp, 4, SEEK_CUR);
-    // width of picture (2 Bytes)
-    CHECK_READ(libendian::le_read_us(&(shadow.w), fp));
-    // heigth of picture (2 Bytes)
-    CHECK_READ(libendian::le_read_us(&(shadow.h), fp));
-    // skip unknown data (1x 2 Bytes)
-    fseek(fp, 2, SEEK_CUR);
-    // length of datablock (1x 4 Bytes)
-    CHECK_READ(libendian::le_read_ui(&length, fp));
-    // fp points now ON the first start adress, so "actual position + length = first offset of next entry in the file"
-    // starting point for start adresses (starting_point + starts[i] = beginning of i. picture line)
-    Uint32 starting_point = ftell(fp);
-    // offset of next entry in file
-    Uint32 next_entry = starting_point + length;
-
-    // if we only want to read a palette don't claim entry and set the filepointer to the next entry
-    if(loadPAL)
-    {
-        fseek(fp, (long int)next_entry, SEEK_SET);
-        return true;
-    }
-    ++shadowWriteIdx;
-
-    // start adresses of picture lines in the file (offsets)
-    std::vector<uint16_t> starts(shadow.h);
-
-    // read start addresses
-    for(int y = 0; y < shadow.h; y++)
-        CHECK_READ(libendian::le_read_us(&starts[y], fp));
-
-    // now we are ready to read the picture lines and fill the surface, so lets create one
-    // Use an RGBA surface so alpha values (0x40 shadow, 0x00 transparent) are preserved for blending
-    if((shadow.surface = makeRGBSurface(shadow.w, shadow.h, true)) == nullptr)
-        return false;
-
-    // main loop for reading picture lines
-    for(Position pos{0, 0}; pos.y < shadow.h; pos.y++)
-    {
-        // set fp to the needed offset (where the picture line starts)
-        fseek(fp, starting_point + (Uint32)starts[pos.y], SEEK_SET);
-
-        // loop for reading pixels of the actual picture line
-        //(cause of a kind of RLE-Compression we cannot read the pixels sequentially)
-        //'x' will be incremented WITHIN the loop
-        for(pos.x = 0; pos.x < shadow.w;)
-        {
-            // number of half-transparent black (alpha value = 0x40) pixels (1 Byte)
-            CHECK_READ(libendian::read(&count_black, 1, fp));
-
-            // loop for drawing the black pixels to the surface
-            for(int k = 0; k < count_black; k++, pos.x++)
-            {
-                // draw
-                CSurface::DrawPixel_RGBA(*shadow.surface, pos, 0, 0, 0, 0x40);
-            }
-
-            // number of transparent pixels to skip (surface is zero-initialized / transparent)
-            CHECK_READ(libendian::read(&count_trans, 1, fp));
-            pos.x += count_trans;
-        }
-
-        // the end of line should be 0xFF, otherwise an error has occurred (1 Byte)
-        CHECK_READ(libendian::read(&endmark, 1, fp));
-        if(endmark != 0xFF)
-            return false;
-    }
-
-    // at the end of the block (after the last line) there should be another 0xFF, otherwise an error has occurred (1
-    // Byte)
-    CHECK_READ(libendian::read(&endmark, 1, fp));
-    if(endmark != 0xFF)
-        return false;
-
-    // we are finished, the surface is filled
-    // fp should now point to the first offset of the next entry, this is the last check if this is REALLY the RIGHT
-    // position
-    if(ftell(fp) != (long int)next_entry)
-    {
-        fseek(fp, (long int)next_entry, SEEK_SET);
-        return false;
-    }
-
-    return true;
+    // zeropoint x and y, unknown data, width and height, unknown data
+    constexpr long headerSize = 2 * 2 + 4 + 2 * 2 + 2;
+    fseek(fp, headerSize, SEEK_CUR);
+    Uint32 dataLength;
+    CHECK_READ(libendian::le_read_ui(&dataLength, fp));
+    fseek(fp, dataLength, SEEK_CUR);
 }
 
 bool CFile::read_bob14(FILE* fp)
@@ -932,9 +824,6 @@ bool CFile::read_bob14(FILE* fp)
     // color value for read pixel
     Uint8 color_value;
 
-    // the picture read into this entry of the global picture array
-    auto& bmp = global::bmpArray.at(bmpWriteIdx);
-
     // skip unknown data (1x 2 Bytes)
     fseek(fp, 2, SEEK_CUR);
     // length of datablock (1x 4 Bytes)
@@ -944,47 +833,50 @@ bool CFile::read_bob14(FILE* fp)
     // jump to first offset after data block
     fseek(fp, length, SEEK_CUR);
     // coordinate for zero point x (2 Bytes)
-    CHECK_READ(libendian::le_read_s(&(bmp.nx), fp));
+    CHECK_READ(libendian::le_read_us(&(bmpArray->nx), fp));
     // coordinate for zero point y (2 Bytes)
-    CHECK_READ(libendian::le_read_s(&(bmp.ny), fp));
+    CHECK_READ(libendian::le_read_us(&(bmpArray->ny), fp));
     // width of picture (2 Bytes)
-    CHECK_READ(libendian::le_read_us(&(bmp.w), fp));
+    CHECK_READ(libendian::le_read_us(&(bmpArray->w), fp));
     // heigth of picture (2 Bytes)
-    CHECK_READ(libendian::le_read_us(&(bmp.h), fp));
+    CHECK_READ(libendian::le_read_us(&(bmpArray->h), fp));
     // skip unknown data (8x 1 Byte)
     fseek(fp, 8, SEEK_CUR);
 
     // fp points now ON the first adress of the next entry in the file
     next_entry = ftell(fp);
 
-    // if we only want to read a palette don't claim slot and leave the filepointer at the next entry
+    // if we only want to read a palette at the moment (loadPAL == 1) so skip this and let fp on the adress of the next
+    // entry
     if(loadPAL)
         return true;
-    ++bmpWriteIdx;
 
     // now we are ready to read the picture lines and fill the surface, so lets create one
-    if((bmp.surface = makePalSurface(bmp.w, bmp.h, global::palArray.at(palActualIdx))) == nullptr)
+    if((bmpArray->surface = makePalSurface(bmpArray->w, bmpArray->h, palActual->colors)) == nullptr)
         return false;
 
     // set fp to back to the first offset of data block
     fseek(fp, data_start, SEEK_SET);
 
     // main loop for reading picture lines
-    for(Position pos{0, 0}; pos.y < bmp.h; pos.y++)
+    for(Position pos{0, 0}; pos.y < bmpArray->h; pos.y++)
     {
         // loop for reading pixels of the actual picture line
-        for(pos.x = 0; pos.x < bmp.w; pos.x++)
+        for(pos.x = 0; pos.x < bmpArray->w; pos.x++)
         {
             // read color value (1 Byte)
             CHECK_READ(libendian::read(&color_value, 1, fp));
             // draw
-            CSurface::DrawPixel_Color(*bmp.surface, pos, (Uint32)color_value);
+            CSurface::DrawPixel_Color(bmpArray->surface.get(), pos, (Uint32)color_value);
         }
     }
 
     // we are finished, the surface is filled
     // fp should now point to nx again, so set it to the next entry in the file
     fseek(fp, (long int)next_entry, SEEK_SET);
+
+    // increment bmpArray for the next picture
+    bmpArray++;
 
     return true;
 }

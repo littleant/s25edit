@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "MapFile.h"
-#include "CMap.h"
 #include "S2Layers.h"
+#include "defines.h"
 #include <libsiedler2/ArchivItem_Map.h>
 #include <libsiedler2/ArchivItem_Map_Header.h>
 #include <libsiedler2/ErrorCodes.h>
@@ -126,12 +126,6 @@ MapSaveResult saveMapFile(const bfs::path& filepath, const bobMAP& map)
         auto& values = fileMap.getLayer(layer);
         for(size_t i = 0; i < map.vertex.size(); i++)
             values[i] = map.vertex[i].*member;
-    }
-    // Maps of other landscapes can't contain the second lava of the wasteland
-    for(const MapLayer layer : {MapLayer::Terrain1, MapLayer::Terrain2})
-    {
-        for(auto& texture : fileMap.getLayer(layer))
-            texture = getLandscapeTexture(map, texture);
     }
     calcS2Layers(fileMap);
     MapSaveResult result;

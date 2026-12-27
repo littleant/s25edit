@@ -8,7 +8,7 @@
 #include "../globals.h"
 #include "CollisionDetection.h"
 
-CPicture::CPicture(void callback(int), int clickedParam, Position pos, int picture, Extent maxSize) : pos_(pos)
+CPicture::CPicture(void callback(int), int clickedParam, Position pos, int picture) : pos_(pos)
 {
     marked = false;
     clicked = false;
@@ -18,15 +18,6 @@ CPicture::CPicture(void callback(int), int clickedParam, Position pos, int pictu
         this->picture_ = 0;
     this->size_.x = global::bmpArray[picture].w;
     this->size_.y = global::bmpArray[picture].h;
-    if(maxSize.x > 0)
-    {
-        const Extent originalSize = size_;
-        if(size_.x > maxSize.x)
-            size_ = Extent(maxSize.x, originalSize.y * maxSize.x / originalSize.x);
-        if(size_.y > maxSize.y)
-            size_ = Extent(originalSize.x * maxSize.y / originalSize.y, maxSize.y);
-        pos_ += Position(maxSize - size_) / 2;
-    }
     mouseArea_ = Rect(pos_, size_);
     this->callback = callback;
     this->clickedParam = clickedParam;
@@ -66,10 +57,9 @@ bool CPicture::onMouseButton(const SDL_MouseButtonEvent& button)
             clicked = true;
         } else if(button.state == SDL_RELEASED)
         {
-            const bool pressedHere = clicked;
             clicked = false;
-            // Click only if the button was pressed and released over the picture
-            if(marked && pressedHere && callback)
+            // if mouse button is released ON the PICTURE (marked = true), then do the callback
+            if(marked && callback)
             {
                 callback(clickedParam);
                 return true;
@@ -81,6 +71,5 @@ bool CPicture::onMouseButton(const SDL_MouseButtonEvent& button)
 
 void CPicture::draw(Position parentOrigin) const
 {
-    const bool isShrunk = size_.x != global::bmpArray[picture_].w;
-    getBmpTexture(picture_, isShrunk).draw(Rect(parentOrigin + pos_, size_));
+    getBmpTexture(picture_).draw(parentOrigin + pos_);
 }

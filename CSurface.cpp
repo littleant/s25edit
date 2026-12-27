@@ -22,19 +22,24 @@
 static bool sgeLockOff = (sge_Lock_OFF(), true);
 
 namespace {
+const TerrainDesc* getTerrainDesc(const bobMAP& map, Uint8 rawTextureId)
+{
+    // Lower 6 bits: terrain, upper 2 bits: flags (RSU: 0x40 harbor, USD: 0x40 mountain road, 0x80 border)
+    const Uint8 s2Id = rawTextureId & 0x3F;
+    if(s2Id < map.s2IdToTerrain.size())
+    {
+        const auto idx = map.s2IdToTerrain[s2Id];
+        if(idx)
+            return &global::worldDesc.get(idx);
+    }
+    return nullptr;
+}
+
 /// Returns the position inside the map that shows the same point of the repeated map as `pos`, which may lie up to one
 /// map size outside the map.
 Position wrapIntoMap(const bobMAP& map, Position pos)
 {
     return Position((pos.x + map.width) % map.width, (pos.y + map.height) % map.height);
-}
-
-/// Frame of a swaying tree. A tree sways at one of six speeds depending on its position, so neighboring trees don't
-/// move in sync.
-unsigned getTreeFrame(const MapNode& node, unsigned treeType)
-{
-    const unsigned duration = 630 * (7 - node.VertexX % 2) / (3 + node.VertexY % 3); // in ms, for all 8 frames
-    return CSurface::GetAnimationFrame(8, duration, node.VertexX * node.VertexY * 10 * treeType);
 }
 } // namespace
 
@@ -51,7 +56,7 @@ SDL_Rect rect2SDL_Rect(const Rect& rect)
     return result;
 }
 
-void DrawPreCalcFadedTexturedTrigon(SDL_Surface& dest, const Point16& p1, const Point16& p2, const Point16& p3,
+void DrawPreCalcFadedTexturedTrigon(SDL_Surface* dest, const Point16& p1, const Point16& p2, const Point16& p3,
                                     SDL_Surface* source, const SDL_Rect& rect, Uint16 I1, Uint16 I2,
                                     Uint8 PreCalcPalettes[][256])
 {
@@ -60,11 +65,11 @@ void DrawPreCalcFadedTexturedTrigon(SDL_Surface& dest, const Point16& p1, const 
     Sint16 bottom = rect.y + rect.h - 1;
     Uint32 colorKey;
     const int keycount = (SDL_GetColorKey(source, &colorKey) < 0) ? 0 : 1;
-    sge_PreCalcFadedTexturedTrigonColorKeys(&dest, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, source, rect.x, rect.y, right,
+    sge_PreCalcFadedTexturedTrigonColorKeys(dest, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, source, rect.x, rect.y, right,
                                             rect.y, middle, bottom, I1, I2, I2, PreCalcPalettes, &colorKey, keycount);
 }
 
-void DrawFadedTexturedTrigon(SDL_Surface& dest, const Point16& p1, const Point16& p2, const Point16& p3,
+void DrawFadedTexturedTrigon(SDL_Surface* dest, const Point16& p1, const Point16& p2, const Point16& p3,
                              SDL_Surface* source, const SDL_Rect& rect, Sint32 I1, Sint32 I2)
 {
     Sint16 right = rect.x + rect.w - 1;
@@ -72,16 +77,16 @@ void DrawFadedTexturedTrigon(SDL_Surface& dest, const Point16& p1, const Point16
     Sint16 bottom = rect.y + rect.h - 1;
     Uint32 colorKey;
     const int keycount = (SDL_GetColorKey(source, &colorKey) < 0) ? 0 : 1;
-    sge_FadedTexturedTrigonColorKeys(&dest, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, source, rect.x, rect.y, right, rect.y,
+    sge_FadedTexturedTrigonColorKeys(dest, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, source, rect.x, rect.y, right, rect.y,
                                      middle, bottom, I1, I2, I2, &colorKey, keycount);
 }
 } // namespace
 
 bool CSurface::drawTextures = false;
 
-bool CSurface::Draw(SDL_Surface& Surf_Dest, SDL_Surface* Surf_Src, int X, int Y)
+bool CSurface::Draw(SDL_Surface* Surf_Dest, SDL_Surface* Surf_Src, int X, int Y)
 {
-    if(!Surf_Src)
+    if(!Surf_Dest || !Surf_Src)
         return false;
 
     SDL_Rect DestR;
@@ -89,24 +94,29 @@ bool CSurface::Draw(SDL_Surface& Surf_Dest, SDL_Surface* Surf_Src, int X, int Y)
     DestR.x = X;
     DestR.y = Y;
 
-    SDL_BlitSurface(Surf_Src, nullptr, &Surf_Dest, &DestR);
+    SDL_BlitSurface(Surf_Src, nullptr, Surf_Dest, &DestR);
 
     return true;
 }
 
-bool CSurface::Draw(SDL_Surface& Surf_Dest, SdlSurface& Surf_Src, int X, int Y)
+bool CSurface::Draw(SDL_Surface* Surf_Dest, SdlSurface& Surf_Src, int X, int Y)
 {
     return Draw(Surf_Dest, Surf_Src.get(), X, Y);
 }
 
-bool CSurface::Draw(SDL_Surface& Surf_Dest, SdlSurface& Surf_Src, Position pos)
+bool CSurface::Draw(SdlSurface& Surf_Dest, SdlSurface& Surf_Src, Position pos)
 {
-    return Draw(Surf_Dest, Surf_Src.get(), pos.x, pos.y);
+    return Draw(Surf_Dest.get(), Surf_Src.get(), pos.x, pos.y);
 }
 
-bool CSurface::Draw(SDL_Surface& Surf_Dest, SDL_Surface* Surf_Src, int X, int Y, int angle)
+bool CSurface::Draw(SdlSurface& Surf_Dest, SDL_Surface* Surf_Src, int X, int Y)
 {
-    if(!Surf_Src)
+    return Draw(Surf_Dest.get(), Surf_Src, X, Y);
+}
+
+bool CSurface::Draw(SDL_Surface* Surf_Dest, SDL_Surface* Surf_Src, int X, int Y, int angle)
+{
+    if(!Surf_Dest || !Surf_Src)
         return false;
 
     if(angle != 90 && angle != 180 && angle != 270)
@@ -158,20 +168,20 @@ bool CSurface::Draw(SDL_Surface& Surf_Dest, SDL_Surface* Surf_Src, int X, int Y,
     SDL_UnlockSurface(rotated);
     SDL_UnlockSurface(Surf_Src);
     SDL_Rect dst = {(Sint16)X, (Sint16)Y, 0, 0};
-    SDL_BlitSurface(rotated, nullptr, &Surf_Dest, &dst);
+    SDL_BlitSurface(rotated, nullptr, Surf_Dest, &dst);
     SDL_FreeSurface(rotated);
 
     return true;
 }
 
-bool CSurface::Draw(SDL_Surface& Surf_Dest, SdlSurface& Surf_Src, int X, int Y, int angle)
+bool CSurface::Draw(SdlSurface& Surf_Dest, SdlSurface& Surf_Src, int X, int Y, int angle)
 {
-    return Draw(Surf_Dest, Surf_Src.get(), X, Y, angle);
+    return Draw(Surf_Dest.get(), Surf_Src.get(), X, Y, angle);
 }
 
-bool CSurface::Draw(SDL_Surface& Surf_Dest, SDL_Surface* Surf_Src, Position dest, Position srcOffset, Extent srcSize)
+bool CSurface::Draw(SDL_Surface* Surf_Dest, SDL_Surface* Surf_Src, Position dest, Position srcOffset, Extent srcSize)
 {
-    if(!Surf_Src)
+    if(!Surf_Dest || !Surf_Src)
         return false;
 
     SDL_Rect DestR;
@@ -186,20 +196,25 @@ bool CSurface::Draw(SDL_Surface& Surf_Dest, SDL_Surface* Surf_Src, Position dest
     SrcR.w = static_cast<int>(srcSize.x);
     SrcR.h = static_cast<int>(srcSize.y);
 
-    SDL_BlitSurface(Surf_Src, &SrcR, &Surf_Dest, &DestR);
+    SDL_BlitSurface(Surf_Src, &SrcR, Surf_Dest, &DestR);
 
     return true;
 }
 
-// this is the example function from the SDL-documentation to draw pixels
-void CSurface::DrawPixel_Color(SDL_Surface& screen, Position pos, Uint32 color)
+bool CSurface::Draw(SDL_Surface* Surf_Dest, SdlSurface& Surf_Src, Position dest, Position srcOffset, Extent srcSize)
 {
-    int bpp = screen.format->BytesPerPixel;
-    /* Here p is the address to the pixel we want to retrieve */
-    Uint8* p = (Uint8*)screen.pixels + static_cast<int>(pos.y) * screen.pitch + static_cast<int>(pos.x) * bpp;
+    return Draw(Surf_Dest, Surf_Src.get(), dest, srcOffset, srcSize);
+}
 
-    if(SDL_MUSTLOCK(&screen))
-        SDL_LockSurface(&screen);
+// this is the example function from the SDL-documentation to draw pixels
+void CSurface::DrawPixel_Color(SDL_Surface* screen, Position pos, Uint32 color)
+{
+    int bpp = screen->format->BytesPerPixel;
+    /* Here p is the address to the pixel we want to retrieve */
+    Uint8* p = (Uint8*)screen->pixels + static_cast<int>(pos.y) * screen->pitch + static_cast<int>(pos.x) * bpp;
+
+    if(SDL_MUSTLOCK(screen))
+        SDL_LockSurface(screen);
 
     switch(bpp)
     {
@@ -224,110 +239,52 @@ void CSurface::DrawPixel_Color(SDL_Surface& screen, Position pos, Uint32 color)
         case 4: *(Uint32*)p = color; break;
     }
 
-    if(SDL_MUSTLOCK(&screen))
-        SDL_UnlockSurface(&screen);
+    if(SDL_MUSTLOCK(screen))
+        SDL_UnlockSurface(screen);
 }
 
-void CSurface::DrawPixel_RGBA(SDL_Surface& screen, Position pos, Uint8 R, Uint8 G, Uint8 B, Uint8 A)
+// this is the example function from the sdl-documentation to draw pixels
+void CSurface::DrawPixel_RGB(SDL_Surface* screen, Position pos, Uint8 R, Uint8 G, Uint8 B)
 {
-    DrawPixel_Color(screen, pos, SDL_MapRGBA(screen.format, R, G, B, A));
+    DrawPixel_Color(screen, pos, SDL_MapRGB(screen->format, R, G, B));
 }
 
-float CSurface::GetZoomFactor()
+void CSurface::DrawPixel_RGBA(SDL_Surface* screen, Position pos, Uint8 R, Uint8 G, Uint8 B, Uint8 A)
 {
-    return static_cast<float>(triangleWidth) / TRIANGLE_WIDTH_DEFAULT;
+    DrawPixel_Color(screen, pos, SDL_MapRGBA(screen->format, R, G, B, A));
 }
 
-unsigned CSurface::GetAnimationFrame(unsigned frameCount, unsigned durationMs, unsigned offset)
+Uint32 CSurface::GetPixel(SDL_Surface* surface, Position pos)
 {
-    return (SDL_GetTicks() % durationMs * frameCount / durationMs + offset) % frameCount;
+    int bpp = surface->format->BytesPerPixel;
+    /* Here p is the address to the pixel we want to retrieve */
+    Uint8* p = (Uint8*)surface->pixels + static_cast<int>(pos.y) * surface->pitch + static_cast<int>(pos.x) * bpp;
+    switch(bpp)
+    {
+        case 1: return *p;
+
+        case 2: return *(Uint16*)p;
+
+        case 3:
+            if((SDL_BYTEORDER) == SDL_BIG_ENDIAN)
+                return p[0] << 16 | p[1] << 8 | p[2];
+            else
+                return p[0] | p[1] << 8 | p[2] << 16;
+
+        case 4: return *(Uint32*)p; //-V206
+
+        default: return 0; /* shouldn't happen, but avoids warnings */
+    }
 }
 
 namespace {
-/// Object images (trees, stones, ...) reach at most this many screen pixels beyond their vertex at the current zoom:
-/// The gate image (DATA/MAP00.LST, slot 560) reaches the farthest, 79 pixels above its vertex at the default zoom.
-/// Also draw the objects of triangles this far around the view.
-int getObjectMargin()
-{
-    return static_cast<int>(std::ceil(79 * CSurface::GetZoomFactor()));
-}
-
-/// Returns a copy of `src` scaled by `factor`, sharing its palette and with the same color key.
-/// The pixels are taken relative to `origin` instead of the edges, so that the foot of a swaying tree stays in place
-/// although its animation frames differ in size. `scaledOrigin` is the position of `origin` in the copy.
-SdlSurface makeScaledCopy(SDL_Surface& src, Position origin, Position scaledOrigin, float factor)
-{
-    const int w = std::max(1, scaledOrigin.x + static_cast<int>(std::lround((src.w - origin.x) * factor)));
-    const int h = std::max(1, scaledOrigin.y + static_cast<int>(std::lround((src.h - origin.y) * factor)));
-    SdlSurface dst(SDL_CreateRGBSurfaceWithFormat(0, w, h, src.format->BitsPerPixel, src.format->format));
-    if(!dst)
-        return dst;
-    SDL_SetSurfacePalette(dst.get(), src.format->palette);
-    Uint32 colorKey;
-    if(SDL_GetColorKey(&src, &colorKey) == 0)
-    {
-        SDL_SetColorKey(dst.get(), SDL_TRUE, colorKey);
-        SDL_FillRect(dst.get(), nullptr, colorKey);
-    }
-
-    SDL_LockSurface(&src);
-    SDL_LockSurface(dst.get());
-    const int bpp = src.format->BytesPerPixel;
-    for(int y = 0; y < dst->h; y++)
-    {
-        // Each pixel takes the color of the source pixel under its center
-        const int srcY = static_cast<int>(std::floor(origin.y + (y - scaledOrigin.y + 0.5f) / factor));
-        if(srcY < 0 || srcY >= src.h)
-            continue;
-        for(int x = 0; x < dst->w; x++)
-        {
-            const int srcX = static_cast<int>(std::floor(origin.x + (x - scaledOrigin.x + 0.5f) / factor));
-            if(srcX < 0 || srcX >= src.w)
-                continue;
-            memcpy(static_cast<Uint8*>(dst->pixels) + y * dst->pitch + x * bpp,
-                   static_cast<Uint8*>(src.pixels) + srcY * src.pitch + srcX * bpp, bpp);
-        }
-    }
-    SDL_UnlockSurface(dst.get());
-    SDL_UnlockSurface(&src);
-    return dst;
-}
-
-/// Draws `surface` scaled by `factor`, so that its point `origin` is at `pos`.
-/// `scaled` keeps the scaled copy for the next call.
-void drawScaled(SDL_Surface& display, SDL_Surface* surface, ScaledSurface& scaled, Position pos, Position origin,
-                float factor)
-{
-    if(!surface)
-        return;
-    const Position scaledOrigin(PointF(origin) * factor);
-    if(factor != 1.f)
-    {
-        if(!scaled.surface || scaled.factor != factor || scaled.origin != origin)
-        {
-            scaled.surface = makeScaledCopy(*surface, origin, scaledOrigin, factor);
-            scaled.factor = factor;
-            scaled.origin = origin;
-        }
-        surface = scaled.surface.get();
-    }
-    CSurface::Draw(display, surface, pos.x - scaledOrigin.x, pos.y - scaledOrigin.y);
-}
-
-/// Draws a picture or shadow scaled by `factor`, so that its origin (nx, ny) is at `pos`
-template<typename T>
-void drawScaled(SDL_Surface& display, T& picture, Position pos, float factor)
-{
-    drawScaled(display, picture.surface.get(), picture.scaled, pos, Position(picture.nx, picture.ny), factor);
-}
+/// Object images (trees, stones, ...) reach at most this many screen pixels beyond their vertex, at every zoom level:
+/// The door image (DATA/MAP00.LST, slot 560) reaches the farthest, 79 pixels above its vertex. Also draw the objects
+/// of triangles this far around the view.
+constexpr int objectMarginPx = 79;
 } // namespace
 
-void CSurface::DrawScaled(SDL_Surface& display, bobBMP& picture, Position pos, Position origin, float factor)
-{
-    drawScaled(display, picture.surface.get(), picture.scaled, pos, origin, factor);
-}
-
-void CSurface::DrawTriangleField(SDL_Surface& display, const DisplayRectangle& displayRect, const bobMAP& myMap)
+void CSurface::DrawTriangleField(SDL_Surface* display, const DisplayRectangle& displayRect, const bobMAP& myMap)
 {
     Uint16 width = myMap.width;
     Uint16 height = myMap.height;
@@ -337,9 +294,9 @@ void CSurface::DrawTriangleField(SDL_Surface& display, const DisplayRectangle& d
     if(width < 8 || height < 8)
         return;
 
-    assert(displayRect.left < static_cast<int>(myMap.width_pixel));
+    assert(displayRect.left < myMap.width_pixel);
     assert(displayRect.right > 0);
-    assert(displayRect.top < static_cast<int>(myMap.height_pixel));
+    assert(displayRect.top < myMap.height_pixel);
     assert(displayRect.bottom > 0);
 
     Uint8 maxH = 0;
@@ -361,11 +318,10 @@ void CSurface::DrawTriangleField(SDL_Surface& display, const DisplayRectangle& d
         node.y += floorDiv(y, height) * myMap.height_pixel;
         return node;
     };
-    const int objectMargin = getObjectMargin();
-    const int colStart = floorDiv(displayRect.left - objectMargin, triangleWidth) - 1;
-    const int colEnd = floorDiv(displayRect.right + objectMargin, triangleWidth) + 1;
-    const int rowStart = floorDiv(displayRect.top - loweredTolerance - objectMargin, triangleHeight) - 1;
-    const int rowEnd = floorDiv(displayRect.bottom + raisedTolerance + objectMargin, triangleHeight) + 1;
+    const int colStart = floorDiv(displayRect.left - objectMarginPx, triangleWidth) - 1;
+    const int colEnd = floorDiv(displayRect.right + objectMarginPx, triangleWidth) + 1;
+    const int rowStart = floorDiv(displayRect.top - loweredTolerance - objectMarginPx, triangleHeight) - 1;
+    const int rowEnd = floorDiv(displayRect.bottom + raisedTolerance + objectMarginPx, triangleHeight) + 1;
 
     // draw triangle field
     // NOTE: WE DO THIS TWICE, AT FIRST ONLY TRIANGLE-TEXTURES, AT SECOND THE TEXTURE-BORDERS AND OBJECTS
@@ -401,13 +357,18 @@ enum class BorderPreference
 BorderPreference CalcBorders(const bobMAP& map, Uint8 s2Id1, Uint8 s2Id2, SDL_Rect& borderRect)
 {
     // we have to decide which border to blit, "left or right" or "top or bottom"
-    const TerrainDesc* top = getTerrainDesc(map, s2Id1);
-    const TerrainDesc* bottom = getTerrainDesc(map, s2Id2);
-    assert(top && bottom);
-    if(top == bottom)
+    s2Id1 &= ~(0x40 | 0x80);
+    s2Id2 &= ~(0x40 | 0x80);
+
+    assert(s2Id1 < map.s2IdToTerrain.size());
+    assert(s2Id2 < map.s2IdToTerrain.size());
+
+    DescIdx<TerrainDesc> idxTop = map.s2IdToTerrain[s2Id1];
+    DescIdx<TerrainDesc> idxBottom = map.s2IdToTerrain[s2Id2];
+    if(idxTop == idxBottom)
         return BorderPreference::None;
-    const TerrainDesc& t1 = *top;
-    const TerrainDesc& t2 = *bottom;
+    const TerrainDesc& t1 = global::worldDesc.get(idxTop);
+    const TerrainDesc& t2 = global::worldDesc.get(idxBottom);
     if(t1.edgePriority > t2.edgePriority)
     {
         if(!t1.edgeType)
@@ -440,58 +401,259 @@ bool GetAdjustedPoints(const DisplayRectangle& displayRect, int margin, Point32&
 }
 } // namespace
 
-SDL_Surface& CSurface::GetTileset(MapType type, int bitsPerPixel)
+void CSurface::GetTerrainTextureCoords(MapType mapType, TriangleTerrainType texture, bool isRSU, int texture_move,
+                                       Point16& upper, Point16& left, Point16& right, Point16& upper2, Point16& left2,
+                                       Point16& right2)
 {
-    const bool is8Bit = bitsPerPixel == 8;
-    switch(type)
+    const auto animOffset = Point16(-texture_move, texture_move);
+    switch(texture)
     {
-        case MAP_WASTELAND: return *global::bmpArray[is8Bit ? TILESET_WASTELAND_8BPP : TILESET_WASTELAND_32BPP].surface;
-        case MAP_WINTERLAND:
-            return *global::bmpArray[is8Bit ? TILESET_WINTERLAND_8BPP : TILESET_WINTERLAND_32BPP].surface;
-        case MAP_GREENLAND:
-        default: return *global::bmpArray[is8Bit ? TILESET_GREENLAND_8BPP : TILESET_GREENLAND_32BPP].surface;
+            // in case of USD-Triangle "upper.x" and "upper.y" means "lowerX" and "lowerY"
+        case TRIANGLE_TEXTURE_STEPPE_MEADOW1:
+            upper = Point16(17, 96);
+            left = Point16(0, 126);
+            right = Point16(35, 126);
+            break;
+        case TRIANGLE_TEXTURE_MINING1:
+            upper = Point16(17, 48);
+            left = Point16(0, 78);
+            right = Point16(35, 78);
+            break;
+        case TRIANGLE_TEXTURE_SNOW:
+            if(isRSU)
+            {
+                upper = Point16(17, 0);
+                left = Point16(0, 30);
+                right = Point16(35, 30);
+            } else
+            {
+                upper = Point16(17, 28);
+                left = Point16(0, 0);
+                right = Point16(37, 0);
+            }
+            if(mapType == MAP_WINTERLAND)
+            {
+                if(isRSU)
+                {
+                    upper2 = Point16(231, 61) + animOffset;
+                    left2 = Point16(207, 62) + animOffset;
+                    right2 = Point16(223, 78) + animOffset;
+                } else
+                {
+                    upper2 = Point16(224, 79) + animOffset;
+                    left2 = Point16(232, 62) + animOffset;
+                    right2 = Point16(245, 76) + animOffset;
+                }
+            }
+            break;
+        case TRIANGLE_TEXTURE_SWAMP:
+            upper = Point16(113, 0);
+            left = Point16(96, 30);
+            right = Point16(131, 30);
+            if(mapType == MAP_WINTERLAND)
+            {
+                if(isRSU)
+                {
+                    upper2 = Point16(231, 61) + animOffset;
+                    left2 = Point16(207, 62) + animOffset;
+                    right2 = Point16(223, 78) + animOffset;
+                } else
+                {
+                    upper2 = Point16(224, 79) + animOffset;
+                    left2 = Point16(232, 62) + animOffset;
+                    right2 = Point16(245, 76) + animOffset;
+                }
+            }
+            break;
+        case TRIANGLE_TEXTURE_STEPPE:
+        case TRIANGLE_TEXTURE_STEPPE_:
+        case TRIANGLE_TEXTURE_STEPPE__:
+        case TRIANGLE_TEXTURE_STEPPE___:
+            upper = Point16(65, 0);
+            left = Point16(48, 30);
+            right = Point16(83, 30);
+            break;
+        case TRIANGLE_TEXTURE_WATER:
+        case TRIANGLE_TEXTURE_WATER_:
+        case TRIANGLE_TEXTURE_WATER__:
+            if(isRSU)
+            {
+                upper = Point16(231, 61) + animOffset;
+                left = Point16(207, 62) + animOffset;
+                right = Point16(223, 78) + animOffset;
+            } else
+            {
+                upper = Point16(224, 79) + animOffset;
+                left = Point16(232, 62) + animOffset;
+                right = Point16(245, 76) + animOffset;
+            }
+            break;
+        case TRIANGLE_TEXTURE_MEADOW1:
+            upper = Point16(65, 96);
+            left = Point16(48, 126);
+            right = Point16(83, 126);
+            break;
+        case TRIANGLE_TEXTURE_MEADOW2:
+            upper = Point16(113, 96);
+            left = Point16(96, 126);
+            right = Point16(131, 126);
+            break;
+        case TRIANGLE_TEXTURE_MEADOW3:
+            upper = Point16(161, 96);
+            left = Point16(144, 126);
+            right = Point16(179, 126);
+            break;
+        case TRIANGLE_TEXTURE_MINING2:
+            upper = Point16(65, 48);
+            left = Point16(48, 78);
+            right = Point16(83, 78);
+            break;
+        case TRIANGLE_TEXTURE_MINING3:
+            upper = Point16(113, 48);
+            left = Point16(96, 78);
+            right = Point16(131, 78);
+            break;
+        case TRIANGLE_TEXTURE_MINING4:
+            upper = Point16(161, 48);
+            left = Point16(144, 78);
+            right = Point16(179, 78);
+            break;
+        case TRIANGLE_TEXTURE_STEPPE_MEADOW2:
+            upper = Point16(17, 144);
+            left = Point16(0, 174);
+            right = Point16(35, 174);
+            break;
+        case TRIANGLE_TEXTURE_FLOWER:
+            upper = Point16(161, 0);
+            left = Point16(144, 30);
+            right = Point16(179, 30);
+            break;
+        case TRIANGLE_TEXTURE_LAVA:
+            if(isRSU)
+            {
+                upper = Point16(231, 117) + animOffset;
+                left = Point16(207, 118) + animOffset;
+                right = Point16(223, 134) + animOffset;
+            } else
+            {
+                upper = Point16(224, 135) + animOffset;
+                left = Point16(232, 118) + animOffset;
+                right = Point16(245, 132) + animOffset;
+            }
+            break;
+        case TRIANGLE_TEXTURE_MINING_MEADOW:
+            upper = Point16(65, 144);
+            left = Point16(48, 174);
+            right = Point16(83, 174);
+            break;
+        default: // TRIANGLE_TEXTURE_FLOWER
+            upper = Point16(161, 0);
+            left = Point16(144, 30);
+            right = Point16(179, 30);
+            break;
     }
 }
 
-void CSurface::DrawTriangle(SDL_Surface& display, const DisplayRectangle& displayRect, const bobMAP& myMap,
+void CSurface::DrawTriangle(SDL_Surface* display, const DisplayRectangle& displayRect, const bobMAP& myMap,
                             MapType type, const MapNode& P1, const MapNode& P2, const MapNode& P3)
 {
     Point32 p1(P1.x, P1.y);
     Point32 p2(P2.x, P2.y);
     Point32 p3(P3.x, P3.y);
     // prevent drawing triangles that are not shown, but draw objects reaching into the view
-    if(!GetAdjustedPoints(displayRect, drawTextures ? 0 : getObjectMargin(), p1, p2, p3))
+    if(!GetAdjustedPoints(displayRect, drawTextures ? 0 : objectMarginPx, p1, p2, p3))
         return;
 
-    SDL_Surface* Surf_Tileset = &GetTileset(type, global::s2->getMapObj()->getBitsPerPixel());
+    // for moving water, lava, objects and so on
+    // This is very tricky: there are ice floes in the winterland and the water under this floes is moving.
+    // I don't know how this works in original settlers 2 but i solved it this way:
+    // i texture the triangle with normal water and then draw the floe over it. To Extract the floe
+    // from it's surrounded water, i use this color keys below. These are the color values for the water texture.
+    // I wrote a special SGE-Function that uses these color keys and ignores them in the Surf_Tileset.
+    static std::array<Uint32, 5> colorkeys = {14191, 14195, 13167, 13159, 11119};
+    static int texture_move = 0;
+    static int roundCount = 0;
+    static Uint32 roundTimeObjects = SDL_GetTicks();
+    static Uint32 roundTimeTextures = SDL_GetTicks();
+    if(SDL_GetTicks() - roundTimeObjects > 30)
+    {
+        roundTimeObjects = SDL_GetTicks();
+        if(roundCount >= 7)
+            roundCount = 0;
+        else
+            roundCount++;
+    }
+    if(SDL_GetTicks() - roundTimeTextures > 170)
+    {
+        roundTimeTextures = SDL_GetTicks();
+        texture_move++;
+        if(texture_move > 14)
+            texture_move = 0;
+    }
+
+    SDL_Surface* Surf_Tileset;
+    switch(type)
+    {
+        case MAP_GREENLAND:
+        default:
+            Surf_Tileset = global::bmpArray[global::s2->getMapObj()->getBitsPerPixel() == 8 ? TILESET_GREENLAND_8BPP :
+                                                                                              TILESET_GREENLAND_32BPP]
+                             .surface.get();
+            break;
+        case MAP_WASTELAND:
+            Surf_Tileset = global::bmpArray[global::s2->getMapObj()->getBitsPerPixel() == 8 ? TILESET_WASTELAND_8BPP :
+                                                                                              TILESET_WASTELAND_32BPP]
+                             .surface.get();
+            break;
+        case MAP_WINTERLAND:
+            Surf_Tileset = global::bmpArray[global::s2->getMapObj()->getBitsPerPixel() == 8 ? TILESET_WINTERLAND_8BPP :
+                                                                                              TILESET_WINTERLAND_32BPP]
+                             .surface.get();
+            break;
+    }
 
     bool const isRSU = p1.y < p2.y;
 
     if(drawTextures)
     {
-        const TerrainDesc* terrainDesc = getTerrainDesc(myMap, isRSU ? P1.rsuTexture : P2.usdTexture);
-        if(!terrainDesc)
-            return;
-        // The corners in the game data are at the centers of the pixels, so cut off the half pixel
-        const auto triangle = isRSU ? terrainDesc->getRSUTriangle() : terrainDesc->getUSDTriangle();
-        const Point16 tip(Point16::Truncate, triangle.tip);
-        const Point16 left(Point16::Truncate, triangle.left);
-        const Point16 right(Point16::Truncate, triangle.right);
+        // upper2, ..... are for special use in winterland.
+        Point16 upper, left, right, upper2, left2, right2;
+        auto const texture =
+          TriangleTerrainType((isRSU ? P1.rsuTexture : P2.usdTexture) & 0x3F); // Mask out the flags, e.g. for harbors
+        GetTerrainTextureCoords(type, texture, isRSU, texture_move, upper, left, right, upper2, left2, right2);
 
         // draw the triangle
         // do not shade water and lava
-        if(terrainDesc->kind == TerrainKind::Water || terrainDesc->kind == TerrainKind::Lava)
-            sge_TexturedTrigon(&display, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, Surf_Tileset, tip.x, tip.y, left.x, left.y,
-                               right.x, right.y);
+        if(const auto* terrainDesc = getTerrainDesc(myMap, texture);
+           terrainDesc && (terrainDesc->kind == TerrainKind::Water || terrainDesc->kind == TerrainKind::Lava))
+            sge_TexturedTrigon(display, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, Surf_Tileset, upper.x, upper.y, left.x,
+                               left.y, right.x, right.y);
         else
         {
-            if(global::s2->getMapObj()->getBitsPerPixel() == 8)
-                sge_PreCalcFadedTexturedTrigon(&display, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, Surf_Tileset, tip.x, tip.y,
-                                               left.x, left.y, right.x, right.y, P1.shading << 8, P2.shading << 8,
-                                               P3.shading << 8, gouData[type]);
-            else
-                sge_FadedTexturedTrigon(&display, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, Surf_Tileset, tip.x, tip.y,
-                                        left.x, left.y, right.x, right.y, P1.i, P2.i, P3.i);
+            // draw special winterland textures with moving water (ice floe textures)
+            if(type == MAP_WINTERLAND && (texture == TRIANGLE_TEXTURE_SNOW || texture == TRIANGLE_TEXTURE_SWAMP))
+            {
+                sge_TexturedTrigon(display, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, Surf_Tileset, upper2.x, upper2.y,
+                                   left2.x, left2.y, right2.x, right2.y);
+                if(global::s2->getMapObj()->getBitsPerPixel() == 8)
+                    sge_PreCalcFadedTexturedTrigonColorKeys(display, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, Surf_Tileset,
+                                                            upper.x, upper.y, left.x, left.y, right.x, right.y,
+                                                            P1.shading << 8, P2.shading << 8, P3.shading << 8,
+                                                            gouData[type], colorkeys.data(), colorkeys.size());
+                else
+                    sge_FadedTexturedTrigonColorKeys(display, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, Surf_Tileset, upper.x,
+                                                     upper.y, left.x, left.y, right.x, right.y, P1.i, P2.i, P3.i,
+                                                     colorkeys.data(), colorkeys.size());
+            } else
+            {
+                if(global::s2->getMapObj()->getBitsPerPixel() == 8)
+                    sge_PreCalcFadedTexturedTrigon(display, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, Surf_Tileset, upper.x,
+                                                   upper.y, left.x, left.y, right.x, right.y, P1.shading << 8,
+                                                   P2.shading << 8, P3.shading << 8, gouData[type]);
+                else
+                    sge_FadedTexturedTrigon(display, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, Surf_Tileset, upper.x, upper.y,
+                                            left.x, left.y, right.x, right.y, P1.i, P2.i, P3.i);
+            }
         }
         return;
     }
@@ -593,42 +755,126 @@ void CSurface::DrawTriangle(SDL_Surface& display, const DisplayRectangle& displa
 
     // blit picture to vertex (trees, animals, buildings and so on) --> BUT ONLY AT node1 ON RIGHTSIDEUP-TRIANGLES
 
-    const float zoomFactor = GetZoomFactor();
     // blit objects
     if(!isRSU)
     {
-        int objIdx = -1;
+        int objIdx = 0;
         switch(P2.objectInfo)
         {
             // tree
             case 0xC4:
                 if(P2.objectType >= 0x30 && P2.objectType <= 0x37)
-                    objIdx = MAPPIC_TREE_PINE + getTreeFrame(P2, 0);
-                else if(P2.objectType >= 0x70 && P2.objectType <= 0x77)
-                    objIdx = MAPPIC_TREE_BIRCH + getTreeFrame(P2, 1);
-                else if(P2.objectType >= 0xB0 && P2.objectType <= 0xB7)
-                    objIdx = MAPPIC_TREE_OAK + getTreeFrame(P2, 2);
-                else if(P2.objectType >= 0xF0 && P2.objectType <= 0xF7)
-                    objIdx = MAPPIC_TREE_PALM1 + getTreeFrame(P2, 3);
+                {
+                    if(P2.objectType + roundCount > 0x37)
+                        objIdx = MAPPIC_TREE_PINE + (P2.objectType - 0x30) + (roundCount - 7);
+                    else
+                        objIdx = MAPPIC_TREE_PINE + (P2.objectType - 0x30) + roundCount;
+
+                } else if(P2.objectType >= 0x70 && P2.objectType <= 0x77)
+                {
+                    if(P2.objectType + roundCount > 0x77)
+                        objIdx = MAPPIC_TREE_BIRCH + (P2.objectType - 0x70) + (roundCount - 7);
+                    else
+                        objIdx = MAPPIC_TREE_BIRCH + (P2.objectType - 0x70) + roundCount;
+                } else if(P2.objectType >= 0xB0 && P2.objectType <= 0xB7)
+                {
+                    if(P2.objectType + roundCount > 0xB7)
+                        objIdx = MAPPIC_TREE_OAK + (P2.objectType - 0xB0) + (roundCount - 7);
+                    else
+                        objIdx = MAPPIC_TREE_OAK + (P2.objectType - 0xB0) + roundCount;
+                } else if(P2.objectType >= 0xF0 && P2.objectType <= 0xF7)
+                {
+                    if(P2.objectType + roundCount > 0xF7)
+                        objIdx = MAPPIC_TREE_PALM1 + (P2.objectType - 0xF0) + (roundCount - 7);
+                    else
+                        objIdx = MAPPIC_TREE_PALM1 + (P2.objectType - 0xF0) + roundCount;
+                }
                 break;
             // tree
             case 0xC5:
                 if(P2.objectType >= 0x30 && P2.objectType <= 0x37)
-                    objIdx = MAPPIC_TREE_PALM2 + getTreeFrame(P2, 4);
-                else if(P2.objectType >= 0x70 && P2.objectType <= 0x77)
-                    objIdx = MAPPIC_TREE_PINEAPPLE + getTreeFrame(P2, 5);
-                else if(P2.objectType >= 0xB0 && P2.objectType <= 0xB7)
-                    objIdx = MAPPIC_TREE_CYPRESS + getTreeFrame(P2, 6);
-                else if(P2.objectType >= 0xF0 && P2.objectType <= 0xF7)
-                    objIdx = MAPPIC_TREE_CHERRY + getTreeFrame(P2, 7);
+                {
+                    if(P2.objectType + roundCount > 0x37)
+                        objIdx = MAPPIC_TREE_PALM2 + (P2.objectType - 0x30) + (roundCount - 7);
+                    else
+                        objIdx = MAPPIC_TREE_PALM2 + (P2.objectType - 0x30) + roundCount;
+
+                } else if(P2.objectType >= 0x70 && P2.objectType <= 0x77)
+                {
+                    if(P2.objectType + roundCount > 0x77)
+                        objIdx = MAPPIC_TREE_PINEAPPLE + (P2.objectType - 0x70) + (roundCount - 7);
+                    else
+                        objIdx = MAPPIC_TREE_PINEAPPLE + (P2.objectType - 0x70) + roundCount;
+                } else if(P2.objectType >= 0xB0 && P2.objectType <= 0xB7)
+                {
+                    if(P2.objectType + roundCount > 0xB7)
+                        objIdx = MAPPIC_TREE_CYPRESS + (P2.objectType - 0xB0) + (roundCount - 7);
+                    else
+                        objIdx = MAPPIC_TREE_CYPRESS + (P2.objectType - 0xB0) + roundCount;
+                } else if(P2.objectType >= 0xF0 && P2.objectType <= 0xF7)
+                {
+                    if(P2.objectType + roundCount > 0xF7)
+                        objIdx = MAPPIC_TREE_CHERRY + (P2.objectType - 0xF0) + (roundCount - 7);
+                    else
+                        objIdx = MAPPIC_TREE_CHERRY + (P2.objectType - 0xF0) + roundCount;
+                }
                 break;
             // tree
             case 0xC6:
                 if(P2.objectType >= 0x30 && P2.objectType <= 0x37)
-                    objIdx = MAPPIC_TREE_FIR + getTreeFrame(P2, 8);
+                {
+                    if(P2.objectType + roundCount > 0x37)
+                        objIdx = MAPPIC_TREE_FIR + (P2.objectType - 0x30) + (roundCount - 7);
+                    else
+                        objIdx = MAPPIC_TREE_FIR + (P2.objectType - 0x30) + roundCount;
+                }
                 break;
             // landscape
-            case 0xC8: objIdx = getLandscapeObjectPicture(static_cast<LandscapeObject>(P2.objectType)); break;
+            case 0xC8:
+                switch(P2.objectType)
+                {
+                    case 0x00: objIdx = MAPPIC_MUSHROOM1; break;
+                    case 0x01: objIdx = MAPPIC_MUSHROOM2; break;
+                    case 0x02: objIdx = MAPPIC_STONE1; break;
+                    case 0x03: objIdx = MAPPIC_STONE2; break;
+                    case 0x04: objIdx = MAPPIC_STONE3; break;
+                    case 0x05: objIdx = MAPPIC_TREE_TRUNK_DEAD; break;
+                    case 0x06: objIdx = MAPPIC_TREE_DEAD; break;
+                    case 0x07: objIdx = MAPPIC_BONE1; break;
+                    case 0x08: objIdx = MAPPIC_BONE2; break;
+                    case 0x09: objIdx = MAPPIC_FLOWERS; break;
+                    case 0x10: objIdx = MAPPIC_BUSH2; break;
+                    case 0x11: objIdx = MAPPIC_BUSH3; break;
+                    case 0x12: objIdx = MAPPIC_BUSH4; break;
+
+                    case 0x0A: objIdx = MAPPIC_BUSH1; break;
+
+                    case 0x0C: objIdx = MAPPIC_CACTUS1; break;
+                    case 0x0D: objIdx = MAPPIC_CACTUS2; break;
+                    case 0x0E: objIdx = MAPPIC_SHRUB1; break;
+                    case 0x0F: objIdx = MAPPIC_SHRUB2; break;
+
+                    case 0x13: objIdx = MAPPIC_SHRUB3; break;
+                    case 0x14: objIdx = MAPPIC_SHRUB4; break;
+
+                    case 0x16: objIdx = MAPPIC_DOOR; break;
+
+                    case 0x18: objIdx = MIS1BOBS_STONE1; break;
+                    case 0x19: objIdx = MIS1BOBS_STONE2; break;
+                    case 0x1A: objIdx = MIS1BOBS_STONE3; break;
+                    case 0x1B: objIdx = MIS1BOBS_STONE4; break;
+                    case 0x1C: objIdx = MIS1BOBS_STONE5; break;
+                    case 0x1D: objIdx = MIS1BOBS_STONE6; break;
+                    case 0x1E: objIdx = MIS1BOBS_STONE7; break;
+
+                    case 0x22: objIdx = MAPPIC_MUSHROOM3; break;
+
+                    case 0x25: objIdx = MAPPIC_PEBBLE1; break;
+                    case 0x26: objIdx = MAPPIC_PEBBLE2; break;
+                    case 0x27: objIdx = MAPPIC_PEBBLE3; break;
+                    default: break;
+                }
+                break;
             // stone
             case 0xCC: objIdx = MAPPIC_GRANITE_1_1 + (P2.objectType - 0x01); break;
             // stone
@@ -641,55 +887,48 @@ void CSurface::DrawTriangle(SDL_Surface& display, const DisplayRectangle& displa
 
             default: break;
         }
-        if(objIdx >= 0)
-        {
-            // Within each of these ranges, the shadows are in the same order as the pictures
-            int shadowIdx = -1;
-            if(objIdx >= MIS0BOBS_SHIP && objIdx <= MIS5BOBS_VIKING)
-                shadowIdx = objIdx - MIS0BOBS_SHIP + MIS0BOBS_SHIP_SHADOW;
-            else if(objIdx >= MAPPIC_FIRST_ENV && objIdx <= MAPPIC_SHRUB4)
-                shadowIdx = objIdx - MAPPIC_FIRST_ENV + MAPPIC_FIRST_ENV_SHADOW;
-            else if(objIdx == MAPPIC_MUSHROOM3)
-                shadowIdx = MAPPIC_MUSHROOM3_SHADOW;
-            else if(objIdx >= MAPPIC_STONE5 && objIdx <= MAPPIC_GATE_OPEN)
-                shadowIdx = objIdx - MAPPIC_STONE5 + MAPPIC_STONE5_SHADOW;
-            // Alpha-blended shadows only work on the 32bpp map surface (not the experimental 8bpp paletted mode)
-            if(shadowIdx >= 0 && display.format->BitsPerPixel == 32)
-                drawScaled(display, global::shadowArray.at(shadowIdx), p2, zoomFactor);
-            drawScaled(display, global::bmpArray.at(objIdx), p2, zoomFactor);
-        }
+        if(objIdx != 0)
+            Draw(display, global::bmpArray[objIdx].surface, (int)(p2.x - global::bmpArray[objIdx].nx),
+                 (int)(p2.y - global::bmpArray[objIdx].ny));
     }
 
     // blit resources
     if(!isRSU)
     {
-        if(P2.resource >= 0x40 && P2.resource <= 0x5F)
+        if(P2.resource >= 0x41 && P2.resource <= 0x47)
         {
-            int resIdx, amount;
-            if(P2.resource >= 0x58)
-            {
-                resIdx = PICTURE_RESOURCE_GRANITE;
-                amount = P2.resource - 0x58;
-            } else if(P2.resource >= 0x50)
-            {
-                resIdx = PICTURE_RESOURCE_GOLD;
-                amount = P2.resource - 0x50;
-            } else if(P2.resource >= 0x48)
-            {
-                resIdx = PICTURE_RESOURCE_ORE;
-                amount = P2.resource - 0x48;
-            } else
-            {
-                resIdx = PICTURE_RESOURCE_COAL;
-                amount = P2.resource - 0x40;
-            }
-            auto& bmp = global::bmpArray.at(resIdx);
-            for(int i = 0; i < amount; i++)
-                drawScaled(display, bmp, p2 - Point32(0, std::lround(4 * i * zoomFactor)), zoomFactor);
+            for(char i = 0x41; i <= P2.resource; i++)
+                Draw(display, global::bmpArray[PICTURE_RESOURCE_COAL].surface,
+                     (int)(p2.x - global::bmpArray[PICTURE_RESOURCE_COAL].nx),
+                     (int)(p2.y - global::bmpArray[PICTURE_RESOURCE_COAL].ny - (4 * (i - 0x40))));
+        } else if(P2.resource >= 0x49 && P2.resource <= 0x4F)
+        {
+            for(char i = 0x49; i <= P2.resource; i++)
+                Draw(display, global::bmpArray[PICTURE_RESOURCE_ORE].surface,
+                     (int)(p2.x - global::bmpArray[PICTURE_RESOURCE_ORE].nx),
+                     (int)(p2.y - global::bmpArray[PICTURE_RESOURCE_ORE].ny - (4 * (i - 0x48))));
+        }
+        if(P2.resource >= 0x51 && P2.resource <= 0x57)
+        {
+            for(char i = 0x51; i <= P2.resource; i++)
+                Draw(display, global::bmpArray[PICTURE_RESOURCE_GOLD].surface,
+                     (int)(p2.x - global::bmpArray[PICTURE_RESOURCE_GOLD].nx),
+                     (int)(p2.y - global::bmpArray[PICTURE_RESOURCE_GOLD].ny - (4 * (i - 0x50))));
+        }
+        if(P2.resource >= 0x59 && P2.resource <= 0x5F)
+        {
+            for(char i = 0x59; i <= P2.resource; i++)
+                Draw(display, global::bmpArray[PICTURE_RESOURCE_GRANITE].surface,
+                     (int)(p2.x - global::bmpArray[PICTURE_RESOURCE_GRANITE].nx),
+                     (int)(p2.y - global::bmpArray[PICTURE_RESOURCE_GRANITE].ny - (4 * (i - 0x58))));
         }
         // blit animals
         if(P2.hasAnimal())
-            drawScaled(display, global::bmpArray.at(PICTURE_SMALL_BEAR + P2.animal), p2, zoomFactor);
+        {
+            Draw(display, global::bmpArray[PICTURE_SMALL_BEAR + P2.animal].surface,
+                 (int)(p2.x - global::bmpArray[PICTURE_SMALL_BEAR + P2.animal].nx),
+                 (int)(p2.y - global::bmpArray[PICTURE_SMALL_BEAR + P2.animal].ny));
+        }
     }
 
     // blit buildings
@@ -697,23 +936,38 @@ void CSurface::DrawTriangle(SDL_Surface& display, const DisplayRectangle& displa
     {
         if(!isRSU)
         {
-            int idx;
             switch(P2.build % 8)
             {
-                case 0x01: idx = MAPPIC_FLAG; break;
-                case 0x02: idx = MAPPIC_HOUSE_SMALL; break;
-                case 0x03: idx = MAPPIC_HOUSE_MIDDLE; break;
+                case 0x01:
+                    Draw(display, global::bmpArray[MAPPIC_FLAG].surface, (int)(p2.x - global::bmpArray[MAPPIC_FLAG].nx),
+                         (int)(p2.y - global::bmpArray[MAPPIC_FLAG].ny));
+                    break;
+                case 0x02:
+                    Draw(display, global::bmpArray[MAPPIC_HOUSE_SMALL].surface,
+                         (int)(p2.x - global::bmpArray[MAPPIC_HOUSE_SMALL].nx),
+                         (int)(p2.y - global::bmpArray[MAPPIC_HOUSE_SMALL].ny));
+                    break;
+                case 0x03:
+                    Draw(display, global::bmpArray[MAPPIC_HOUSE_MIDDLE].surface,
+                         (int)(p2.x - global::bmpArray[MAPPIC_HOUSE_MIDDLE].nx),
+                         (int)(p2.y - global::bmpArray[MAPPIC_HOUSE_MIDDLE].ny));
+                    break;
                 case 0x04:
                     if(P2.rsuTexture & 0x40)
-                        idx = MAPPIC_HOUSE_HARBOUR;
+                        Draw(display, global::bmpArray[MAPPIC_HOUSE_HARBOUR].surface,
+                             (int)(p2.x - global::bmpArray[MAPPIC_HOUSE_HARBOUR].nx),
+                             (int)(p2.y - global::bmpArray[MAPPIC_HOUSE_HARBOUR].ny));
                     else
-                        idx = MAPPIC_HOUSE_BIG;
+                        Draw(display, global::bmpArray[MAPPIC_HOUSE_BIG].surface,
+                             (int)(p2.x - global::bmpArray[MAPPIC_HOUSE_BIG].nx),
+                             (int)(p2.y - global::bmpArray[MAPPIC_HOUSE_BIG].ny));
                     break;
-                case 0x05: idx = MAPPIC_MINE; break;
-                default: idx = -1; break;
+                case 0x05:
+                    Draw(display, global::bmpArray[MAPPIC_MINE].surface, (int)(p2.x - global::bmpArray[MAPPIC_MINE].nx),
+                         (int)(p2.y - global::bmpArray[MAPPIC_MINE].ny));
+                    break;
+                default: break;
             }
-            if(idx >= 0)
-                drawScaled(display, global::bmpArray.at(idx), p2, zoomFactor);
         }
     }
 }

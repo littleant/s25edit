@@ -8,15 +8,12 @@
 #include "CIO/CFile.h"
 #include "CIO/CFont.h"
 #include "CSurface.h"
-#include "CollisionDetection.h"
 #include "MapEditing.h"
 #include "MapFile.h"
 #include "callbacks.h"
 #include "globals.h"
 #include "gameData/LandscapeDesc.h"
 #include "gameData/TerrainDesc.h"
-#include "s25util/utf8.h"
-#include <algorithm>
 #include <cassert>
 #include <iostream>
 #include <string>
@@ -82,7 +79,6 @@ CMap::~CMap()
 /// Assign the terrain of the landscape to the terrain IDs used in the map files
 static void initTerrainIds(bobMAP& map)
 {
-    map.s2IdToTerrain.clear();
     DescIdx<LandscapeDesc> lt(0);
     for(DescIdx<LandscapeDesc> i(0); i.value < global::worldDesc.landscapes.size(); i.value++)
     {
@@ -102,12 +98,6 @@ static void initTerrainIds(bobMAP& map)
             map.s2IdToTerrain[t.s2Id] = i;
         }
     }
-    // Only the wasteland has a second kind of lava. It stays on the map when the landscape changes, but is shown and
-    // handled as lava.
-    if(map.s2IdToTerrain.size() <= TRIANGLE_TEXTURE_COLOR)
-        map.s2IdToTerrain.resize(TRIANGLE_TEXTURE_COLOR + 1);
-    if(!map.s2IdToTerrain[TRIANGLE_TEXTURE_COLOR])
-        map.s2IdToTerrain[TRIANGLE_TEXTURE_COLOR] = map.s2IdToTerrain[TRIANGLE_TEXTURE_LAVA];
 }
 
 void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem::path& filepath)
@@ -164,7 +154,6 @@ void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
     setupVerticesActivity();
     mode = EDITOR_MODE_HEIGHT_RAISE;
     lastMode = EDITOR_MODE_HEIGHT_RAISE;
-    heldModeKey_.reset();
     modeContent = 0x00;
     modeContent2 = 0x00;
     modify = false;
@@ -177,6 +166,8 @@ void CMap::constructMap(std::unique_ptr<bobMAP> newMap, const boost::filesystem:
     HorizontalMovementLocked = false;
     VerticalMovementLocked = false;
 }
+
+static const TerrainDesc* getTerrainDesc(const bobMAP& map, Uint8 rawTextureId);
 
 std::unique_ptr<bobMAP> CMap::loadMap(const boost::filesystem::path& filepath)
 {
@@ -192,26 +183,16 @@ std::unique_ptr<bobMAP> CMap::loadMap(const boost::filesystem::path& filepath)
     return newMap;
 }
 
-std::string CMap::getMapname() const
-{
-    return s25util::ansiToUTF8(map->header.getName());
-}
-
 void CMap::setMapname(const std::string& name)
 {
     // The file format also allows longer names, so keep them if they weren't changed
     if(name != getMapname())
-        map->header.setName(s25util::utf8ToAnsi(name).substr(0, MAX_MAP_TEXT_LENGTH));
-}
-
-std::string CMap::getAuthor() const
-{
-    return s25util::ansiToUTF8(map->header.getAuthor());
+        map->header.setName(name.substr(0, MAX_MAP_TEXT_LENGTH));
 }
 
 void CMap::setAuthor(const std::string& author)
 {
-    map->header.setAuthor(s25util::utf8ToAnsi(author).substr(0, MAX_MAP_TEXT_LENGTH));
+    map->header.setAuthor(author.substr(0, MAX_MAP_TEXT_LENGTH));
 }
 
 void CMap::destructMap()
@@ -367,53 +348,49 @@ void CMap::loadMapPics()
             palFile = "GFX/PALETTE/PAL5.BBM";
             break;
     }
-    // make sure the slots for the map pictures and shadows exist (they are destroyed by unloadMapPics)
-    // and set the write indices to the first map-pic slots
-    global::bmpArray.resize(global::bmpArray.capacity());
-    global::shadowArray.resize(global::shadowArray.capacity());
-    CFile::setBmpWriteIdx(MAPPIC_FIRST);
-    CFile::setShadowWriteIdx(MAPPIC_FIRST_SHADOW);
-    CFile::setPalWriteIdx(PAL_MAPxx);
+    CFile::set_palArray(&global::palArray[PAL_MAPxx]);
     // load only the palette at this time from MAP0x.LST
     std::cout << "\nLoading palette from file: " << picFile << "...";
     if(!CFile::open_file(global::gameDataFilePath / picFile, LST, true))
     {
-        std::cout << "failure\n";
-        return;
+        std::cout << "failure";
     }
-    std::cout << "ok\n";
     // set the right palette
-    CFile::setPalToLastLoaded();
-    std::cout << "Loading file: " << picFile << "...";
+    CFile::set_palActual(CFile::get_palArray() - 1);
+    std::cout << "\nLoading file: " << picFile << "...";
     if(!CFile::open_file(global::gameDataFilePath / picFile, LST))
     {
-        std::cout << "failure\n";
-        return;
+        std::cout << "failure";
     }
-    std::cout << "ok\n";
-    CFile::setPalWriteIdx(PAL_xBBM);
+    // set back palette
+    // CFile::set_palActual(CFile::get_palArray());
+    // std::cout << "\nLoading file: DATA/MBOB/ROM_BOBS.LST...";
+    // if ( !CFile::open_file(global::gameDataFilePath + "DATA/MBOB/ROM_BOBS.LST", LST) )
+    //{
+    //    std::cout << "failure";
+    //}
+    // set back palette
+    CFile::set_palActual(CFile::get_palArray());
+    CFile::set_palArray(&global::palArray[PAL_xBBM]);
     // load palette file for the map (for precalculated shading)
-    std::cout << "Loading palette from file: " << palFile << "...";
+    std::cout << "\nLoading palette from file: " << palFile << "...";
     if(!CFile::open_file(global::gameDataFilePath / palFile, BBM, true))
     {
-        std::cout << "failure\n";
-    } else
-        CFile::setPalToLastLoaded();
+        std::cout << "failure";
+    }
 }
 
 void CMap::unloadMapPics()
 {
-    // shrink the arrays, this destroys the map pictures and shadows including their surfaces
-    // Also reset the write indices, to keep them in bounds
-    global::bmpArray.resize(MAPPIC_FIRST);
-    CFile::setBmpWriteIdx(MAPPIC_FIRST);
-    global::shadowArray.resize(MAPPIC_FIRST_SHADOW);
-    CFile::setShadowWriteIdx(MAPPIC_FIRST_SHADOW);
-    // set back the palette, cause PALx.BBM is no longer needed
-    CFile::setPalActualIdx(PAL_IO);
-    CFile::setPalWriteIdx(PAL_IO + 1);
-
-    clearTextureCache();
+    for(int i = MAPPIC_ARROWCROSS_YELLOW; i <= MAPPIC_LAST_ENTRY; i++)
+    {
+        global::bmpArray[i].surface.reset();
+    }
+    // set back bmpArray-pointer, cause MAP0x.LST is no longer needed
+    CFile::set_bmpArray(&global::bmpArray[MAPPIC_ARROWCROSS_YELLOW]);
+    // set back palArray-pointer, cause PALx.BBM is no longer needed
+    CFile::set_palActual(&global::palArray[PAL_IO]);
+    CFile::set_palArray(&global::palArray[PAL_IO + 1]);
 }
 
 void CMap::moveMap(Position offset)
@@ -442,10 +419,12 @@ void CMap::stopScrolling()
     startScrollPos = std::nullopt;
 }
 
-void CMap::stopActionsOfReleasedButtons(const Uint32 heldButtons)
+void CMap::stopActionsOfReleasedButtons(Uint32 heldButtons)
 {
+    // The right button was released outside of the window or while another one had the focus
     if(!(heldButtons & SDL_BUTTON_RMASK))
         stopScrolling();
+    // Same for the left button, otherwise we would keep modifying the vertices
     if(!(heldButtons & SDL_BUTTON_LMASK))
         stopModifying();
 }
@@ -510,8 +489,6 @@ void CMap::onLeftMouseDown(const Point32& pos)
     {
         // the player-mode picture was clicked
         ChangeSection_ = 0;
-        // Releasing a held B or H must not restore the previous cursor size
-        lastChangeSection = 0;
         setupVerticesActivity();
         callback::EditorPlayerMenu(INITIALIZING_CALL);
     } else if(pos.x >= (displaySize.x / 2 + 96) && pos.x <= (displaySize.x / 2 + 133) && pos.y >= (displaySize.y - 35)
@@ -544,6 +521,7 @@ void CMap::onLeftMouseDown(const Point32& pos)
         auto newMap = loadMap(filepath);
         if(!newMap)
         {
+            callback::ShowStatus(INITIALIZING_CALL);
             callback::ShowStatus(callback::SHOW_LOADING_FAILED);
             return;
         }
@@ -553,7 +531,6 @@ void CMap::onLeftMouseDown(const Point32& pos)
         callback::EditorTextureMenu(MAP_QUIT);
         callback::EditorTreeMenu(MAP_QUIT);
         callback::EditorLandscapeMenu(MAP_QUIT);
-        callback::EditorSpecialObjectsMenu(MAP_QUIT);
         callback::MinimapMenu(MAP_QUIT);
         callback::EditorResourceMenu(MAP_QUIT);
         callback::EditorAnimalMenu(MAP_QUIT);
@@ -565,7 +542,10 @@ void CMap::onLeftMouseDown(const Point32& pos)
         constructMap(std::move(newMap), filepath);
         callback::PleaseWait(WINDOW_QUIT_MESSAGE);
         if(!playersWithRemovedHQs_.empty())
+        {
+            callback::ShowStatus(INITIALIZING_CALL);
             callback::ShowStatus(callback::SHOW_HQS_REMOVED);
+        }
     } else if(pos.x >= (displaySize.x - 37) && pos.x <= (displaySize.x) && pos.y >= (displaySize.y / 2 + 200)
               && pos.y <= (displaySize.y / 2 + 237))
     {
@@ -573,17 +553,16 @@ void CMap::onLeftMouseDown(const Point32& pos)
         callback::PleaseWait(INITIALIZING_CALL);
         callback::ShowStatus(MAP_QUIT);
         if(!saveMapFile(global::userMapsPath / "quicksave.swd", *map).success)
+        {
+            callback::ShowStatus(INITIALIZING_CALL);
             callback::ShowStatus(callback::SHOW_SAVING_FAILED);
+        }
         callback::PleaseWait(WINDOW_QUIT_MESSAGE);
     } else if(pos.x >= (displaySize.x - 37) && pos.x <= (displaySize.x) && pos.y >= (displaySize.y / 2 - 239)
               && pos.y <= (displaySize.y / 2 - 202))
     {
         // the cursor picture was clicked
         callback::EditorCursorMenu(INITIALIZING_CALL);
-    } else if(isPointInRect(pos, Rect::move(SPECIAL_OBJECTS_ICON_AREA, Position(displaySize.x, displaySize.y / 2))))
-    {
-        // the special-objects picture was clicked
-        callback::EditorSpecialObjectsMenu(INITIALIZING_CALL);
     } else
     {
         // no picture was clicked
@@ -657,52 +636,6 @@ void restoreVertex(const SavedVertex& vertex, bobMAP& map)
             map.getVertex(m, n) = vertex.PointsArroundVertex[l][k];
         }
     }
-}
-} // namespace
-
-void CMap::changeLandscape(MapType type)
-{
-    if(map->type == type)
-        return;
-
-    callback::PleaseWait(INITIALIZING_CALL);
-
-    // we have to close the windows and initialize them again to prevent failures
-    callback::EditorCursorMenu(MAP_QUIT);
-    callback::EditorTextureMenu(MAP_QUIT);
-    callback::EditorTreeMenu(MAP_QUIT);
-    callback::EditorLandscapeMenu(MAP_QUIT);
-    callback::EditorSpecialObjectsMenu(MAP_QUIT);
-    callback::MinimapMenu(MAP_QUIT);
-    callback::EditorResourceMenu(MAP_QUIT);
-    callback::EditorAnimalMenu(MAP_QUIT);
-    callback::EditorPlayerMenu(MAP_QUIT);
-
-    map->type = type;
-    initTerrainIds(*map);
-    unloadMapPics();
-    loadMapPics();
-    // Create the map surface again with the new palette and the current water and lava colors
-    Surf_Map.reset();
-
-    callback::PleaseWait(WINDOW_QUIT_MESSAGE);
-}
-
-namespace {
-int getModeWithoutShift(int mode)
-{
-    switch(mode)
-    {
-        case EDITOR_MODE_HEIGHT_REDUCE: return EDITOR_MODE_HEIGHT_RAISE;
-        case EDITOR_MODE_RESOURCE_REDUCE: return EDITOR_MODE_RESOURCE_RAISE;
-        case EDITOR_MODE_FLAG_DELETE: return EDITOR_MODE_FLAG;
-        default: return mode;
-    }
-}
-
-int getModeWithoutAlt(int mode)
-{
-    return mode == EDITOR_MODE_HEIGHT_PLANE ? EDITOR_MODE_HEIGHT_RAISE : mode;
 }
 } // namespace
 
@@ -824,26 +757,30 @@ void CMap::onKey(const SDL_KeyboardEvent& key)
                 }
                 break;
             case SDLK_LCTRL:
-                if(!heldModeKey_)
+                if(!key.repeat)
                 {
-                    heldModeKey_ = SDLK_LCTRL;
                     lastMode = mode;
                     mode = EDITOR_MODE_CUT;
                 }
                 break;
             case SDLK_b:
-            case SDLK_h:
-                if(!heldModeKey_)
+                if(mode != EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE && mode != EDITOR_MODE_TEXTURE_MAKE_HARBOUR)
                 {
-                    heldModeKey_ = key.keysym.sym;
                     lastMode = mode;
                     lastChangeSection = ChangeSection_;
                     ChangeSection_ = 0;
                     setupVerticesActivity();
-                    if(key.keysym.sym == SDLK_b)
-                        mode = EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE;
-                    else
-                        mode = EDITOR_MODE_TEXTURE_MAKE_HARBOUR;
+                    mode = EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE;
+                }
+                break;
+            case SDLK_h:
+                if(mode != EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE && mode != EDITOR_MODE_TEXTURE_MAKE_HARBOUR)
+                {
+                    lastMode = mode;
+                    lastChangeSection = ChangeSection_;
+                    ChangeSection_ = 0;
+                    setupVerticesActivity();
+                    mode = EDITOR_MODE_TEXTURE_MAKE_HARBOUR;
                 }
                 break;
             case SDLK_r:
@@ -941,9 +878,63 @@ void CMap::onKey(const SDL_KeyboardEvent& key)
             case SDLK_F1: // help menu
                 callback::EditorHelpMenu(INITIALIZING_CALL);
                 break;
-            case SDLK_g: changeLandscape(MAP_GREENLAND); break;
-            case SDLK_o: changeLandscape(MAP_WASTELAND); break;
-            case SDLK_w: changeLandscape(MAP_WINTERLAND); break;
+            case SDLK_g: // convert map to greenland
+                callback::PleaseWait(INITIALIZING_CALL);
+
+                // we have to close the windows and initialize them again to prevent failures
+                callback::EditorCursorMenu(MAP_QUIT);
+                callback::EditorTextureMenu(MAP_QUIT);
+                callback::EditorTreeMenu(MAP_QUIT);
+                callback::EditorLandscapeMenu(MAP_QUIT);
+                callback::MinimapMenu(MAP_QUIT);
+                callback::EditorResourceMenu(MAP_QUIT);
+                callback::EditorAnimalMenu(MAP_QUIT);
+                callback::EditorPlayerMenu(MAP_QUIT);
+
+                map->type = MAP_GREENLAND;
+                unloadMapPics();
+                loadMapPics();
+
+                callback::PleaseWait(WINDOW_QUIT_MESSAGE);
+                break;
+            case SDLK_o: // convert map to wasteland
+                callback::PleaseWait(INITIALIZING_CALL);
+
+                // we have to close the windows and initialize them again to prevent failures
+                callback::EditorCursorMenu(MAP_QUIT);
+                callback::EditorTextureMenu(MAP_QUIT);
+                callback::EditorTreeMenu(MAP_QUIT);
+                callback::EditorLandscapeMenu(MAP_QUIT);
+                callback::MinimapMenu(MAP_QUIT);
+                callback::EditorResourceMenu(MAP_QUIT);
+                callback::EditorAnimalMenu(MAP_QUIT);
+                callback::EditorPlayerMenu(MAP_QUIT);
+
+                map->type = MAP_WASTELAND;
+                unloadMapPics();
+                loadMapPics();
+
+                callback::PleaseWait(WINDOW_QUIT_MESSAGE);
+                break;
+            case SDLK_w: // convert map to winterland
+                callback::PleaseWait(INITIALIZING_CALL);
+
+                // we have to close the windows and initialize them again to prevent failures
+                callback::EditorCursorMenu(MAP_QUIT);
+                callback::EditorTextureMenu(MAP_QUIT);
+                callback::EditorTreeMenu(MAP_QUIT);
+                callback::EditorLandscapeMenu(MAP_QUIT);
+                callback::MinimapMenu(MAP_QUIT);
+                callback::EditorResourceMenu(MAP_QUIT);
+                callback::EditorAnimalMenu(MAP_QUIT);
+                callback::EditorPlayerMenu(MAP_QUIT);
+
+                map->type = MAP_WINTERLAND;
+                unloadMapPics();
+                loadMapPics();
+
+                callback::PleaseWait(WINDOW_QUIT_MESSAGE);
+                break;
             case SDLK_p:
                 if(BitsPerPixel == 8)
                     setBitsPerPixel(32);
@@ -963,34 +954,29 @@ void CMap::onKey(const SDL_KeyboardEvent& key)
     {
         switch(key.keysym.sym)
         {
-            // Ctrl, B or H may still be held, so also correct the mode to return to
-            case SDLK_LSHIFT:
-                mode = getModeWithoutShift(mode);
-                lastMode = getModeWithoutShift(lastMode);
+            case SDLK_LSHIFT: // user probably released EDITOR_MODE_HEIGHT_REDUCE
+                if(mode == EDITOR_MODE_HEIGHT_REDUCE)
+                    mode = EDITOR_MODE_HEIGHT_RAISE;
+                else if(mode == EDITOR_MODE_RESOURCE_REDUCE)
+                    mode = EDITOR_MODE_RESOURCE_RAISE;
+                else if(mode == EDITOR_MODE_FLAG_DELETE)
+                    mode = EDITOR_MODE_FLAG;
                 break;
-            case SDLK_LALT:
-                mode = getModeWithoutAlt(mode);
-                lastMode = getModeWithoutAlt(lastMode);
+            case SDLK_LALT: // user probably released EDITOR_MODE_HEIGHT_PLANE
+                if(mode == EDITOR_MODE_HEIGHT_PLANE)
+                    mode = EDITOR_MODE_HEIGHT_RAISE;
                 break;
-            case SDLK_LCTRL:
-                if(heldModeKey_ == SDLK_LCTRL)
-                {
-                    heldModeKey_.reset();
-                    if(mode == EDITOR_MODE_CUT)
-                        mode = lastMode;
-                }
+            case SDLK_LCTRL: // user probably released EDITOR_MODE_CUT
+                if(mode == EDITOR_MODE_CUT)
+                    mode = lastMode;
                 break;
-            case SDLK_b:
-            case SDLK_h:
-                if(heldModeKey_ == key.keysym.sym)
-                {
-                    heldModeKey_.reset();
-                    // Keep a tool that was picked while the key was held
-                    if(mode == EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE || mode == EDITOR_MODE_TEXTURE_MAKE_HARBOUR)
-                        mode = lastMode;
-                    ChangeSection_ = lastChangeSection;
-                    setupVerticesActivity();
-                }
+            case SDLK_b: // user probably released EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE
+            case SDLK_h: // user probably released EDITOR_MODE_TEXTURE_MAKE_HARBOUR
+                // Keep a tool that was selected while the key was pressed
+                if(mode == EDITOR_MODE_HEIGHT_MAKE_BIG_HOUSE || mode == EDITOR_MODE_TEXTURE_MAKE_HARBOUR)
+                    mode = lastMode;
+                ChangeSection_ = lastChangeSection;
+                setupVerticesActivity();
                 break;
             default: break;
         }
@@ -1044,34 +1030,6 @@ Position CMap::vertexScreenPos(Position vertexPos) const
     return map->nearestCopy(Position(vertex.x, vertex.y) - displayRect.getOrigin(), lastMousePos_);
 }
 
-/// Palette entries of the water and lava colors, which are cycled to animate them
-constexpr unsigned firstWaterColor = 240;
-constexpr unsigned numWaterColors = 8;
-constexpr unsigned firstLavaColor = firstWaterColor + numWaterColors;
-constexpr unsigned numLavaColors = 4;
-
-void CMap::setWaterAndLavaColors(unsigned step)
-{
-    const bobPAL& palette = global::palArray[PAL_xBBM];
-    std::array<SDL_Color, numWaterColors + numLavaColors> colors;
-    for(unsigned i = 0; i < numWaterColors; i++)
-        colors[i] = palette[firstWaterColor + (i + step) % numWaterColors];
-    for(unsigned i = 0; i < numLavaColors; i++)
-        colors[numWaterColors + i] = palette[firstLavaColor + (i + step) % numLavaColors];
-
-    // In 8 bit mode the map surface holds palette indices like the tileset, so its palette is changed
-    if(BitsPerPixel == 8)
-    {
-        SDL_SetPaletteColors(Surf_Map->format->palette, colors.data(), firstWaterColor, colors.size());
-        return;
-    }
-
-    // The 32 bit tileset is drawn again from the 8 bit tileset with the colors of this step
-    SDL_Surface& tileset = CSurface::GetTileset(map->type, 8);
-    SDL_SetPaletteColors(tileset.format->palette, colors.data(), firstWaterColor, colors.size());
-    CSurface::Draw(CSurface::GetTileset(map->type, 32), &tileset, 0, 0);
-}
-
 void CMap::render()
 {
     // check if game resolution has been changed
@@ -1088,17 +1046,10 @@ void CMap::render()
     if(!Surf_Map)
     {
         if(BitsPerPixel == 8)
-            Surf_Map = makePalSurface(displayRect.getSize().x, displayRect.getSize().y, global::palArray[PAL_xBBM]);
+            Surf_Map =
+              makePalSurface(displayRect.getSize().x, displayRect.getSize().y, global::palArray[PAL_xBBM].colors);
         else
             Surf_Map = makeRGBSurface(displayRect.getSize().x, displayRect.getSize().y);
-        waterAndLavaStep.reset();
-    }
-    constexpr unsigned duration = 1575; // in ms, in which water runs through its colors once and lava twice
-    const unsigned step = CSurface::GetAnimationFrame(numWaterColors, duration);
-    if(step != waterAndLavaStep)
-    {
-        setWaterAndLavaColors(step);
-        waterAndLavaStep = step;
     }
     // Clear the surface before drawing so areas not covered by triangles stay black
     SDL_FillRect(Surf_Map.get(), nullptr, SDL_MapRGBA(Surf_Map->format, 0, 0, 0, 0));
@@ -1112,7 +1063,7 @@ void CMap::render()
     }
 
     if(!map->vertex.empty())
-        CSurface::DrawTriangleField(*Surf_Map, displayRect, *map);
+        CSurface::DrawTriangleField(Surf_Map.get(), displayRect, *map);
 
     // draw pictures to cursor position
     int symbol_index, symbol_index2 = -1;
@@ -1137,66 +1088,64 @@ void CMap::render()
         case EDITOR_MODE_ANIMAL: symbol_index = CURSOR_SYMBOL_ANIMAL; break;
         default: symbol_index = CURSOR_SYMBOL_ARROW_UP; break;
     }
-    // The symbols grow with the map when zooming in, but never shrink, so that they stay visible
-    const float symbolScale = std::max(1.f, CSurface::GetZoomFactor());
     // Positioned at draw time so that the symbols move with vertices being raised or lowered
     for(int i = 0; i < VertexCounter; i++)
     {
         if(Vertices[i].active)
         {
             const Position pos = vertexScreenPos(Vertices[i]);
-            CSurface::DrawScaled(*Surf_Map, global::bmpArray[symbol_index], pos, Position::all(10), symbolScale);
+            CSurface::Draw(Surf_Map, global::bmpArray[symbol_index].surface, pos - Position::all(10));
             if(symbol_index2 >= 0)
-                CSurface::DrawScaled(*Surf_Map, global::bmpArray[symbol_index2], pos, Position(0, 7), symbolScale);
+                CSurface::Draw(Surf_Map, global::bmpArray[symbol_index2].surface, pos - Position(0, 7));
         }
     }
 
     // draw the frame
     if(displayRect.getSize() == Extent(640, 480))
-        CSurface::Draw(*Surf_Map, global::bmpArray[MAINFRAME_640_480].surface);
+        CSurface::Draw(Surf_Map, global::bmpArray[MAINFRAME_640_480].surface);
     else if(displayRect.getSize() == Extent(800, 600))
-        CSurface::Draw(*Surf_Map, global::bmpArray[MAINFRAME_800_600].surface);
+        CSurface::Draw(Surf_Map, global::bmpArray[MAINFRAME_800_600].surface);
     else if(displayRect.getSize() == Extent(1024, 768))
-        CSurface::Draw(*Surf_Map, global::bmpArray[MAINFRAME_1024_768].surface);
+        CSurface::Draw(Surf_Map, global::bmpArray[MAINFRAME_1024_768].surface);
     else if(displayRect.getSize() == Extent(1280, 1024))
     {
-        CSurface::Draw(*Surf_Map, global::bmpArray[MAINFRAME_LEFT_1280_1024].surface);
-        CSurface::Draw(*Surf_Map, global::bmpArray[MAINFRAME_RIGHT_1280_1024].surface, Position(640, 0));
+        CSurface::Draw(Surf_Map, global::bmpArray[MAINFRAME_LEFT_1280_1024].surface);
+        CSurface::Draw(Surf_Map, global::bmpArray[MAINFRAME_RIGHT_1280_1024].surface, Position(640, 0));
     } else
     {
         // draw the corners
-        CSurface::Draw(*Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, 0, 0, 0, 0, 150, 150);
-        CSurface::Draw(*Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, 0, displayRect.getSize().y - 150, 0,
+        CSurface::Draw(Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, 0, 0, 0, 0, 150, 150);
+        CSurface::Draw(Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, 0, displayRect.getSize().y - 150, 0,
                        480 - 150, 150, 150);
-        CSurface::Draw(*Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, displayRect.getSize().x - 150, 0,
+        CSurface::Draw(Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, displayRect.getSize().x - 150, 0,
                        640 - 150, 0, 150, 150);
-        CSurface::Draw(*Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, displayRect.getSize().x - 150,
+        CSurface::Draw(Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, displayRect.getSize().x - 150,
                        displayRect.getSize().y - 150, 640 - 150, 480 - 150, 150, 150);
         // draw the edges
         unsigned x = 150, y = 150;
         while(x + 150 < displayRect.getSize().x)
         {
-            CSurface::Draw(*Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, x, 0, 150, 0, 150, 12);
-            CSurface::Draw(*Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, x, displayRect.getSize().y - 12, 150,
+            CSurface::Draw(Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, x, 0, 150, 0, 150, 12);
+            CSurface::Draw(Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, x, displayRect.getSize().y - 12, 150,
                            0, 150, 12);
             x += 150;
         }
         while(y + 150 < displayRect.getSize().y)
         {
-            CSurface::Draw(*Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, 0, y, 0, 150, 12, 150);
-            CSurface::Draw(*Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, displayRect.getSize().x - 12, y, 0,
+            CSurface::Draw(Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, 0, y, 0, 150, 12, 150);
+            CSurface::Draw(Surf_Map, global::bmpArray[MAINFRAME_640_480].surface, displayRect.getSize().x - 12, y, 0,
                            150, 12, 150);
             y += 150;
         }
     }
 
     // draw the statues at the frame
-    CSurface::Draw(*Surf_Map, global::bmpArray[STATUE_UP_LEFT].surface, Position(12, 12));
-    CSurface::Draw(*Surf_Map, global::bmpArray[STATUE_UP_RIGHT].surface,
+    CSurface::Draw(Surf_Map, global::bmpArray[STATUE_UP_LEFT].surface, Position(12, 12));
+    CSurface::Draw(Surf_Map, global::bmpArray[STATUE_UP_RIGHT].surface,
                    Position(displayRect.getSize().x - global::bmpArray[STATUE_UP_RIGHT].w - 12, 12));
-    CSurface::Draw(*Surf_Map, global::bmpArray[STATUE_DOWN_LEFT].surface,
+    CSurface::Draw(Surf_Map, global::bmpArray[STATUE_DOWN_LEFT].surface,
                    Position(12, displayRect.getSize().y - global::bmpArray[STATUE_DOWN_LEFT].h - 12));
-    CSurface::Draw(*Surf_Map, global::bmpArray[STATUE_DOWN_RIGHT].surface,
+    CSurface::Draw(Surf_Map, global::bmpArray[STATUE_DOWN_RIGHT].surface,
                    displayRect.getSize()
                      - Position(global::bmpArray[STATUE_DOWN_RIGHT].w, global::bmpArray[STATUE_DOWN_RIGHT].h)
                      - Position::all(12));
@@ -1204,106 +1153,106 @@ void CMap::render()
     // lower menubar
     const Position menubarPos = Position(displayRect.getSize().x / 2, displayRect.getSize().y);
     // draw lower menubar
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR].surface,
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR].surface,
                    menubarPos - Extent(global::bmpArray[MENUBAR].w / 2, global::bmpArray[MENUBAR].h));
 
     // draw pictures to lower menubar
     // backgrounds
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 236, menubarPos.y - 36, 0, 0,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 236, menubarPos.y - 36, 0, 0,
                    37, 32);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 199, menubarPos.y - 36, 0, 0,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 199, menubarPos.y - 36, 0, 0,
                    37, 32);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 162, menubarPos.y - 36, 0, 0,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 162, menubarPos.y - 36, 0, 0,
                    37, 32);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 125, menubarPos.y - 36, 0, 0,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 125, menubarPos.y - 36, 0, 0,
                    37, 32);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 88, menubarPos.y - 36, 0, 0,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 88, menubarPos.y - 36, 0, 0,
                    37, 32);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 51, menubarPos.y - 36, 0, 0,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 51, menubarPos.y - 36, 0, 0,
                    37, 32);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 14, menubarPos.y - 36, 0, 0,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x - 14, menubarPos.y - 36, 0, 0,
                    37, 32);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x + 92, menubarPos.y - 36, 0, 0,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x + 92, menubarPos.y - 36, 0, 0,
                    37, 32);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x + 129, menubarPos.y - 36, 0, 0,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x + 129, menubarPos.y - 36, 0, 0,
                    37, 32);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x + 166, menubarPos.y - 36, 0, 0,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x + 166, menubarPos.y - 36, 0, 0,
                    37, 32);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x + 203, menubarPos.y - 36, 0, 0,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, menubarPos.x + 203, menubarPos.y - 36, 0, 0,
                    37, 32);
     // pictures
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR_HEIGHT].surface, menubarPos - Extent(232, 35));
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR_TEXTURE].surface, menubarPos - Extent(195, 35));
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR_TREE].surface, menubarPos - Extent(158, 37));
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR_RESOURCE].surface, menubarPos - Extent(121, 32));
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR_LANDSCAPE].surface, menubarPos - Extent(84, 37));
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR_ANIMAL].surface, menubarPos - Extent(48, 36));
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR_PLAYER].surface, menubarPos - Extent(10, 34));
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_HEIGHT].surface, menubarPos - Extent(232, 35));
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_TEXTURE].surface, menubarPos - Extent(195, 35));
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_TREE].surface, menubarPos - Extent(158, 37));
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_RESOURCE].surface, menubarPos - Extent(121, 32));
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_LANDSCAPE].surface, menubarPos - Extent(84, 37));
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_ANIMAL].surface, menubarPos - Extent(48, 36));
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_PLAYER].surface, menubarPos - Extent(10, 34));
 
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR_BUILDHELP].surface, menubarPos + Position(96, -35));
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR_MINIMAP].surface, menubarPos + Position(131, -37));
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR_NEWWORLD].surface, menubarPos + Position(166, -37));
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR_COMPUTER].surface, menubarPos + Position(207, -35));
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_BUILDHELP].surface, menubarPos + Position(96, -35));
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_MINIMAP].surface, menubarPos + Position(131, -37));
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_NEWWORLD].surface, menubarPos + Position(166, -37));
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_COMPUTER].surface, menubarPos + Position(207, -35));
 
     // right menubar
     // do we need a surface?
     if(!Surf_RightMenubar)
     {
         // we permute width and height, cause we want to rotate the menubar 90 degrees
-        if((Surf_RightMenubar =
-              makePalSurface(global::bmpArray[MENUBAR].h, global::bmpArray[MENUBAR].w, global::palArray[PAL_RESOURCE]))
+        if((Surf_RightMenubar = makePalSurface(global::bmpArray[MENUBAR].h, global::bmpArray[MENUBAR].w,
+                                               global::palArray[PAL_RESOURCE].colors))
            != nullptr)
         {
             SDL_SetColorKey(Surf_RightMenubar.get(), SDL_TRUE, SDL_MapRGB(Surf_RightMenubar->format, 0, 0, 0));
-            CSurface::Draw(*Surf_RightMenubar, global::bmpArray[MENUBAR].surface, 0, 0, 270);
+            CSurface::Draw(Surf_RightMenubar, global::bmpArray[MENUBAR].surface, 0, 0, 270);
         }
     }
     // draw right menubar (remember permutation of width and height)
     const Position rightMenubarPos = Position(displayRect.getSize().x, displayRect.getSize().y / 2);
-    CSurface::Draw(*Surf_Map, Surf_RightMenubar,
+    CSurface::Draw(Surf_Map, Surf_RightMenubar,
                    rightMenubarPos - Extent(global::bmpArray[MENUBAR].h, global::bmpArray[MENUBAR].w / 2));
 
     // draw pictures to right menubar
     // backgrounds
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
                    rightMenubarPos.y - 239, 0, 0, 32, 37);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
                    rightMenubarPos.y - 202, 0, 0, 32, 37);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
                    rightMenubarPos.y - 165, 0, 0, 32, 37);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
                    rightMenubarPos.y - 128, 0, 0, 32, 37);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
                    rightMenubarPos.y - 22, 0, 0, 32, 37);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
                    rightMenubarPos.y + 15, 0, 0, 32, 37);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
                    rightMenubarPos.y + 52, 0, 0, 32, 37);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
                    rightMenubarPos.y + 89, 0, 0, 32, 37);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
                    rightMenubarPos.y + 126, 0, 0, 32, 37);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
                    rightMenubarPos.y + 163, 0, 0, 32, 37);
-    CSurface::Draw(*Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
+    CSurface::Draw(Surf_Map, global::bmpArray[BUTTON_GREEN1_DARK].surface, rightMenubarPos.x - 36,
                    rightMenubarPos.y + 200, 0, 0, 32, 37);
     // pictures
     // four cursor menu pictures
-    CSurface::Draw(*Surf_Map, global::bmpArray[CURSOR_SYMBOL_ARROW_UP].surface, rightMenubarPos - Extent(33, 237));
-    CSurface::Draw(*Surf_Map, global::bmpArray[CURSOR_SYMBOL_ARROW_DOWN].surface, rightMenubarPos - Extent(20, 235));
-    CSurface::Draw(*Surf_Map, global::bmpArray[CURSOR_SYMBOL_ARROW_DOWN].surface, rightMenubarPos - Extent(33, 220));
-    CSurface::Draw(*Surf_Map, global::bmpArray[CURSOR_SYMBOL_ARROW_UP].surface, rightMenubarPos - Extent(20, 220));
+    CSurface::Draw(Surf_Map, global::bmpArray[CURSOR_SYMBOL_ARROW_UP].surface, rightMenubarPos - Extent(33, 237));
+    CSurface::Draw(Surf_Map, global::bmpArray[CURSOR_SYMBOL_ARROW_DOWN].surface, rightMenubarPos - Extent(20, 235));
+    CSurface::Draw(Surf_Map, global::bmpArray[CURSOR_SYMBOL_ARROW_DOWN].surface, rightMenubarPos - Extent(33, 220));
+    CSurface::Draw(Surf_Map, global::bmpArray[CURSOR_SYMBOL_ARROW_UP].surface, rightMenubarPos - Extent(20, 220));
     // bugkill picture for quickload with text
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR_BUGKILL].surface, rightMenubarPos + Position(-37, 162));
-    CFont::writeText(*Surf_Map, "Load", Position(rightMenubarPos.x - 35, rightMenubarPos.y + 193));
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_BUGKILL].surface, rightMenubarPos + Position(-37, 162));
+    CFont::writeText(Surf_Map, "Load", Position(rightMenubarPos.x - 35, rightMenubarPos.y + 193));
     // bugkill picture for quicksave with text
-    CSurface::Draw(*Surf_Map, global::bmpArray[MENUBAR_BUGKILL].surface, rightMenubarPos + Position(-37, 200));
-    CFont::writeText(*Surf_Map, "Save", Position(rightMenubarPos.x - 35, rightMenubarPos.y + 231));
+    CSurface::Draw(Surf_Map, global::bmpArray[MENUBAR_BUGKILL].surface, rightMenubarPos + Position(-37, 200));
+    CFont::writeText(Surf_Map, "Save", Position(rightMenubarPos.x - 35, rightMenubarPos.y + 231));
 }
 
-const TerrainDesc* getTerrainDesc(const bobMAP& map, Uint8 rawTextureId)
+static const TerrainDesc* getTerrainDesc(const bobMAP& map, Uint8 rawTextureId)
 {
-    // The lower 6 bits are the terrain, the upper 2 bits are flags
+    // Lower 6 bits: terrain, upper 2 bits: flags (RSU: 0x40 harbor, USD: 0x40 mountain road, 0x80 border)
     const Uint8 s2Id = rawTextureId & 0x3F;
     if(s2Id < map.s2IdToTerrain.size())
     {
@@ -1312,14 +1261,6 @@ const TerrainDesc* getTerrainDesc(const bobMAP& map, Uint8 rawTextureId)
             return &global::worldDesc.get(idx);
     }
     return nullptr;
-}
-
-Uint8 getLandscapeTexture(const bobMAP& map, Uint8 rawTextureId)
-{
-    // The upper 2 bits are flags, e.g. for harbors
-    if(const TerrainDesc* desc = getTerrainDesc(map, rawTextureId))
-        return (rawTextureId & ~0x3F) | desc->s2Id;
-    return rawTextureId;
 }
 
 static bool nodeHasTerrainFlag(const bobMAP& map, const MapNode& node, ETerrain flag, bool checkBoth = true)
@@ -1779,21 +1720,39 @@ void CMap::modifyShading(Position pos)
 
 void CMap::modifyTexture(Position pos, bool rsu, bool usd)
 {
-    uint8_t newContent = modeContent;
-    if(newContent == TRIANGLE_TEXTURE_MEADOW_MIXED)
+    if(modeContent == TRIANGLE_TEXTURE_MEADOW_MIXED || modeContent == TRIANGLE_TEXTURE_MEADOW_MIXED_HARBOUR)
     {
-        uint8_t newTerrain = rand() % 3;
-        if(newTerrain == 0)
-            newContent = TRIANGLE_TEXTURE_MEADOW1;
-        else if(newTerrain == 1)
-            newContent = TRIANGLE_TEXTURE_MEADOW2;
-        else
-            newContent = TRIANGLE_TEXTURE_MEADOW3;
+        int newContent = rand() % 3;
+        if(newContent == 0)
+        {
+            if(modeContent == TRIANGLE_TEXTURE_MEADOW_MIXED)
+                newContent = TRIANGLE_TEXTURE_MEADOW1;
+            else
+                newContent = TRIANGLE_TEXTURE_MEADOW1_HARBOUR;
+        } else if(newContent == 1)
+        {
+            if(modeContent == TRIANGLE_TEXTURE_MEADOW_MIXED)
+                newContent = TRIANGLE_TEXTURE_MEADOW2;
+            else
+                newContent = TRIANGLE_TEXTURE_MEADOW2_HARBOUR;
+        } else
+        {
+            if(modeContent == TRIANGLE_TEXTURE_MEADOW_MIXED)
+                newContent = TRIANGLE_TEXTURE_MEADOW3;
+            else
+                newContent = TRIANGLE_TEXTURE_MEADOW3_HARBOUR;
+        }
+        if(rsu)
+            map->getVertex(pos.x, pos.y).rsuTexture = newContent;
+        if(usd)
+            map->getVertex(pos.x, pos.y).usdTexture = newContent;
+    } else
+    {
+        if(rsu)
+            map->getVertex(pos.x, pos.y).rsuTexture = modeContent;
+        if(usd)
+            map->getVertex(pos.x, pos.y).usdTexture = modeContent;
     }
-    if(rsu)
-        map->getVertex(pos.x, pos.y).rsuTexture = newContent;
-    if(usd)
-        map->getVertex(pos.x, pos.y).usdTexture = newContent;
 
     // at least setup the possible building and the resources at the vertex and 1 section/2 sections around
     std::array<Point32, 19> tempVertices;
@@ -1814,12 +1773,6 @@ void CMap::modifyTextureMakeHarbour(Position pos)
     {
         vertex.rsuTexture |= 0x40;
     }
-}
-
-/// Returns the given object or one of its other variants, whose numbers directly follow it
-static LandscapeObject getRandomVariant(LandscapeObject firstVariant, int numVariants)
-{
-    return static_cast<LandscapeObject>(static_cast<int>(firstVariant) + rand() % numVariants);
 }
 
 void CMap::modifyObject(Position pos)
@@ -1884,76 +1837,95 @@ void CMap::modifyObject(Position pos)
         }
     } else if(mode == EDITOR_MODE_LANDSCAPE)
     {
-        if(modeContent2 == 0xCC)
+        if(modeContent == 0x01)
         {
-            // Granite has the object info 0xCC or 0xCD and its size from 0x01 to 0x06 as object type
-            curVertex.objectType = 0x01 + rand() % 6;
-            curVertex.objectInfo = 0xCC + rand() % 2;
-        } else
+            int newContent = modeContent + rand() % 6;
+            int newContent2 = 0xCC + rand() % 2;
+
+            curVertex.objectType = newContent;
+            curVertex.objectInfo = newContent2;
+
+            // now set up the buildings around the granite
+            modifyBuild(pos);
+        } else if(modeContent == 0x05)
         {
-            auto newObject = static_cast<LandscapeObject>(modeContent);
-            switch(newObject)
-            {
-                case LandscapeObject::CastleRuin:
-                {
-                    // The castle ruin also needs the vertices to its left, upper left and upper right. They must be
-                    // free and not covered by another castle ruin.
-                    std::array<Point32, 7> verticesAround;
-                    calculateVerticesAround(verticesAround, pos);
-                    for(int i = 1; i < 4; i++)
-                    {
-                        if(map->getVertex(verticesAround[i]).objectInfo != 0x00
-                           || isCoveredByCastleRuin(verticesAround[i]))
-                            return;
-                    }
-                    break;
-                }
-                case LandscapeObject::DeadTreeTrunk:
-                case LandscapeObject::Bone1:
-                case LandscapeObject::Cactus1:
-                case LandscapeObject::BigDeadTree1:
-                case LandscapeObject::Stone4:
-                case LandscapeObject::WhaleSkeleton1: newObject = getRandomVariant(newObject, 2); break;
-                case LandscapeObject::Stone1:
-                case LandscapeObject::Pebble1: newObject = getRandomVariant(newObject, 3); break;
-                case LandscapeObject::Stalagmite1: newObject = getRandomVariant(newObject, 7); break;
-                case LandscapeObject::Bush1:
-                {
-                    constexpr std::array<LandscapeObject, 4> bushes = {LandscapeObject::Bush1, LandscapeObject::Bush2,
-                                                                       LandscapeObject::Bush3, LandscapeObject::Bush4};
-                    newObject = bushes[rand() % bushes.size()];
-                    break;
-                }
-                case LandscapeObject::Shrub1:
-                {
-                    constexpr std::array<LandscapeObject, 4> shrubs = {LandscapeObject::Shrub1, LandscapeObject::Shrub2,
-                                                                       LandscapeObject::Shrub3,
-                                                                       LandscapeObject::Shrub4};
-                    newObject = shrubs[rand() % shrubs.size()];
-                    break;
-                }
-                case LandscapeObject::Mushroom1:
-                {
-                    constexpr std::array<LandscapeObject, 3> mushrooms = {
-                      LandscapeObject::Mushroom1, LandscapeObject::Mushroom2, LandscapeObject::Mushroom3};
-                    newObject = mushrooms[rand() % mushrooms.size()];
-                    break;
-                }
-                case LandscapeObject::BigGrass:
-                {
-                    // 10% blue flowers, 30% big grass and 60% small grass
-                    const int chance = rand() % 10;
-                    if(chance == 0)
-                        newObject = LandscapeObject::BlueFlowers;
-                    else if(chance <= 3)
-                        newObject = LandscapeObject::BigGrass;
-                    else
-                        newObject = LandscapeObject::SmallGrass;
-                    break;
-                }
-                default: break;
-            }
-            curVertex.objectType = static_cast<Uint8>(newObject);
+            int newContent = modeContent + rand() % 2;
+
+            curVertex.objectType = newContent;
+            curVertex.objectInfo = modeContent2;
+        } else if(modeContent == 0x02)
+        {
+            int newContent = modeContent + rand() % 3;
+
+            curVertex.objectType = newContent;
+            curVertex.objectInfo = modeContent2;
+        } else if(modeContent == 0x0C)
+        {
+            int newContent = modeContent + rand() % 2;
+
+            curVertex.objectType = newContent;
+            curVertex.objectInfo = modeContent2;
+        } else if(modeContent == 0x25)
+        {
+            int newContent = modeContent + rand() % 3;
+
+            curVertex.objectType = newContent;
+            curVertex.objectInfo = modeContent2;
+        } else if(modeContent == 0x10)
+        {
+            int newContent = rand() % 4;
+            if(newContent == 0)
+                newContent = 0x10;
+            else if(newContent == 1)
+                newContent = 0x11;
+            else if(newContent == 2)
+                newContent = 0x12;
+            else
+                newContent = 0x0A;
+
+            curVertex.objectType = newContent;
+            curVertex.objectInfo = modeContent2;
+        } else if(modeContent == 0x0E)
+        {
+            int newContent = rand() % 4;
+            if(newContent == 0)
+                newContent = 0x0E;
+            else if(newContent == 1)
+                newContent = 0x0F;
+            else if(newContent == 2)
+                newContent = 0x13;
+            else
+                newContent = 0x14;
+
+            curVertex.objectType = newContent;
+            curVertex.objectInfo = modeContent2;
+        } else if(modeContent == 0x07)
+        {
+            int newContent = modeContent + rand() % 2;
+
+            curVertex.objectType = newContent;
+            curVertex.objectInfo = modeContent2;
+        } else if(modeContent == 0x00)
+        {
+            int newContent = rand() % 3;
+            if(newContent == 0)
+                newContent = 0x00;
+            else if(newContent == 1)
+                newContent = 0x01;
+            else
+                newContent = 0x22;
+
+            curVertex.objectType = newContent;
+            curVertex.objectInfo = modeContent2;
+        } else if(modeContent == 0x18)
+        {
+            int newContent = modeContent + rand() % 7;
+
+            curVertex.objectType = newContent;
+            curVertex.objectInfo = modeContent2;
+        } else if(modeContent == 0x09)
+        {
+            curVertex.objectType = modeContent;
             curVertex.objectInfo = modeContent2;
         }
     }
@@ -1980,6 +1952,14 @@ void CMap::modifyAnimal(Position pos)
     }
 }
 
+/// Returns whether a landscape object of this type prevents building on its vertex
+static bool isBlockingLandscapeObject(Uint8 objectType)
+{
+    return objectType == 0x0B                             // big rock
+           || (objectType >= 0x15 && objectType <= 0x21)  // ship, gates, stalagmites, big dead trees and rib cage
+           || (objectType >= 0x2C && objectType <= 0x35); // tent, ruins, doll, viking, scrolls, whales, cave
+}
+
 bool CMap::isCoveredByCastleRuin(Position pos)
 {
     // The castle ruin also covers the vertices to its left, upper left and upper right, so look for it in the opposite
@@ -1989,8 +1969,7 @@ bool CMap::isCoveredByCastleRuin(Position pos)
     for(int i = 4; i < 7; i++)
     {
         const MapNode& neighbor = map->getVertex(verticesAround[i]);
-        if(neighbor.objectInfo == 0xC8
-           && static_cast<LandscapeObject>(neighbor.objectType) == LandscapeObject::CastleRuin)
+        if(neighbor.objectInfo == 0xC8 && neighbor.objectType == 0x2F)
             return true;
     }
     return false;
@@ -2110,10 +2089,7 @@ void CMap::modifyBuild(Position pos)
             case 0xC6: return Blocking::Tree;
             case 0xCC:
             case 0xCD: return Blocking::Granite;
-            case 0xC8:
-                return isBlockingLandscapeObject(static_cast<LandscapeObject>(mapVertices[i]->objectType)) ?
-                         Blocking::Single :
-                         Blocking::None;
+            case 0xC8: return isBlockingLandscapeObject(mapVertices[i]->objectType) ? Blocking::Single : Blocking::None;
             default: return Blocking::None;
         }
     };

@@ -27,8 +27,7 @@ private:
     int motionLeaveParam;
 
 public:
-    /// If maxSize is given, the picture is centered in that area and shrunk if it is too large
-    CPicture(void callback(int), int clickedParam, Position pos = {0, 0}, int picture = -1, Extent maxSize = {0, 0});
+    CPicture(void callback(int), int clickedParam, Position pos = {0, 0}, int picture = -1);
     // Access
     int getClickedParam() const { return clickedParam; }
     int getX() const { return pos_.x; };
@@ -40,8 +39,6 @@ public:
     void onMouseMotion(const SDL_MouseMotionEvent& motion);
     /// Return true if the picture was clicked
     bool onMouseButton(const SDL_MouseButtonEvent& button);
-    /// Forget a press on the picture, so that a later release over it is no click
-    void cancelPress() { clicked = false; }
     void draw(Position parentOrigin) const;
     void setMotionParams(int entry, int leave)
     {

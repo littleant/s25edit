@@ -25,17 +25,23 @@ void CControlContainer::setBackgroundPicture(int pic_background)
     this->pic_background = pic_background;
 }
 
-void CControlContainer::onMouseMotion(const SDL_MouseMotionEvent& motion)
+void CControlContainer::onMouseMotion(const SDL_MouseMotionEvent motion)
 {
     for(const auto& picture : pictures)
+    {
         picture->onMouseMotion(motion);
+    }
     for(const auto& button : buttons)
+    {
         button->onMouseMotion(motion);
+    }
     for(const auto& selectbox : selectboxes)
+    {
         selectbox->onMouseMotion(motion);
+    }
 }
 
-void CControlContainer::onMouseButton(const SDL_MouseButtonEvent& button)
+void CControlContainer::onMouseButton(const SDL_MouseButtonEvent button)
 {
     for(const auto& picture : pictures)
     {
@@ -43,11 +49,17 @@ void CControlContainer::onMouseButton(const SDL_MouseButtonEvent& button)
             selectedPicture_ = picture.get();
     }
     for(const auto& i : buttons)
+    {
         i->onMouseButton(button);
+    }
     for(const auto& textfield : textfields)
+    {
         textfield->onMouseButton(button);
+    }
     for(const auto& selectbox : selectboxes)
+    {
         selectbox->onMouseButton(button);
+    }
 }
 
 void CControlContainer::onMouseWheel(const SDL_MouseWheelEvent& wheel, Position mousePos)
@@ -59,13 +71,9 @@ void CControlContainer::onMouseWheel(const SDL_MouseWheelEvent& wheel, Position 
 void CControlContainer::onKey(const SDL_KeyboardEvent& key)
 {
     for(const auto& textfield : textfields)
+    {
         textfield->onKey(key);
-}
-
-void CControlContainer::onTextInput(const SDL_TextInputEvent& input)
-{
-    for(const auto& textfield : textfields)
-        textfield->onTextInput(input);
+    }
 }
 
 template<class T, class U>
@@ -94,11 +102,11 @@ bool CControlContainer::delButton(CButton* ButtonToDelete)
     return eraseElement(buttons, ButtonToDelete);
 }
 
-CFont* CControlContainer::addText(std::string string, Position pos, FontSize fontsize, FontColor color, FontAlign align)
+CFont* CControlContainer::addText(std::string string, Position pos, FontSize fontsize, FontColor color)
 {
     pos = pos + Position(border.left, border.top);
 
-    texts.emplace_back(std::make_unique<CFont>(std::move(string), pos, fontsize, color, align));
+    texts.emplace_back(std::make_unique<CFont>(std::move(string), pos, fontsize, color));
     return texts.back().get();
 }
 
@@ -107,11 +115,11 @@ bool CControlContainer::delText(CFont* TextToDelete)
     return eraseElement(texts, TextToDelete);
 }
 
-CPicture* CControlContainer::addPicture(void callback(int), int clickedParam, Position pos, int picture, Extent maxSize)
+CPicture* CControlContainer::addPicture(void callback(int), int clickedParam, Position pos, int picture)
 {
     pos = pos + Position(border.left, border.top);
 
-    pictures.emplace_back(std::make_unique<CPicture>(callback, clickedParam, pos, picture, maxSize));
+    pictures.emplace_back(std::make_unique<CPicture>(callback, clickedParam, pos, picture));
     return pictures.back().get();
 }
 
@@ -147,12 +155,13 @@ bool CControlContainer::delStaticPicture(int picId)
     return false;
 }
 
-CTextfield* CControlContainer::addTextfield(Position pos, unsigned maxChars, FontSize fontsize, FontColor text_color,
-                                            int bg_color, bool button_style)
+CTextfield* CControlContainer::addTextfield(Position pos, Uint16 cols, Uint16 rows, FontSize fontsize,
+                                            FontColor text_color, int bg_color, bool button_style)
 {
     pos = pos + Position(border.left, border.top);
 
-    textfields.emplace_back(std::make_unique<CTextfield>(pos, maxChars, fontsize, text_color, bg_color, button_style));
+    textfields.emplace_back(
+      std::make_unique<CTextfield>(pos, cols, rows, fontsize, text_color, bg_color, button_style));
     return textfields.back().get();
 }
 

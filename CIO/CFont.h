@@ -16,18 +16,17 @@ class CFont
     friend class CDebug;
 
 private:
-    Position pos_; ///< Top of the text, and its left edge, center or right edge depending on the alignment
+    Position pos_; ///< Position of the text (top-left)
     Extent size_;  ///< Pixel extent of the rendered text
     std::string string_;
     FontSize fontsize_;
     FontColor color_, initialColor_;
-    FontAlign align_;
     std::function<void(int)> callback;
     int clickedParam;
 
 public:
     CFont(std::string text, Position pos = {0, 0}, FontSize fontsize = FontSize::Small,
-          FontColor color = FontColor::Yellow, FontAlign align = FontAlign::Left);
+          FontColor color = FontColor::Yellow);
     // Access
     Position getPos() const { return pos_; }
     Extent getSize() const { return size_; }
@@ -46,8 +45,9 @@ public:
         callback = nullptr;
         clickedParam = 0;
     }
-    /// Handle a mouse button event; clickArea uses the same coordinate system as button
-    void onMouseButton(const SDL_MouseButtonEvent& button, const Rect& clickArea);
+    void onMouseButton(SDL_MouseButtonEvent button) { onMouseButton(button, Rect(pos_, size_)); }
+    /// Handle a click in a custom clickable area (e.g. a full row), in the same coordinate system as pos_
+    void onMouseButton(SDL_MouseButtonEvent button, const Rect& clickArea);
 
     /// Draw this font's text at the given absolute position
     void draw(Position parentOrigin) const;
@@ -58,18 +58,15 @@ public:
                      FontColor color = FontColor::Yellow, FontAlign align = FontAlign::Left);
 
     /// Static helper: draw text onto an SDL surface (for terrain / minimap rendering).
-    static bool writeText(SDL_Surface& Surf_Dest, const std::string& string, unsigned x = 0, unsigned y = 0,
+    static bool writeText(SDL_Surface* Surf_Dest, const std::string& string, unsigned x = 0, unsigned y = 0,
                           FontSize fontsize = FontSize::Small, FontColor color = FontColor::Yellow,
                           FontAlign align = FontAlign::Left);
-    static bool writeText(SDL_Surface& Surf_Dest, const std::string& string, Position pos,
+    static bool writeText(SdlSurface& Surf_Dest, const std::string& string, Position pos,
                           FontSize fontsize = FontSize::Small, FontColor color = FontColor::Yellow,
                           FontAlign align = FontAlign::Left)
     {
-        return writeText(Surf_Dest, string, pos.x, pos.y, fontsize, color, align);
+        return writeText(Surf_Dest.get(), string, pos.x, pos.y, fontsize, color, align);
     }
-
-    /// Load RTTR Unicode fonts
-    static bool loadFonts();
 
     /// Compute the pixel width of a string without drawing it.
     static unsigned getTextWidth(const std::string& string, FontSize fontsize);

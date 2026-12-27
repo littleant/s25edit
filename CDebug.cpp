@@ -53,6 +53,7 @@ CDebug::CDebug(void dbgCallback(int), int quitParam)
     resourceText = nullptr;
     shadingText = nullptr;
     editorModeText = nullptr;
+    fontsize = FontSize::Small;
     MapObj = global::s2->MapObj.get();
     map = nullptr;
     global::s2->RegisterCallback(dbgCallback);
@@ -186,13 +187,13 @@ void CDebug::actualizeData()
 
         if(!MapNameText)
             MapNameText = dbgWnd->addText("", Position(260, 10), fontsize);
-        MapNameText->setText("Map Name: " + MapObj->getMapname());
+        MapNameText->setText("Map Name: " + map->header.getName());
         if(!MapSizeText)
             MapSizeText = dbgWnd->addText("", Position(260, 20), fontsize);
         MapSizeText->setText(helpers::format("Width: %d  Height: %d", map->width, map->height));
         if(!MapAuthorText)
             MapAuthorText = dbgWnd->addText("", Position(260, 30), fontsize);
-        MapAuthorText->setText("Author: " + MapObj->getAuthor());
+        MapAuthorText->setText("Author: " + map->header.getAuthor());
         if(!MapTypeText)
             MapTypeText = dbgWnd->addText("", Position(260, 40), fontsize);
         const char* ltStr =

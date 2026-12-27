@@ -7,7 +7,6 @@
 #include "RttrConfig.h"
 #include "files.h"
 #include "globals.h"
-#include "s25util/LocaleHelper.h"
 #include "s25util/file_handle.h"
 #include <boost/filesystem.hpp>
 #include <boost/nowide/cstdio.hpp>
@@ -160,12 +159,6 @@ int main(int argc, char* argv[])
 {
     auto programOptions = parse_cmdline_args(argc, argv);
 
-    // Enable UTF-8 locale for paths and text
-    if(!LocaleHelper::init())
-    {
-        WaitForEnter();
-        return 1;
-    }
     if(!RTTRCONFIG.init())
     {
         std::cerr << "Failed to init program!" << std::endl;

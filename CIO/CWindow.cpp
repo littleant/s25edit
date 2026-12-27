@@ -20,8 +20,9 @@
 
 CWindow::CWindow(void callback(int), int callbackQuitMessage, Position pos, Extent size, const char* title, int color,
                  Uint8 flags)
-    : CControlContainer(color, getFrameSizes()), pos_(pos), size_(size), title(title), callback_(callback),
-      callbackQuitMessage(callbackQuitMessage)
+    : CControlContainer(color, {global::bmpArray[WINDOW_LEFT_FRAME].w, global::bmpArray[WINDOW_UPPER_FRAME].h,
+                                global::bmpArray[WINDOW_RIGHT_FRAME].w, global::bmpArray[WINDOW_LOWER_FRAME].h}),
+      pos_(pos), size_(size), title(title), callback_(callback), callbackQuitMessage(callbackQuitMessage)
 {
     assert(callback);
     canMove = (flags & WINDOW_MOVE) != 0;
@@ -43,12 +44,6 @@ CWindow::CWindow(void callback(int), int callbackQuitMessage, WindowPos pos, Ext
     : CWindow(callback, callbackQuitMessage, makePos(pos, size), size, title, color, flags)
 {}
 
-BorderSizes CWindow::getFrameSizes()
-{
-    return {global::bmpArray[WINDOW_LEFT_FRAME].w, global::bmpArray[WINDOW_UPPER_FRAME].h,
-            global::bmpArray[WINDOW_RIGHT_FRAME].w, global::bmpArray[WINDOW_LOWER_FRAME].h};
-}
-
 void CWindow::setTitle(const char* title)
 {
     this->title = title;
@@ -59,18 +54,12 @@ void CWindow::setColor(int color)
     setBackgroundPicture(color);
 }
 
-CFont* CWindow::addCenteredText(std::string text, int y, FontSize fontsize, FontColor color)
-{
-    const auto innerWidth = static_cast<int>(size_.x - getBorderSize().x);
-    return addText(std::move(text), Position(innerWidth / 2, y), fontsize, color, FontAlign::Middle);
-}
-
 bool CWindow::hasActiveInputElement()
 {
     return helpers::containsIf(getTextFields(), [](const auto& text) { return text->isActive(); });
 }
 
-void CWindow::onMouseMotion(const SDL_MouseMotionEvent& motion)
+void CWindow::onMouseMotion(SDL_MouseMotionEvent motion)
 {
     // cursor is on the title frame (+/-2 and +/-4 are only for a good optic)
     const Position titleFrameLT = pos_ + Position(global::bmpArray[WINDOW_LEFT_UPPER_CORNER].w + 2, 4);
@@ -151,10 +140,9 @@ void CWindow::onMouseMotion(const SDL_MouseMotionEvent& motion)
         // IMPORTANT: we use the left upper corner of the window as (x,y)=(0,0), so we have to manipulate
         //           the motion-structure before give it to buttons, pictures....: x_absolute - x_window, y_absolute -
         //           y_window
-        SDL_MouseMotionEvent relativeMotion = motion;
-        relativeMotion.x -= pos_.x;
-        relativeMotion.y -= pos_.y;
-        CControlContainer::onMouseMotion(relativeMotion);
+        motion.x -= pos_.x;
+        motion.y -= pos_.y;
+        CControlContainer::onMouseMotion(motion);
     }
 }
 
@@ -164,7 +152,7 @@ void CWindow::onMouseWheel(const SDL_MouseWheelEvent& wheel, Position mousePos)
         CControlContainer::onMouseWheel(wheel, mousePos);
 }
 
-void CWindow::onMouseButton(const SDL_MouseButtonEvent& button)
+void CWindow::onMouseButton(SDL_MouseButtonEvent button)
 {
     // at first check if the right mouse button was pressed, cause in this case we will close the window
     if(button.button == SDL_BUTTON_RIGHT && button.state == SDL_PRESSED)
@@ -249,62 +237,53 @@ void CWindow::onMouseButton(const SDL_MouseButtonEvent& button)
         // IMPORTANT: we use the left upper corner of the window as (x,y)=(0,0), so we have to manipulate
         //           the motion-structure before give it to buttons, pictures....: x_absolute - x_window, y_absolute -
         //           y_window
-        SDL_MouseButtonEvent relativeButton = button;
-        relativeButton.x -= pos_.x;
-        relativeButton.y -= pos_.y;
-        CControlContainer::onMouseButton(relativeButton);
+        button.x -= pos_.x;
+        button.y -= pos_.y;
+        CControlContainer::onMouseButton(button);
     }
 
-    // A picture is only selected when the mouse button is released over it. Activating the tool of the window when the
-    // button is pressed would show the frame around the previously selected picture until then.
+    // Releasing the mouse button may select another picture, so activating the tool when the button is pressed would
+    // briefly show the frame around the previously selected picture
     if(selectedPicture_ && button.state == SDL_PRESSED)
         return;
 
     // at least call the callback
     callback_(WINDOW_CLICKED_CALL);
-    // Remember the tool that the callback activated, to know when the selected picture is framed
+    // A click anywhere in the window activates the tool of its selected picture
     if(const CMap* map = global::s2->getMapObj())
-        selectedTool_ = getActiveTool(*map);
+        selectedTool_ = map->getTool();
 }
 
-CWindow::ToolId CWindow::getActiveTool(const CMap& map)
-{
-    const int mode = map.getMode();
-    const int toolMode = (mode == EDITOR_MODE_RESOURCE_REDUCE) ? EDITOR_MODE_RESOURCE_RAISE : mode;
-    const bool usesContent2 = (mode == EDITOR_MODE_TREE || mode == EDITOR_MODE_LANDSCAPE);
-    return {toolMode, map.getModeContent(), usesContent2 ? map.getModeContent2() : 0};
-}
-
-void CWindow::initToolPictures(int selectedParam, Extent cellSize)
+void CWindow::initToolPictures(Extent cellSize, int selectedParam)
 {
     // Leave space for the frame around the selected picture
     const Position origin(getBorderSizes().left + 1, getBorderSizes().top + 1);
+    const Position distance(cellSize);
     for(const auto& picture : getPictures())
     {
-        const Position center = picture->getPos() + picture->getSize() / 2;
-        picture->setMouseArea(Rect(origin + (center - origin) / cellSize * cellSize, cellSize));
+        const Position center = picture->getPos() + Position(picture->getSize()) / 2;
+        picture->setMouseArea(Rect(origin + (center - origin) / distance * distance, cellSize));
         if(picture->getClickedParam() == selectedParam)
             selectedPicture_ = picture.get();
     }
-    selectedTool_ = getActiveTool(*global::s2->getMapObj());
+    selectedTool_ = global::s2->getMapObj()->getTool();
 }
 
 void CWindow::drawSelection() const
 {
     const CMap* map = global::s2->getMapObj();
-    if(!selectedPicture_ || !map || getActiveTool(*map) != selectedTool_)
+    if(!selectedPicture_ || !map || map->getTool() != selectedTool_)
         return;
 
     // Thin frame around the area of the picture with the same colors as in the original editor
     constexpr unsigned colorLeftTop = 0xFFFFFF00;
     constexpr unsigned colorRightBottom = 0xFFFFDB14;
-    const Rect& area = selectedPicture_->getMouseArea();
-    const Rect frame(pos_ + area.getOrigin() - Position(1, 1), area.getSize() + Extent(2, 2));
-    const Extent size = frame.getSize();
-    drawRect(Rect(frame.left, frame.top, 1, size.y), colorLeftTop);
-    drawRect(Rect(frame.right - 1, frame.top, 1, size.y), colorRightBottom);
-    drawRect(Rect(frame.left, frame.top, size.x, 1), colorLeftTop);
-    drawRect(Rect(frame.left, frame.bottom - 1, size.x, 1), colorRightBottom);
+    const Position pos = pos_ + selectedPicture_->getMouseArea().getOrigin() - Position(1, 1);
+    const Extent size = selectedPicture_->getMouseArea().getSize() + Extent(2, 2);
+    drawRect(Rect(pos, 1, size.y), colorLeftTop);
+    drawRect(Rect(pos + Position(size.x - 1, 0), 1, size.y), colorRightBottom);
+    drawRect(Rect(pos, size.x, 1), colorLeftTop);
+    drawRect(Rect(pos + Position(0, size.y - 1), size.x, 1), colorRightBottom);
 }
 
 void CWindow::draw(Position /*parentOrigin*/)
@@ -349,10 +328,7 @@ void CWindow::draw(Position /*parentOrigin*/)
     // 4. Title text
     if(title)
     {
-        const int titleY = pos_.y
-                           + (static_cast<int>(getBmpTexture(WINDOW_UPPER_FRAME).getSize().y)
-                              - static_cast<int>(getFontHeight(FontSize::Small)))
-                               / 2;
+        const int titleY = pos_.y + (getBmpTexture(WINDOW_UPPER_FRAME).getSize().y - 9) / 2;
         CFont::draw(title, Position(pos_.x + static_cast<int>(size_.x) / 2, titleY), FontSize::Small, FontColor::Yellow,
                     FontAlign::Middle);
     }
@@ -443,7 +419,4 @@ void CWindow::setInactive()
     {
         textfield->setInactive();
     }
-    // A release outside the window never reaches its pictures
-    for(const auto& picture : getPictures())
-        picture->cancelPress();
 }

@@ -5,22 +5,20 @@
 
 #pragma once
 
-#include "defines.h"
 #include "gameData/WorldDescription.h"
-#include <boost/container/static_vector.hpp>
 #include <boost/filesystem/path.hpp>
 #include <SDL.h>
-#include <array>
+#include <vector>
 
 class CGame;
+struct bobBMP;
+struct bobPAL;
 
 namespace global {
 // array for all pictures
-extern boost::container::static_vector<bobBMP, MAXBOBBMP> bmpArray;
-// array for all shadows
-extern boost::container::static_vector<bobSHADOW, MAXBOBSHADOW> shadowArray;
-// array for all palettes (fixed slots, see the PAL_* enumerators)
-extern std::array<bobPAL, MAXBOBPAL> palArray;
+extern std::vector<bobBMP> bmpArray;
+// array for all palettes
+extern std::vector<bobPAL> palArray;
 // the game object
 extern CGame* s2;
 // Path to game data (must not be empty!)

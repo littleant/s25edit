@@ -61,7 +61,7 @@ private:
     /// Clamp a slider offset (from the track top) so the slider stays within the track
     int clampSliderPos(int sliderPos) const;
     /// Pass the event (relative to the select box) to the entries, only the visible ones are clickable
-    void forwardMouseButtonToEntries(const SDL_MouseButtonEvent& button);
+    void setEntriesMouseData(const SDL_MouseButtonEvent& button);
 
 public:
     CSelectBox(Position pos, Extent size, FontSize fontsize = FontSize::Large, FontColor text_color = FontColor::Yellow,

@@ -69,6 +69,3 @@ void drawButtonBox(const Rect& area, bool pressed, unsigned baseTex, unsigned fa
 /// The texture is loaded from the SDL surface on first access.
 /// @param filterLinear Whether to use linear filtering (for scaled backgrounds).
 Texture& getBmpTexture(unsigned idx, bool filterLinear = false);
-
-/// Force reload of cached textures
-void clearTextureCache();

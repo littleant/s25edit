@@ -108,7 +108,7 @@ bool Texture::load(SDL_Surface* surface, bool filterLinear)
     if(!converted)
         return false;
 
-    // Force alpha to opaque
+    // Force alpha to opaque (LBM palette entries often have alpha=0)
     SDL_LockSurface(converted);
     for(int y = 0; y < converted->h; y++)
     {
@@ -206,42 +206,28 @@ void drawRect(const Rect& rect, unsigned color)
     glColor4f(1, 1, 1, 1);
 }
 
-struct CacheEntry
-{
-    Texture tex;
-    bool filterLinear = false;
-};
-
-static std::vector<CacheEntry>& getTextureCache()
-{
-    static std::vector<CacheEntry> cache;
-    return cache;
-}
-
-void clearTextureCache()
-{
-    getTextureCache().clear();
-}
-
 Texture& getBmpTexture(unsigned idx, bool filterLinear)
 {
+    static std::vector<Texture> cache;
+    static std::vector<bool> linearFlags;
     if(idx >= global::bmpArray.size())
     {
         static Texture dummy;
         return dummy;
     }
-    auto& cache = getTextureCache();
     if(idx >= cache.size())
-        cache.resize(static_cast<size_t>(idx) + 1);
-    auto& entry = cache[idx];
-    if(!entry.tex.isValid() || entry.filterLinear != filterLinear)
     {
-        entry.filterLinear = filterLinear;
+        cache.resize(static_cast<size_t>(idx) + 1);
+        linearFlags.resize(static_cast<size_t>(idx) + 1, false);
+    }
+    if(!cache[idx].isValid() || linearFlags[idx] != filterLinear)
+    {
+        linearFlags[idx] = filterLinear;
         auto& bmp = global::bmpArray[idx];
         if(bmp.surface)
-            entry.tex.load(bmp.surface.get(), filterLinear);
+            cache[idx].load(bmp.surface.get(), filterLinear);
     }
-    return entry.tex;
+    return cache[idx];
 }
 
 void drawButtonBox(const Rect& area, bool pressed, unsigned baseTex, unsigned faceTex)

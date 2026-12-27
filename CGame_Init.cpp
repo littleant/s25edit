@@ -5,11 +5,9 @@
 
 #include "CGame.h"
 #include "CIO/CFile.h"
-#include "CIO/CFont.h"
 #include "CIO/CMenu.h"
 #include "CIO/CWindow.h"
 #include "CMap.h"
-#include "RttrConfig.h"
 #include "callbacks.h"
 #include "globals.h"
 #include "lua/GameDataLoader.h"
@@ -151,9 +149,9 @@ bool CGame::Init()
      *      if its necessary to load pictures from a
      *      specified file with a special palette, so
      *      load this palette from a file and set
-     *      CFile::setPalToLastLoaded()
+     *      CFile::palActual = CFile::palArray - 1 (--> last loaden palette)
      *      and after loading the images set
-     *      CFile::setPalToNextEmpty() (--> palette loaded next)
+     *      CFile::palActual = CFile::palArray (--> first palette)
      */
 
     // load some pictures (after all the splash-screens)
@@ -265,7 +263,7 @@ bool CGame::Init()
         return false;
     }
     // set the right palette
-    CFile::setPalToLastLoaded();
+    CFile::set_palActual(CFile::get_palArray() - 1);
     std::cout << "\nLoading file: DATA/EDITRES.IDX...";
     if(!CFile::open_file(global::gameDataFilePath / "DATA/EDITRES.IDX", IDX))
     {
@@ -273,13 +271,7 @@ bool CGame::Init()
         return false;
     }
     // set back palette
-    CFile::setPalToNextEmpty();
-    std::cout << "\nLoading RTTR fonts...";
-    if(!CFont::loadFonts())
-    {
-        std::cout << "failure";
-        return false;
-    }
+    CFile::set_palActual(CFile::get_palArray());
     // load only the palette at this time from editio.idx
     std::cout << "\nLoading palette from file: DATA/IO/EDITIO.IDX...";
     if(!CFile::open_file(global::gameDataFilePath / "DATA/IO/EDITIO.IDX", IDX, true))
@@ -288,7 +280,7 @@ bool CGame::Init()
         return false;
     }
     // set the right palette
-    CFile::setPalToLastLoaded();
+    CFile::set_palActual(CFile::get_palArray() - 1);
     std::cout << "\nLoading file: DATA/IO/EDITIO.IDX...";
     if(!CFile::open_file(global::gameDataFilePath / "DATA/IO/EDITIO.IDX", IDX))
     {
@@ -296,7 +288,7 @@ bool CGame::Init()
         return false;
     }
     // set back palette
-    CFile::setPalToNextEmpty();
+    CFile::set_palActual(CFile::get_palArray());
     std::cout << "\nLoading file: DATA/EDITBOB.LST...";
     if(!CFile::open_file(global::gameDataFilePath / "DATA/EDITBOB.LST", LST))
     {
@@ -335,20 +327,6 @@ bool CGame::Init()
             return false;
         }
     }
-
-    // Load the "not removable" icon
-    const boost::filesystem::path notRemovableFile = RTTRCONFIG.expandPath("<RTTR_RTTR>/editor/not_removable.bmp");
-    std::cout << "\nLoading file: " << notRemovableFile.string() << "...";
-    bobBMP& notRemovable = global::bmpArray[PICTURE_NOT_REMOVABLE];
-    notRemovable.surface.reset(SDL_LoadBMP(notRemovableFile.string().c_str()));
-    if(notRemovable.surface)
-    {
-        // Color 0 is transparent
-        SDL_SetColorKey(notRemovable.surface.get(), SDL_TRUE, 0);
-        notRemovable.w = notRemovable.surface->w;
-        notRemovable.h = notRemovable.surface->h;
-    } else
-        std::cout << "failure";
 
     // create the mainmenu
     callback::mainmenu(INITIALIZING_CALL);

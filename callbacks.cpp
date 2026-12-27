@@ -20,42 +20,19 @@
 #include "CollisionDetection.h"
 #include "MapFile.h"
 #include "globals.h"
-#include "helpers/MaxEnumValue.h"
 #include "helpers/format.hpp"
-#include "s25util/fileFuncs.h"
 #include "s25util/strAlgos.h"
 #include <glad/glad.h>
 #include <boost/filesystem.hpp>
 #include <algorithm>
 #include <cctype>
-#include <map>
 #include <numeric>
 #include <set>
 
 namespace bfs = boost::filesystem;
 
-/// Base for the parameters of clicks on the picture of a tool: The id of the tool (its number in its menu or its
-/// object type in the map format) plus this base is sent to the menu callback. This keeps the parameters of the
-/// pictures apart from the fixed window parameters
-constexpr int PIC_TOOL_BASE = 0x100;
-
-// Convert a real ID to a ID/param of a tool icon
-static constexpr int pictureId(unsigned realIdx)
-{
-    return PIC_TOOL_BASE + realIdx;
-}
-// Convert a real ID to a ID/param of a tool icon
-static constexpr int pictureId(LandscapeObject object)
-{
-    return pictureId(static_cast<int>(object));
-}
-
-/// Convert a picture ID back to its real ID,
-/// purposely yielding a large value for values outside the range
-static constexpr unsigned pictureIdToId(int picId)
-{
-    return static_cast<unsigned>(picId >= PIC_TOOL_BASE ? picId - PIC_TOOL_BASE : -1);
-}
+/// Distance between the pictures in the tool menus
+constexpr Extent toolCellSize(34, 34);
 
 void callback::PleaseWait(int Param)
 {
@@ -128,55 +105,49 @@ static std::string getPlayerList(const std::vector<unsigned>& players)
 void callback::ShowStatus(int Param)
 {
     static CWindow* WND = nullptr;
+    static CFont* txt = nullptr;
 
     enum
     {
         WINDOWQUIT
     };
 
-    // Show the message in a new dialog, because an older one could be hidden behind other windows
-    const auto openDialog = [](const std::string& text, FontColor color, const std::vector<std::string>& details = {}) {
-        if(WND)
-            WND->setWaste();
-        WND = global::s2->RegisterWindow(
-          std::make_unique<CWindow>(ShowStatus, WINDOWQUIT, WindowPos::Center, Extent(270, details.empty() ? 110 : 140),
-                                    "Status", WINDOW_GREEN1, WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
-        WND->addCenteredText(text, 20, FontSize::Large, color);
-        const int innerWidth = static_cast<int>(WND->getSize().x - WND->getBorderSize().x);
-        Position detailsPos(16, 40);
-        for(const std::string& line : details)
-        {
-            WND->addText(line, detailsPos, FontSize::Small);
-            detailsPos.y += 12;
-        }
-        const Extent buttonSize(90, 20);
-        WND->addButton(
-          ShowStatus, WINDOWQUIT,
-          Position((innerWidth - static_cast<int>(buttonSize.x)) / 2, details.empty() ? 50 : detailsPos.y + 10),
-          buttonSize, BUTTON_GREY, "OK");
-    };
-
     switch(Param)
     {
+        case INITIALIZING_CALL:
+            // An older message could be hidden behind other windows
+            if(WND)
+                WND->setWaste();
+            WND = global::s2->RegisterWindow(std::make_unique<CWindow>(ShowStatus, WINDOWQUIT, WindowPos::Center,
+                                                                       Extent(270, 100), "Status", WINDOW_GREEN1,
+                                                                       WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
+            txt = WND->addText("", Position(26, 20), FontSize::Large, FontColor::Yellow);
+            break;
         case SHOW_SAVED:
-        {
-            std::vector<std::string> details;
+            assert(txt);
+            txt->setText("Map saved!");
+            txt->setColor(FontColor::Green);
             if(!playersWithoutSpaceInS2.empty())
             {
-                details = {"Not playable in the original game:",
-                           "No space for the HQ of player " + getPlayerList(playersWithoutSpaceInS2)};
+                WND->addText("Not playable in the original game:", Position(16, 40), FontSize::Small);
+                WND->addText("No space for the HQ of player " + getPlayerList(playersWithoutSpaceInS2),
+                             Position(16, 52), FontSize::Small);
             }
-            openDialog("Map saved!", FontColor::Green, details);
             break;
-        }
-        case SHOW_SAVING_FAILED: openDialog("Saving failed!", FontColor::BrightRed); break;
-        case SHOW_LOADING_FAILED: openDialog("Loading failed!", FontColor::BrightRed); break;
-        case SHOW_INVALID_FILENAME: openDialog("Invalid filename!", FontColor::BrightRed); break;
+        case SHOW_SAVING_FAILED:
+        case SHOW_LOADING_FAILED:
+            assert(txt);
+            txt->setText(Param == SHOW_SAVING_FAILED ? "Saving failed!" : "Loading failed!");
+            txt->setColor(FontColor::BrightRed);
+            break;
+
         case SHOW_HQS_REMOVED:
-            openDialog("HQs removed!", FontColor::Yellow,
-                       {"More than one HQ for player "
-                          + getPlayerList(global::s2->getMapObj()->getPlayersWithRemovedHQs()),
-                        "Only the last one was kept"});
+            assert(txt);
+            txt->setText("HQs removed!");
+            WND->addText("More than one HQ for player "
+                           + getPlayerList(global::s2->getMapObj()->getPlayersWithRemovedHQs()),
+                         Position(16, 40), FontSize::Small);
+            WND->addText("Only the last one was kept", Position(16, 52), FontSize::Small);
             break;
 
         case WINDOWQUIT:
@@ -273,10 +244,8 @@ void callback::submenuOptions(int Param)
             if(TextResolution)
                 SubMenu->delText(TextResolution);
             TextResolution = SubMenu->addText(
-              // Avoid locale-dependent thousands separators from helpers::format
-              "Game Resolution: " + std::to_string(global::s2->GameResolution.x) + "*"
-                + std::to_string(global::s2->GameResolution.y) + " / "
-                + (global::s2->fullscreen ? "Fullscreen" : "Window"),
+              helpers::format("Game Resolution: %d*%d / %s", global::s2->GameResolution.x, global::s2->GameResolution.y,
+                              (global::s2->fullscreen ? "Fullscreen" : "Window")),
               Position(global::s2->GameResolution.x / 2 - 110, 50), FontSize::Medium);
             if(ButtonFullscreen)
                 SubMenu->delButton(ButtonFullscreen);
@@ -325,13 +294,12 @@ void callback::submenuOptions(int Param)
                     if(res.first < 800 && res.second < 600)
                         continue;
                     auto ratio = getAspectRatio(res.first, res.second);
-                    // Avoid locale-dependent thousands separators from helpers::format
-                    std::string label = std::to_string(res.first) + "x" + std::to_string(res.second);
+                    std::string label = helpers::format("%dx%d", res.first, res.second);
                     // Pad to 9 chars (4+1+4 = "1234x5678") for alignment
                     int padding = 9 - static_cast<int>(label.size());
                     if(padding > 0)
                         label.append(padding, ' ');
-                    label += " (" + std::to_string(ratio.first) + ":" + std::to_string(ratio.second) + ")";
+                    label += helpers::format(" (%d:%d)", ratio.first, ratio.second);
                     SelectBoxRes->addOption(label, [res](int) {
                         global::s2->GameResolution.x = res.first;
                         global::s2->GameResolution.y = res.second;
@@ -399,10 +367,9 @@ void callback::EditorHelpMenu(int Param)
         case INITIALIZING_CALL:
             if(WNDHelp)
                 break;
-            // Wide enough for the longest help line, but never wider than the screen
-            WNDHelp = global::s2->RegisterWindow(std::make_unique<CWindow>(
-              EditorHelpMenu, WINDOWQUIT, WindowPos::Center, Extent(std::min(760u, global::s2->getRes().x), 380),
-              "Hilfe", WINDOW_GREEN2, WINDOW_CLOSE | WINDOW_MOVE | WINDOW_RESIZE | WINDOW_MINIMIZE));
+            WNDHelp = global::s2->RegisterWindow(
+              std::make_unique<CWindow>(EditorHelpMenu, WINDOWQUIT, WindowPos::Center, Extent(640, 380), "Hilfe",
+                                        WINDOW_GREEN2, WINDOW_CLOSE | WINDOW_MOVE | WINDOW_RESIZE | WINDOW_MINIMIZE));
 
             SelectBoxHelp = WNDHelp->addSelectBox(Position(0, 0), Extent(WNDHelp->getSize() - WNDHelp->getBorderSize()),
                                                   FontSize::Medium, FontColor::Yellow, BUTTON_GREEN1);
@@ -608,12 +575,15 @@ void callback::EditorLoadMenu(int Param)
             if(!WNDLoad || !CB_Filename || !BtnLoad || !BtnAbort)
                 break;
 
-            const BorderSizes border = WNDLoad->getBorderSizes();
+            int borderL = global::bmpArray[WINDOW_LEFT_FRAME].w;
+            int borderR = global::bmpArray[WINDOW_RIGHT_FRAME].w;
+            int borderT = global::bmpArray[WINDOW_UPPER_FRAME].h;
+            int borderB = global::bmpArray[WINDOW_LOWER_FRAME].h;
 
             int window_w = static_cast<int>(WNDLoad->getSize().x);
             int window_h = static_cast<int>(WNDLoad->getSize().y);
-            int client_w = window_w - border.left - border.right;
-            int client_h = window_h - border.top - border.bottom;
+            int client_w = window_w - borderL - borderR;
+            int client_h = window_h - borderT - borderB;
 
             // minimum size
             if(client_w < 200)
@@ -626,8 +596,8 @@ void callback::EditorLoadMenu(int Param)
             const int margin = 10;
             const int gap = 5;
 
-            int sb_x = border.left + margin;
-            int sb_y = border.top + gap;
+            int sb_x = borderL + margin;
+            int sb_y = borderT + gap;
             int sb_w = client_w - margin - gap - btn_w - margin; // left margin + gap to buttons + button + right margin
             int sb_h = client_h - gap - gap;                     // top gap + bottom gap
             if(sb_w < 50)
@@ -638,7 +608,7 @@ void callback::EditorLoadMenu(int Param)
             CB_Filename->setPos(Position(sb_x, sb_y));
             CB_Filename->setSize(Extent(sb_w, sb_h));
 
-            // buttons: same Y as original (140/165 + top border),
+            // buttons: same Y as original (140/165 + borderT),
             // X just right of the selectbox with a gap
             int btn_x = sb_x + sb_w + gap;
 
@@ -657,6 +627,7 @@ void callback::EditorLoadMenu(int Param)
             auto newMap = CMap::loadMap(filepath);
             if(!newMap)
             {
+                ShowStatus(INITIALIZING_CALL);
                 ShowStatus(SHOW_LOADING_FAILED);
                 break;
             }
@@ -667,7 +638,6 @@ void callback::EditorLoadMenu(int Param)
             EditorTextureMenu(MAP_QUIT);
             EditorTreeMenu(MAP_QUIT);
             EditorLandscapeMenu(MAP_QUIT);
-            EditorSpecialObjectsMenu(MAP_QUIT);
             MinimapMenu(MAP_QUIT);
             EditorResourceMenu(MAP_QUIT);
             EditorAnimalMenu(MAP_QUIT);
@@ -705,9 +675,6 @@ void callback::EditorSaveMenu(int Param)
     static CTextfield* TXTF_Mapname = nullptr;
     static CTextfield* TXTF_Author = nullptr;
     static CMap* MapObj = nullptr;
-    // Saving with an unchanged name must overwrite the loaded file, even if the text field truncated the name
-    static bfs::path initialFilename;
-    static std::string initialFilenameText;
 
     enum
     {
@@ -721,34 +688,23 @@ void callback::EditorSaveMenu(int Param)
             if(WNDSave)
                 break;
             {
-                constexpr int margin = 10;
-                constexpr FontSize fieldFont = FontSize::Large;
-                const Extent buttonSize(90, 20);
-                const auto fieldWidth = static_cast<int>(CTextfield::calcWidth(MAX_MAP_TEXT_LENGTH, fieldFont));
-                const BorderSizes frame = CWindow::getFrameSizes();
-                const int buttonX = margin + fieldWidth - static_cast<int>(buttonSize.x);
-
                 WNDSave = global::s2->RegisterWindow(
-                  std::make_unique<CWindow>(EditorSaveMenu, WINDOWQUIT, WindowPos::Center,
-                                            Extent(fieldWidth + 2 * margin + frame.left + frame.right, 200), "Save",
+                  std::make_unique<CWindow>(EditorSaveMenu, WINDOWQUIT, WindowPos::Center, Extent(280, 200), "Save",
                                             WINDOW_GREEN1, WINDOW_CLOSE | WINDOW_MOVE));
                 MapObj = global::s2->getMapObj();
 
-                WNDSave->addCenteredText("Filename", 2, FontSize::Small);
-                // Same limit as the map name and author to keep the fields equally wide
-                TXTF_Filename = WNDSave->addTextfield(Position(margin, 13), MAX_MAP_TEXT_LENGTH, fieldFont);
+                WNDSave->addText("Filename", Position(100, 2), FontSize::Small);
+                TXTF_Filename = WNDSave->addTextfield(Position(10, 13), 21, 1);
                 const bfs::path filePath = MapObj->getFilepath().empty() ? "MyMap" : MapObj->getFilepath();
-                initialFilename = filePath.filename();
-                TXTF_Filename->setText(initialFilename.string());
-                initialFilenameText = TXTF_Filename->getText();
-                WNDSave->addCenteredText("Mapname", 38, FontSize::Small);
-                TXTF_Mapname = WNDSave->addTextfield(Position(margin, 50), MAX_MAP_TEXT_LENGTH, fieldFont);
+                TXTF_Filename->setText(filePath.filename().string());
+                WNDSave->addText("Mapname", Position(100, 38), FontSize::Small);
+                TXTF_Mapname = WNDSave->addTextfield(Position(10, 50), 21, 1);
                 TXTF_Mapname->setText(MapObj->getMapname());
-                WNDSave->addCenteredText("Author", 75, FontSize::Small);
-                TXTF_Author = WNDSave->addTextfield(Position(margin, 87), MAX_MAP_TEXT_LENGTH, fieldFont);
+                WNDSave->addText("Author", Position(100, 75), FontSize::Small);
+                TXTF_Author = WNDSave->addTextfield(Position(10, 87), 21, 1);
                 TXTF_Author->setText(MapObj->getAuthor());
-                WNDSave->addButton(EditorSaveMenu, SAVEMAP, Position(buttonX, 120), buttonSize, BUTTON_GREY, "Save");
-                WNDSave->addButton(EditorSaveMenu, WINDOWQUIT, Position(buttonX, 145), buttonSize, BUTTON_RED1,
+                WNDSave->addButton(EditorSaveMenu, SAVEMAP, Position(170, 120), Extent(90, 20), BUTTON_GREY, "Save");
+                WNDSave->addButton(EditorSaveMenu, WINDOWQUIT, Position(170, 145), Extent(90, 20), BUTTON_RED1,
                                    "Abort");
                 break;
             }
@@ -766,29 +722,18 @@ void callback::EditorSaveMenu(int Param)
 
         case SAVEMAP:
         {
-            const std::string& filenameText = TXTF_Filename->getText();
-            const bool unchangedFilename = filenameText == initialFilenameText;
-            // Validate new filenames for cross-platform compatibility; keep unchanged loaded names as-is
-            if(!unchangedFilename && !isValidFileName(filenameText))
-            {
-                ShowStatus(SHOW_INVALID_FILENAME);
-                break;
-            }
-            bfs::path filename = unchangedFilename ? initialFilename : bfs::path(filenameText);
-            // Map loaders only recognize .swd and .wld
-            const std::string ext = s25util::toLower(filename.extension().string());
-            if(ext != ".swd" && ext != ".wld")
-                filename += ".SWD";
-
             PleaseWait(INITIALIZING_CALL);
 
             MapObj->setMapname(TXTF_Mapname->getText());
             MapObj->setAuthor(TXTF_Author->getText());
-            const bfs::path filepath = global::userMapsPath / filename;
+            bfs::path filepath = global::userMapsPath / TXTF_Filename->getText();
+            if(!filepath.has_extension())
+                filepath.replace_extension("SWD");
             MapObj->setFilepath(filepath);
             const MapSaveResult result = saveMapFile(filepath, *MapObj->getMap());
             playersWithoutSpaceInS2 = result.playersWithoutSpaceInS2;
 
+            ShowStatus(INITIALIZING_CALL);
             ShowStatus(result.success ? SHOW_SAVED : SHOW_SAVING_FAILED);
 
             PleaseWait(WINDOW_QUIT_MESSAGE);
@@ -837,7 +782,6 @@ void callback::EditorQuitMenu(int Param)
             EditorTextureMenu(MAP_QUIT);
             EditorTreeMenu(MAP_QUIT);
             EditorLandscapeMenu(MAP_QUIT);
-            EditorSpecialObjectsMenu(MAP_QUIT);
             MinimapMenu(MAP_QUIT);
             EditorCursorMenu(MAP_QUIT);
             EditorResourceMenu(MAP_QUIT);
@@ -866,13 +810,32 @@ void callback::EditorTextureMenu(int Param)
     static CWindow* WNDTexture = nullptr;
     static CMap* MapObj = nullptr;
     static bobMAP* map = nullptr;
+    static int textureIndex = 0;
     static int lastContent = 0x00;
     static Position Pos{0, 0};
 
-    enum CurWndParam
+    enum
     {
         WINDOWQUIT,
+        PICSNOW,
+        PICSTEPPE,
+        PICSWAMP,
+        PICFLOWER,
+        PICMINING1,
+        PICMINING2,
+        PICMINING3,
+        PICMINING4,
+        PICSTEPPE_MEADOW1,
+        PICMEADOW1,
+        PICMEADOW2,
+        PICMEADOW3,
+        PICSTEPPE_MEADOW2,
+        PICMINING_MEADOW,
+        PICWATER,
+        PICLAVA,
+        PICMEADOW_MIXED
     };
+
     if(Param != INITIALIZING_CALL && Param != MAP_QUIT)
     {
         assert(MapObj);
@@ -882,7 +845,6 @@ void callback::EditorTextureMenu(int Param)
     switch(Param)
     {
         case INITIALIZING_CALL:
-        {
             if(WNDTexture) // already open, so only return to its selected tool
                 return EditorTextureMenu(WINDOW_CLICKED_CALL);
             WNDTexture = global::s2->RegisterWindow(
@@ -890,45 +852,54 @@ void callback::EditorTextureMenu(int Param)
                                         WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
             MapObj = global::s2->getMapObj();
             map = MapObj->getMap();
-            int iconIndex;
-            // Ids of the textures in the map format, do not follow the order of the icons in the menu.
-            // Add icons in menu order and define the corresponding texture as param.
-            // This allows to unify UI for all map types
-            const auto addIcon = [&iconIndex](TriangleTerrainType texture, Position pos) {
-                WNDTexture->addPicture(EditorTextureMenu, pictureId(texture), pos, iconIndex++);
-            };
             switch(map->type)
             {
-                case MAP_GREENLAND: iconIndex = PICTURE_GREENLAND_TEXTURE_SNOW; break;
-                case MAP_WASTELAND: iconIndex = PICTURE_WASTELAND_TEXTURE_SNOW; break;
-                case MAP_WINTERLAND: iconIndex = PICTURE_WINTERLAND_TEXTURE_SNOW; break;
-                default: iconIndex = PICTURE_GREENLAND_TEXTURE_SNOW; break;
+                case MAP_GREENLAND: textureIndex = PICTURE_GREENLAND_TEXTURE_SNOW; break;
+                case MAP_WASTELAND: textureIndex = PICTURE_WASTELAND_TEXTURE_SNOW; break;
+                case MAP_WINTERLAND: textureIndex = PICTURE_WINTERLAND_TEXTURE_SNOW; break;
+                default: textureIndex = PICTURE_GREENLAND_TEXTURE_SNOW; break;
             }
-            addIcon(TRIANGLE_TEXTURE_SNOW, Position(2, 2));
-            addIcon(TRIANGLE_TEXTURE_STEPPE, Position(36, 2));
-            addIcon(TRIANGLE_TEXTURE_SWAMP, Position(70, 2));
-            addIcon(TRIANGLE_TEXTURE_FLOWER, Position(104, 2));
-            addIcon(TRIANGLE_TEXTURE_MINING1, Position(138, 2));
-            addIcon(TRIANGLE_TEXTURE_MINING2, Position(172, 2));
-            addIcon(TRIANGLE_TEXTURE_MINING3, Position(2, 36));
-            addIcon(TRIANGLE_TEXTURE_MINING4, Position(36, 36));
-            addIcon(TRIANGLE_TEXTURE_STEPPE_MEADOW1, Position(70, 36));
-            addIcon(TRIANGLE_TEXTURE_MEADOW1, Position(104, 36));
-            addIcon(TRIANGLE_TEXTURE_MEADOW2, Position(138, 36));
-            addIcon(TRIANGLE_TEXTURE_MEADOW3, Position(172, 36));
-            addIcon(TRIANGLE_TEXTURE_STEPPE_MEADOW2, Position(2, 70));
-            addIcon(TRIANGLE_TEXTURE_MINING_MEADOW, Position(36, 70));
-            addIcon(TRIANGLE_TEXTURE_WATER, Position(70, 70));
-            addIcon(TRIANGLE_TEXTURE_LAVA, Position(104, 70));
+            MapObj->setMode(EDITOR_MODE_TEXTURE);
+            MapObj->setModeContent(TRIANGLE_TEXTURE_SNOW);
+
+            WNDTexture->addPicture(EditorTextureMenu, PICSNOW, Position(2, 2), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICSTEPPE, Position(36, 2), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICSWAMP, Position(70, 2), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICFLOWER, Position(104, 2), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICMINING1, Position(138, 2), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICMINING2, Position(172, 2), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICMINING3, Position(2, 36), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICMINING4, Position(36, 36), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICSTEPPE_MEADOW1, Position(70, 36), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICMEADOW1, Position(104, 36), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICMEADOW2, Position(138, 36), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICMEADOW3, Position(172, 36), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICSTEPPE_MEADOW2, Position(2, 70), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICMINING_MEADOW, Position(36, 70), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICWATER, Position(70, 70), textureIndex++);
+            WNDTexture->addPicture(EditorTextureMenu, PICLAVA, Position(104, 70), textureIndex++);
             if(map->type != MAP_WASTELAND)
-                addIcon(TRIANGLE_TEXTURE_MEADOW_MIXED, Position(138, 70));
-            // Select snow as the default tool
-            const auto defaultTool = pictureId(TRIANGLE_TEXTURE_SNOW);
-            EditorTextureMenu(defaultTool);
-            EditorTextureMenu(WINDOW_CLICKED_CALL);
-            WNDTexture->initToolPictures(defaultTool);
+                WNDTexture->addPicture(EditorTextureMenu, PICMEADOW_MIXED, Position(138, 70), textureIndex);
+            WNDTexture->initToolPictures(toolCellSize, PICSNOW);
             break;
-        }
+
+        case PICSNOW: MapObj->setModeContent(TRIANGLE_TEXTURE_SNOW); break;
+        case PICSTEPPE: MapObj->setModeContent(TRIANGLE_TEXTURE_STEPPE); break;
+        case PICSWAMP: MapObj->setModeContent(TRIANGLE_TEXTURE_SWAMP); break;
+        case PICFLOWER: MapObj->setModeContent(TRIANGLE_TEXTURE_FLOWER); break;
+        case PICMINING1: MapObj->setModeContent(TRIANGLE_TEXTURE_MINING1); break;
+        case PICMINING2: MapObj->setModeContent(TRIANGLE_TEXTURE_MINING2); break;
+        case PICMINING3: MapObj->setModeContent(TRIANGLE_TEXTURE_MINING3); break;
+        case PICMINING4: MapObj->setModeContent(TRIANGLE_TEXTURE_MINING4); break;
+        case PICSTEPPE_MEADOW1: MapObj->setModeContent(TRIANGLE_TEXTURE_STEPPE_MEADOW1); break;
+        case PICMEADOW1: MapObj->setModeContent(TRIANGLE_TEXTURE_MEADOW1); break;
+        case PICMEADOW2: MapObj->setModeContent(TRIANGLE_TEXTURE_MEADOW2); break;
+        case PICMEADOW3: MapObj->setModeContent(TRIANGLE_TEXTURE_MEADOW3); break;
+        case PICSTEPPE_MEADOW2: MapObj->setModeContent(TRIANGLE_TEXTURE_STEPPE_MEADOW2); break;
+        case PICMINING_MEADOW: MapObj->setModeContent(TRIANGLE_TEXTURE_MINING_MEADOW); break;
+        case PICWATER: MapObj->setModeContent(TRIANGLE_TEXTURE_WATER); break;
+        case PICLAVA: MapObj->setModeContent(TRIANGLE_TEXTURE_LAVA); break;
+        case PICMEADOW_MIXED: MapObj->setModeContent(TRIANGLE_TEXTURE_MEADOW_MIXED); break;
 
         case WINDOW_CLICKED_CALL:
             if(MapObj)
@@ -950,6 +921,7 @@ void callback::EditorTextureMenu(int Param)
             lastContent = 0x00;
             MapObj = nullptr;
             map = nullptr;
+            textureIndex = 0;
             break;
 
         case MAP_QUIT:
@@ -963,13 +935,10 @@ void callback::EditorTextureMenu(int Param)
             lastContent = 0x00;
             MapObj = nullptr;
             map = nullptr;
+            textureIndex = 0;
             break;
 
-        default:
-            // Click on the picture of a texture: select it
-            if(const auto id = pictureIdToId(Param); id < TRIANGLE_TEXTURE_COUNT)
-                MapObj->setModeContent(id);
-            break;
+        default: break;
     }
     if(MapObj)
         lastContent = MapObj->getModeContent();
@@ -984,33 +953,22 @@ void callback::EditorTreeMenu(int Param)
     static int lastContent2 = 0x00;
     static Position Pos{230, 0};
 
-    enum CurWndParam
+    enum
     {
         WINDOWQUIT,
-    };
-    /// Params for the trees
-    struct TreeTool
-    {
-        int content;  // object type written to the map
-        int content2; // object info written to the map
-    };
-    /// The trees of the menu, keyed by the icon ID
-    static const std::map<int, TreeTool> TREES = {
-      // clang-format off
-      {PICTURE_TREE_PINE, TreeTool{0x30, 0xC4}},
-      {PICTURE_TREE_BIRCH, TreeTool{0x70, 0xC4}},
-      {PICTURE_TREE_OAK, TreeTool{0xB0, 0xC4}},
-      {PICTURE_TREE_PALM1, TreeTool{0xF0, 0xC4}},
-      {PICTURE_TREE_PALM2, TreeTool{0x30, 0xC5}},
-      {PICTURE_TREE_PINEAPPLE, TreeTool{0x70, 0xC5}},
-      {PICTURE_TREE_CYPRESS, TreeTool{0xB0, 0xC5}},
-      {PICTURE_TREE_CHERRY, TreeTool{0xF0, 0xC5}},
-      {PICTURE_TREE_FIR, TreeTool{0x30, 0xC6}},
-      {PICTURE_TREE_SPIDER, TreeTool{0x30, 0xC4}},
-      {PICTURE_TREE_FLAPHAT, TreeTool{0x70, 0xC4}},
-      {PICTURE_TREE_WOOD_MIXED, TreeTool{0xFF, 0xC4}},
-      {PICTURE_TREE_PALM_MIXED, TreeTool{0xFF, 0xC5}},
-      // clang-format on
+        PICPINE,
+        PICBIRCH,
+        PICOAK,
+        PICPALM1,
+        PICPALM2,
+        PICPINEAPPLE,
+        PICCYPRESS,
+        PICCHERRY,
+        PICFIR,
+        PICSPIDER,
+        PICFLAPHAT,
+        PICWOOD_MIXED,
+        PICPALM_MIXED
     };
 
     if(Param != INITIALIZING_CALL && Param != MAP_QUIT)
@@ -1019,7 +977,6 @@ void callback::EditorTreeMenu(int Param)
     switch(Param)
     {
         case INITIALIZING_CALL:
-        {
             if(WNDTree) // already open, so only return to its selected tool
                 return EditorTreeMenu(WINDOW_CLICKED_CALL);
             WNDTree = global::s2->RegisterWindow(
@@ -1027,45 +984,123 @@ void callback::EditorTreeMenu(int Param)
                                         WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
             MapObj = global::s2->getMapObj();
             map = MapObj->getMap();
-
-            const auto addIcon = [](int picture, Position pos) {
-                WNDTree->addPicture(EditorTreeMenu, pictureId(picture), pos, picture);
-            };
             switch(map->type)
             {
                 case MAP_GREENLAND:
-                    addIcon(PICTURE_TREE_PINE, Position(2, 2));
-                    addIcon(PICTURE_TREE_BIRCH, Position(36, 2));
-                    addIcon(PICTURE_TREE_OAK, Position(70, 2));
-                    addIcon(PICTURE_TREE_PALM1, Position(104, 2));
-                    addIcon(PICTURE_TREE_PALM2, Position(2, 36));
-                    addIcon(PICTURE_TREE_PINEAPPLE, Position(36, 36));
-                    addIcon(PICTURE_TREE_CYPRESS, Position(70, 36));
-                    addIcon(PICTURE_TREE_CHERRY, Position(104, 36));
-                    addIcon(PICTURE_TREE_FIR, Position(2, 72));
-                    addIcon(PICTURE_TREE_WOOD_MIXED, Position(36, 70));
-                    addIcon(PICTURE_TREE_PALM_MIXED, Position(70, 70));
+                    WNDTree->addPicture(EditorTreeMenu, PICPINE, Position(2, 2), PICTURE_TREE_PINE);
+                    WNDTree->addPicture(EditorTreeMenu, PICBIRCH, Position(36, 2), PICTURE_TREE_BIRCH);
+                    WNDTree->addPicture(EditorTreeMenu, PICOAK, Position(70, 2), PICTURE_TREE_OAK);
+                    WNDTree->addPicture(EditorTreeMenu, PICPALM1, Position(104, 2), PICTURE_TREE_PALM1);
+                    WNDTree->addPicture(EditorTreeMenu, PICPALM2, Position(2, 36), PICTURE_TREE_PALM2);
+                    WNDTree->addPicture(EditorTreeMenu, PICPINEAPPLE, Position(36, 36), PICTURE_TREE_PINEAPPLE);
+                    WNDTree->addPicture(EditorTreeMenu, PICCYPRESS, Position(70, 36), PICTURE_TREE_CYPRESS);
+                    WNDTree->addPicture(EditorTreeMenu, PICCHERRY, Position(104, 36), PICTURE_TREE_CHERRY);
+                    WNDTree->addPicture(EditorTreeMenu, PICFIR, Position(2, 72), PICTURE_TREE_FIR);
+                    WNDTree->addPicture(EditorTreeMenu, PICWOOD_MIXED, Position(36, 70), PICTURE_TREE_WOOD_MIXED);
+                    WNDTree->addPicture(EditorTreeMenu, PICPALM_MIXED, Position(70, 70), PICTURE_TREE_PALM_MIXED);
                     break;
                 case MAP_WASTELAND:
-                    addIcon(PICTURE_TREE_FLAPHAT, Position(2, 2));
-                    addIcon(PICTURE_TREE_SPIDER, Position(36, 2));
-                    addIcon(PICTURE_TREE_PINEAPPLE, Position(70, 2));
-                    addIcon(PICTURE_TREE_CHERRY, Position(104, 2));
+                    WNDTree->addPicture(EditorTreeMenu, PICFLAPHAT, Position(2, 2), PICTURE_TREE_FLAPHAT);
+                    WNDTree->addPicture(EditorTreeMenu, PICSPIDER, Position(36, 2), PICTURE_TREE_SPIDER);
+                    WNDTree->addPicture(EditorTreeMenu, PICPINEAPPLE, Position(70, 2), PICTURE_TREE_PINEAPPLE);
+                    WNDTree->addPicture(EditorTreeMenu, PICCHERRY, Position(104, 2), PICTURE_TREE_CHERRY);
                     break;
                 case MAP_WINTERLAND:
-                    addIcon(PICTURE_TREE_PINE, Position(2, 2));
-                    addIcon(PICTURE_TREE_BIRCH, Position(36, 2));
-                    addIcon(PICTURE_TREE_CYPRESS, Position(70, 2));
-                    addIcon(PICTURE_TREE_FIR, Position(104, 2));
-                    addIcon(PICTURE_TREE_WOOD_MIXED, Position(2, 36));
+                    WNDTree->addPicture(EditorTreeMenu, PICPINE, Position(2, 2), PICTURE_TREE_PINE);
+                    WNDTree->addPicture(EditorTreeMenu, PICBIRCH, Position(36, 2), PICTURE_TREE_BIRCH);
+                    WNDTree->addPicture(EditorTreeMenu, PICCYPRESS, Position(70, 2), PICTURE_TREE_CYPRESS);
+                    WNDTree->addPicture(EditorTreeMenu, PICFIR, Position(104, 2), PICTURE_TREE_FIR);
+                    WNDTree->addPicture(EditorTreeMenu, PICWOOD_MIXED, Position(2, 36), PICTURE_TREE_WOOD_MIXED);
+                    break;
+                default: // should not happen
                     break;
             }
-            const auto defaultTool = pictureId(map->type == MAP_WASTELAND ? PICTURE_TREE_FLAPHAT : PICTURE_TREE_PINE);
-            EditorTreeMenu(defaultTool);
-            EditorTreeMenu(WINDOW_CLICKED_CALL);
-            WNDTree->initToolPictures(defaultTool);
+            MapObj->setMode(EDITOR_MODE_TREE);
+            MapObj->setModeContent(0x30);
+            MapObj->setModeContent2(0xC4);
+            lastContent = 0x30;
+            lastContent2 = 0xC4;
+            WNDTree->initToolPictures(toolCellSize, map->type == MAP_WASTELAND ? PICSPIDER : PICPINE);
             break;
-        }
+
+        case PICPINE:
+            MapObj->setModeContent(0x30);
+            MapObj->setModeContent2(0xC4);
+            lastContent = 0x30;
+            lastContent2 = 0xC4;
+            break;
+        case PICBIRCH:
+            MapObj->setModeContent(0x70);
+            MapObj->setModeContent2(0xC4);
+            lastContent = 0x70;
+            lastContent2 = 0xC4;
+            break;
+        case PICOAK:
+            MapObj->setModeContent(0xB0);
+            MapObj->setModeContent2(0xC4);
+            lastContent = 0xB0;
+            lastContent2 = 0xC4;
+            break;
+        case PICPALM1:
+            MapObj->setModeContent(0xF0);
+            MapObj->setModeContent2(0xC4);
+            lastContent = 0xF0;
+            lastContent2 = 0xC4;
+            break;
+        case PICPALM2:
+            MapObj->setModeContent(0x30);
+            MapObj->setModeContent2(0xC5);
+            lastContent = 0x30;
+            lastContent2 = 0xC5;
+            break;
+        case PICPINEAPPLE:
+            MapObj->setModeContent(0x70);
+            MapObj->setModeContent2(0xC5);
+            lastContent = 0x70;
+            lastContent2 = 0xC5;
+            break;
+        case PICCYPRESS:
+            MapObj->setModeContent(0xB0);
+            MapObj->setModeContent2(0xC5);
+            lastContent = 0xB0;
+            lastContent2 = 0xC5;
+            break;
+        case PICCHERRY:
+            MapObj->setModeContent(0xF0);
+            MapObj->setModeContent2(0xC5);
+            lastContent = 0xF0;
+            lastContent2 = 0xC5;
+            break;
+        case PICFIR:
+            MapObj->setModeContent(0x30);
+            MapObj->setModeContent2(0xC6);
+            lastContent = 0x30;
+            lastContent2 = 0xC6;
+            break;
+        case PICFLAPHAT:
+            MapObj->setModeContent(0x70);
+            MapObj->setModeContent2(0xC4);
+            lastContent = 0x70;
+            lastContent2 = 0xC4;
+            break;
+        case PICSPIDER:
+            MapObj->setModeContent(0x30);
+            MapObj->setModeContent2(0xC4);
+            lastContent = 0x30;
+            lastContent2 = 0xC4;
+            break;
+        case PICWOOD_MIXED:
+            MapObj->setModeContent(0xFF);
+            MapObj->setModeContent2(0xC4);
+            lastContent = 0xFF;
+            lastContent2 = 0xC4;
+            break;
+        case PICPALM_MIXED:
+            MapObj->setModeContent(0xFF);
+            MapObj->setModeContent2(0xC5);
+            lastContent = 0xFF;
+            lastContent2 = 0xC5;
+            break;
 
         case WINDOW_CLICKED_CALL:
             if(MapObj)
@@ -1106,16 +1141,7 @@ void callback::EditorTreeMenu(int Param)
             map = nullptr;
             break;
 
-        default:
-            // Click on the picture of a tree: select it
-            if(const auto it = TREES.find(pictureIdToId(Param)); it != TREES.end())
-            {
-                lastContent = it->second.content;
-                lastContent2 = it->second.content2;
-                MapObj->setModeContent(lastContent);
-                MapObj->setModeContent2(lastContent2);
-            }
-            break;
+        default: break;
     }
 }
 
@@ -1126,18 +1152,13 @@ void callback::EditorResourceMenu(int Param)
     static int lastContent = 0x00;
     static Position Pos{0, 140};
 
-    enum CurWndParam
+    enum
     {
         WINDOWQUIT,
-    };
-    /// A resource of the resource menu as written to the map
-    using ResourceTool = int;
-    /// The resources keyed by icon id
-    static const std::map<int, ResourceTool> RESOURCES = {
-      {PICTURE_RESOURCE_GOLD, 0x51},
-      {PICTURE_RESOURCE_ORE, 0x49},
-      {PICTURE_RESOURCE_COAL, 0x41},
-      {PICTURE_RESOURCE_GRANITE, 0x59},
+        PICGOLD,
+        PICORE,
+        PICCOAL,
+        PICGRANITE
     };
 
     if(Param != INITIALIZING_CALL && Param != MAP_QUIT)
@@ -1146,7 +1167,6 @@ void callback::EditorResourceMenu(int Param)
     switch(Param)
     {
         case INITIALIZING_CALL:
-        {
             if(WNDResource) // already open, so only return to its selected tool
                 return EditorResourceMenu(WINDOW_CLICKED_CALL);
             WNDResource = global::s2->RegisterWindow(
@@ -1154,19 +1174,33 @@ void callback::EditorResourceMenu(int Param)
                                         WINDOW_GREEN1, WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
             MapObj = global::s2->getMapObj();
 
-            const auto addIcon = [](int icon, Position pos) {
-                WNDResource->addPicture(EditorResourceMenu, pictureId(icon), pos, icon);
-            };
-            addIcon(PICTURE_RESOURCE_GOLD, Position(2, 2));
-            addIcon(PICTURE_RESOURCE_ORE, Position(36, 2));
-            addIcon(PICTURE_RESOURCE_COAL, Position(70, 2));
-            addIcon(PICTURE_RESOURCE_GRANITE, Position(104, 2));
-            const auto defaultTool = pictureId(PICTURE_RESOURCE_GOLD);
-            EditorResourceMenu(defaultTool);
-            EditorResourceMenu(WINDOW_CLICKED_CALL);
-            WNDResource->initToolPictures(defaultTool);
+            WNDResource->addPicture(EditorResourceMenu, PICGOLD, Position(2, 2), PICTURE_RESOURCE_GOLD);
+            WNDResource->addPicture(EditorResourceMenu, PICORE, Position(36, 2), PICTURE_RESOURCE_ORE);
+            WNDResource->addPicture(EditorResourceMenu, PICCOAL, Position(70, 2), PICTURE_RESOURCE_COAL);
+            WNDResource->addPicture(EditorResourceMenu, PICGRANITE, Position(104, 2), PICTURE_RESOURCE_GRANITE);
+
+            MapObj->setMode(EDITOR_MODE_RESOURCE_RAISE);
+            MapObj->setModeContent(0x51);
+            lastContent = 0x51;
+            WNDResource->initToolPictures(toolCellSize, PICGOLD);
             break;
-        }
+
+        case PICGOLD:
+            MapObj->setModeContent(0x51);
+            lastContent = 0x51;
+            break;
+        case PICORE:
+            MapObj->setModeContent(0x49);
+            lastContent = 0x49;
+            break;
+        case PICCOAL:
+            MapObj->setModeContent(0x41);
+            lastContent = 0x41;
+            break;
+        case PICGRANITE:
+            MapObj->setModeContent(0x59);
+            lastContent = 0x59;
+            break;
 
         case WINDOW_CLICKED_CALL:
             if(MapObj)
@@ -1201,42 +1235,8 @@ void callback::EditorResourceMenu(int Param)
             MapObj = nullptr;
             break;
 
-        default:
-            // Click on the picture of a resource: select it
-            if(const auto it = RESOURCES.find(pictureIdToId(Param)); it != RESOURCES.end())
-            {
-                lastContent = it->second;
-                MapObj->setModeContent(lastContent);
-            }
-            break;
+        default: break;
     }
-}
-
-static void addNotRemovablePicture(CWindow& window, Position pos, Extent size)
-{
-    // Don't show the icon if its file doesn't exist
-    if(!global::bmpArray[PICTURE_NOT_REMOVABLE].surface)
-        return;
-    // Keep a small distance to the right, as the frame of the landscape window covers the edge of its last column
-    const int distance = global::bmpArray[PICTURE_NOT_REMOVABLE].w + 3;
-    window.addStaticPicture(pos + Position(static_cast<int>(size.x) - distance, 0), PICTURE_NOT_REMOVABLE);
-}
-
-/// Add a picture control of a landscape object to a tool menu. Clicking it selects the object for the map.
-/// Objects that prevent building are marked with the not-removable picture.
-/// The icon defaults to the texture also used on the map.
-static void addLandscapeObjectPicture(CWindow& window, void menuCallback(int), LandscapeObject object, Position pos,
-                                      Extent maxSize, int picture = -1)
-{
-    if(picture < 0)
-    {
-        picture = getLandscapeObjectPicture(object);
-        if(picture < 0)
-            throw std::logic_error("Unknown object: " + std::to_string(static_cast<int>(object)));
-    }
-    window.addPicture(menuCallback, pictureId(object), pos, picture, maxSize);
-    if(isBlockingLandscapeObject(object))
-        addNotRemovablePicture(window, pos, maxSize);
 }
 
 void callback::EditorLandscapeMenu(int Param)
@@ -1248,12 +1248,21 @@ void callback::EditorLandscapeMenu(int Param)
     static int lastContent2 = 0x00;
     static Position Pos{390, 0};
 
-    enum CurWndParam
+    enum
     {
         WINDOWQUIT,
         PICGRANITE,
+        PICTREEDEAD,
+        PICSTONE,
+        PICCACTUS,
+        PICPEBBLE,
+        PICBUSH,
+        PICSHRUB,
+        PICBONE,
+        PICMUSHROOM,
+        PICSTALAGMITE,
+        PICFLOWERS
     };
-    constexpr Extent iconSize = CWindow::defaultCellSize - Extent(2, 2);
 
     if(Param != INITIALIZING_CALL && Param != MAP_QUIT)
         assert(WNDLandscape && MapObj && map);
@@ -1261,71 +1270,139 @@ void callback::EditorLandscapeMenu(int Param)
     switch(Param)
     {
         case INITIALIZING_CALL:
-        {
             if(WNDLandscape) // already open, so only return to its selected tool
                 return EditorLandscapeMenu(WINDOW_CLICKED_CALL);
             WNDLandscape = global::s2->RegisterWindow(
-              std::make_unique<CWindow>(EditorLandscapeMenu, WINDOWQUIT, Pos, Extent(116, 242), "Landscape",
+              std::make_unique<CWindow>(EditorLandscapeMenu, WINDOWQUIT, Pos, Extent(116, 174), "Landscape",
                                         WINDOW_GREEN1, WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
             MapObj = global::s2->getMapObj();
             map = MapObj->getMap();
-            // Most objects have dedicated icons, possibly differing on map type
-            Position curGridPos(1, 0);
-            const auto addIcon = [iconSize, &curGridPos](LandscapeObject object, int icon = -1) {
-                Position curPos = curGridPos * Offset::all(34) + Offset::all(2);
-                addLandscapeObjectPicture(*WNDLandscape, EditorLandscapeMenu, object, curPos, iconSize, icon);
-                if(++curGridPos.x >= 3)
-                {
-                    curGridPos.x = 0;
-                    ++curGridPos.y;
-                }
-            };
             switch(map->type)
             {
                 case MAP_GREENLAND:
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICGRANITE, Position(2, 2),
+                                             PICTURE_LANDSCAPE_GRANITE);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICTREEDEAD, Position(36, 2),
+                                             PICTURE_LANDSCAPE_TREE_DEAD);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICSTONE, Position(70, 2), PICTURE_LANDSCAPE_STONE);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICCACTUS, Position(2, 36), PICTURE_LANDSCAPE_CACTUS);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICPEBBLE, Position(36, 36),
+                                             PICTURE_LANDSCAPE_PEBBLE);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICBUSH, Position(70, 36), PICTURE_LANDSCAPE_BUSH);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICSHRUB, Position(2, 70), PICTURE_LANDSCAPE_SHRUB);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICBONE, Position(36, 70), PICTURE_LANDSCAPE_BONE);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICMUSHROOM, Position(70, 70),
+                                             PICTURE_LANDSCAPE_MUSHROOM);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICFLOWERS, Position(5, 107), MAPPIC_FLOWERS);
+                    break;
                 case MAP_WASTELAND:
                     WNDLandscape->addPicture(EditorLandscapeMenu, PICGRANITE, Position(2, 2),
                                              PICTURE_LANDSCAPE_GRANITE);
-                    addIcon(LandscapeObject::DeadTreeTrunk, PICTURE_LANDSCAPE_TREE_DEAD);
-                    addIcon(LandscapeObject::Stone1, PICTURE_LANDSCAPE_STONE);
-                    if(map->type == MAP_GREENLAND)
-                        addIcon(LandscapeObject::Cactus1, PICTURE_LANDSCAPE_CACTUS);
-                    else
-                        addIcon(LandscapeObject::Stalagmite1, PICTURE_LANDSCAPE_STALAGMITE);
-                    addIcon(LandscapeObject::Pebble1, PICTURE_LANDSCAPE_PEBBLE);
-                    addIcon(LandscapeObject::Bush1, PICTURE_LANDSCAPE_BUSH);
-                    addIcon(LandscapeObject::Shrub1, PICTURE_LANDSCAPE_SHRUB);
-                    addIcon(LandscapeObject::Bone1, PICTURE_LANDSCAPE_BONE);
-                    addIcon(LandscapeObject::Mushroom1, PICTURE_LANDSCAPE_MUSHROOM);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICTREEDEAD, Position(36, 2),
+                                             PICTURE_LANDSCAPE_TREE_DEAD);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICSTONE, Position(70, 2), PICTURE_LANDSCAPE_STONE);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICSTALAGMITE, Position(2, 36),
+                                             PICTURE_LANDSCAPE_STALAGMITE);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICPEBBLE, Position(36, 36),
+                                             PICTURE_LANDSCAPE_PEBBLE);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICBUSH, Position(70, 36), PICTURE_LANDSCAPE_BUSH);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICSHRUB, Position(2, 70), PICTURE_LANDSCAPE_SHRUB);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICBONE, Position(36, 70), PICTURE_LANDSCAPE_BONE);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICMUSHROOM, Position(70, 70),
+                                             PICTURE_LANDSCAPE_MUSHROOM);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICFLOWERS, Position(5, 107), MAPPIC_FLOWERS);
                     break;
                 case MAP_WINTERLAND:
                     WNDLandscape->addPicture(EditorLandscapeMenu, PICGRANITE, Position(2, 2),
                                              PICTURE_LANDSCAPE_GRANITE_WINTER);
-                    addIcon(LandscapeObject::DeadTreeTrunk, PICTURE_LANDSCAPE_TREE_DEAD_WINTER);
-                    addIcon(LandscapeObject::Stone1, PICTURE_LANDSCAPE_STONE_WINTER);
-                    addIcon(LandscapeObject::Pebble1, PICTURE_LANDSCAPE_PEBBLE_WINTER);
-                    addIcon(LandscapeObject::Bone1, PICTURE_LANDSCAPE_BONE_WINTER);
-                    addIcon(LandscapeObject::Mushroom1, PICTURE_LANDSCAPE_MUSHROOM_WINTER);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICTREEDEAD, Position(36, 2),
+                                             PICTURE_LANDSCAPE_TREE_DEAD_WINTER);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICSTONE, Position(70, 2),
+                                             PICTURE_LANDSCAPE_STONE_WINTER);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICPEBBLE, Position(2, 36),
+                                             PICTURE_LANDSCAPE_PEBBLE_WINTER);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICBONE, Position(36, 36),
+                                             PICTURE_LANDSCAPE_BONE_WINTER);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICMUSHROOM, Position(70, 36),
+                                             PICTURE_LANDSCAPE_MUSHROOM_WINTER);
+                    WNDLandscape->addPicture(EditorLandscapeMenu, PICFLOWERS, Position(73, 73), MAPPIC_FLOWERS);
+                    break;
+                default: // should not happen
                     break;
             }
-            addIcon(LandscapeObject::Flowers, MAPPIC_FLOWERS);
-            addIcon(LandscapeObject::BigRock);
-            // The icons of these two tools show the second variant of the object, which a click may place
-            addIcon(LandscapeObject::BigDeadTree1, MIS1BOBS_TREE2);
-            addIcon(LandscapeObject::Stone4, MAPPIC_STONE5);
-            addIcon(LandscapeObject::RibCage);
-            addIcon(LandscapeObject::BigGrass);
-            addIcon(LandscapeObject::Snowman);
-            // Select granite, the default tool
-            EditorLandscapeMenu(PICGRANITE);
-            EditorLandscapeMenu(WINDOW_CLICKED_CALL);
-            WNDLandscape->initToolPictures(PICGRANITE);
-            break;
-        }
-        // The WINDOW_CLICKED_CALL that follows each click selects the object for the map
-        case PICGRANITE:
+            MapObj->setMode(EDITOR_MODE_LANDSCAPE);
+            MapObj->setModeContent(0x01);
+            MapObj->setModeContent2(0xCC);
             lastContent = 0x01;
             lastContent2 = 0xCC;
+            WNDLandscape->initToolPictures(toolCellSize, PICGRANITE);
+            break;
+
+        case PICGRANITE:
+            MapObj->setModeContent(0x01);
+            MapObj->setModeContent2(0xCC);
+            lastContent = 0x01;
+            lastContent2 = 0xCC;
+            break;
+        case PICTREEDEAD:
+            MapObj->setModeContent(0x05);
+            MapObj->setModeContent2(0xC8);
+            lastContent = 0x05;
+            lastContent2 = 0xC8;
+            break;
+        case PICSTONE:
+            MapObj->setModeContent(0x02);
+            MapObj->setModeContent2(0xC8);
+            lastContent = 0x02;
+            lastContent2 = 0xC8;
+            break;
+        case PICCACTUS:
+            MapObj->setModeContent(0x0C);
+            MapObj->setModeContent2(0xC8);
+            lastContent = 0x0C;
+            lastContent2 = 0xC8;
+            break;
+        case PICPEBBLE:
+            MapObj->setModeContent(0x25);
+            MapObj->setModeContent2(0xC8);
+            lastContent = 0x25;
+            lastContent2 = 0xC8;
+            break;
+        case PICBUSH:
+            MapObj->setModeContent(0x10);
+            MapObj->setModeContent2(0xC8);
+            lastContent = 0x10;
+            lastContent2 = 0xC8;
+            break;
+        case PICSHRUB:
+            MapObj->setModeContent(0x0E);
+            MapObj->setModeContent2(0xC8);
+            lastContent = 0x0E;
+            lastContent2 = 0xC8;
+            break;
+        case PICBONE:
+            MapObj->setModeContent(0x07);
+            MapObj->setModeContent2(0xC8);
+            lastContent = 0x07;
+            lastContent2 = 0xC8;
+            break;
+        case PICMUSHROOM:
+            MapObj->setModeContent(0x00);
+            MapObj->setModeContent2(0xC8);
+            lastContent = 0x00;
+            lastContent2 = 0xC8;
+            break;
+        case PICSTALAGMITE:
+            MapObj->setModeContent(0x18);
+            MapObj->setModeContent2(0xC8);
+            lastContent = 0x18;
+            lastContent2 = 0xC8;
+            break;
+        case PICFLOWERS:
+            MapObj->setModeContent(0x09);
+            MapObj->setModeContent2(0xC8);
+            lastContent = 0x09;
+            lastContent2 = 0xC8;
             break;
 
         case WINDOW_CLICKED_CALL:
@@ -1367,87 +1444,7 @@ void callback::EditorLandscapeMenu(int Param)
             map = nullptr;
             break;
 
-        default:
-            // Click on the picture of a landscape object: select it
-            if(const auto id = pictureIdToId(Param); id < helpers::NumEnumValues_v<LandscapeObject>)
-            {
-                lastContent = id;
-                lastContent2 = 0xC8;
-            }
-            break;
-    }
-}
-
-void callback::EditorSpecialObjectsMenu(int Param)
-{
-    static CWindow* WNDSpecialObjects = nullptr;
-    static LandscapeObject lastObject = LandscapeObject::GuardhouseRuin;
-    static Position Pos{480, 245};
-
-    enum
-    {
-        WINDOWQUIT,
-    };
-    constexpr Extent cellSize(64, 58);
-    constexpr Extent iconSize = cellSize - Extent(2, 2);
-    CMap* MapObj = global::s2->getMapObj();
-
-    switch(Param)
-    {
-        case INITIALIZING_CALL:
-        {
-            if(WNDSpecialObjects) // already open, so only return to its selected tool
-                return EditorSpecialObjectsMenu(WINDOW_CLICKED_CALL);
-            WNDSpecialObjects = global::s2->RegisterWindow(
-              std::make_unique<CWindow>(EditorSpecialObjectsMenu, WINDOWQUIT, Pos, Extent(280, 210), "Special objects",
-                                        WINDOW_GREEN1, WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
-            const auto addIcon = [iconSize](LandscapeObject obj, Position pos) {
-                addLandscapeObjectPicture(*WNDSpecialObjects, EditorSpecialObjectsMenu, obj, pos, iconSize);
-            };
-            addIcon(LandscapeObject::GuardhouseRuin, Position(2, 2));
-            addIcon(LandscapeObject::GuardTowerRuin, Position(66, 2));
-            addIcon(LandscapeObject::CastleRuin, Position(130, 2));
-            addIcon(LandscapeObject::Tent, Position(194, 2));
-            addIcon(LandscapeObject::Gate, Position(2, 60));
-            addIcon(LandscapeObject::OpenGate, Position(66, 60));
-            addIcon(LandscapeObject::Cave, Position(130, 60));
-            addIcon(LandscapeObject::StrandedShip, Position(194, 60));
-            addIcon(LandscapeObject::VikingWithBoat, Position(2, 118));
-            addIcon(LandscapeObject::WhaleSkeleton1, Position(66, 118));
-            addIcon(LandscapeObject::Doll, Position(130, 118));
-            addIcon(LandscapeObject::Scrolls, Position(194, 118));
-            const auto defaultTool = pictureId(LandscapeObject::GuardhouseRuin);
-            EditorSpecialObjectsMenu(defaultTool);
-            EditorSpecialObjectsMenu(WINDOW_CLICKED_CALL);
-            WNDSpecialObjects->initToolPictures(defaultTool, cellSize);
-            break;
-        }
-        case WINDOW_CLICKED_CALL:
-            MapObj->setMode(EDITOR_MODE_LANDSCAPE);
-            MapObj->setModeContent(lastObject);
-            MapObj->setModeContent2(0xC8);
-            break;
-
-        case WINDOWQUIT:
-            MapObj->setMode(EDITOR_MODE_HEIGHT_RAISE);
-            MapObj->setModeContent(0x00);
-            MapObj->setModeContent2(0x00);
-            [[fallthrough]];
-
-        case MAP_QUIT:
-            if(WNDSpecialObjects)
-            {
-                Pos = WNDSpecialObjects->getPos();
-                WNDSpecialObjects->setWaste();
-                WNDSpecialObjects = nullptr;
-            }
-            break;
-
-        default:
-            // Click on the picture of a landscape object: select it
-            if(const auto id = pictureIdToId(Param); id < helpers::NumEnumValues_v<LandscapeObject>)
-                lastObject = static_cast<LandscapeObject>(id);
-            break;
+        default: break;
     }
 }
 
@@ -1458,20 +1455,15 @@ void callback::EditorAnimalMenu(int Param)
     static int lastContent = 0x00;
     static Position Pos{510, 0};
 
-    enum CurWndParam
+    enum
     {
         WINDOWQUIT,
-        // Those follow the order of the corresponding icons
-        // The offset matches the map ID
-        PIC_FIRST_ANIMAL = pictureId(PICTURE_ANIMAL_BEAR),
-        // Bear not placable, map ID 1 is rabbit
         PICRABBIT,
         PICFOX,
         PICSTAG,
         PICROE,
         PICDUCK,
-        PICSHEEP,
-        PIC_LAST_ANIMAL = PICSHEEP
+        PICSHEEP
     };
 
     if(Param != INITIALIZING_CALL && Param != MAP_QUIT)
@@ -1480,31 +1472,49 @@ void callback::EditorAnimalMenu(int Param)
     switch(Param)
     {
         case INITIALIZING_CALL:
-        {
             if(WNDAnimal) // already open, so only return to its selected tool
                 return EditorAnimalMenu(WINDOW_CLICKED_CALL);
             WNDAnimal = global::s2->RegisterWindow(
               std::make_unique<CWindow>(EditorAnimalMenu, WINDOWQUIT, Pos, Extent(116, 106), "Animals", WINDOW_GREEN1,
                                         WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE));
-
-            // The pictures of the animals follow each other in the same order as the animals
-            const auto addIcon = [](int iconId, Position pos) {
-                WNDAnimal->addPicture(EditorAnimalMenu, iconId, pos, pictureIdToId(iconId));
-            };
-            addIcon(PICRABBIT, Position(2, 2));
-            addIcon(PICFOX, Position(36, 2));
-            addIcon(PICSTAG, Position(70, 2));
-            addIcon(PICROE, Position(2, 36));
-            addIcon(PICDUCK, Position(36, 36));
-            addIcon(PICSHEEP, Position(70, 36));
+            WNDAnimal->addPicture(EditorAnimalMenu, PICRABBIT, Position(2, 2), PICTURE_ANIMAL_RABBIT);
+            WNDAnimal->addPicture(EditorAnimalMenu, PICFOX, Position(36, 2), PICTURE_ANIMAL_FOX);
+            WNDAnimal->addPicture(EditorAnimalMenu, PICSTAG, Position(70, 2), PICTURE_ANIMAL_STAG);
+            WNDAnimal->addPicture(EditorAnimalMenu, PICROE, Position(2, 36), PICTURE_ANIMAL_ROE);
+            WNDAnimal->addPicture(EditorAnimalMenu, PICDUCK, Position(36, 36), PICTURE_ANIMAL_DUCK);
+            WNDAnimal->addPicture(EditorAnimalMenu, PICSHEEP, Position(70, 36), PICTURE_ANIMAL_SHEEP);
 
             MapObj = global::s2->getMapObj();
-            // Select the rabbit, the default tool
-            EditorAnimalMenu(PICRABBIT);
-            EditorAnimalMenu(WINDOW_CLICKED_CALL);
-            WNDAnimal->initToolPictures(PICRABBIT);
+            MapObj->setMode(EDITOR_MODE_ANIMAL);
+            MapObj->setModeContent(0x01);
+            lastContent = 0x01;
+            WNDAnimal->initToolPictures(toolCellSize, PICRABBIT);
             break;
-        }
+
+        case PICRABBIT:
+            MapObj->setModeContent(0x01);
+            lastContent = 0x01;
+            break;
+        case PICFOX:
+            MapObj->setModeContent(0x02);
+            lastContent = 0x02;
+            break;
+        case PICSTAG:
+            MapObj->setModeContent(0x03);
+            lastContent = 0x03;
+            break;
+        case PICROE:
+            MapObj->setModeContent(0x04);
+            lastContent = 0x04;
+            break;
+        case PICDUCK:
+            MapObj->setModeContent(0x05);
+            lastContent = 0x05;
+            break;
+        case PICSHEEP:
+            MapObj->setModeContent(0x06);
+            lastContent = 0x06;
+            break;
 
         case WINDOW_CLICKED_CALL:
             if(MapObj)
@@ -1539,14 +1549,7 @@ void callback::EditorAnimalMenu(int Param)
             MapObj = nullptr;
             break;
 
-        default:
-            // Click on the picture of an animal: select it.
-            if(Param >= PIC_FIRST_ANIMAL && Param <= PIC_LAST_ANIMAL)
-            {
-                lastContent = Param - PIC_FIRST_ANIMAL;
-                MapObj->setModeContent(lastContent);
-            }
-            break;
+        default: break;
     }
 }
 
@@ -1678,8 +1681,7 @@ void callback::EditorCursorMenu(int Param)
     static CMap* MapObj = nullptr;
     static int trianglePictureArrowUp = -1;
     static int trianglePictureArrowDown = -1;
-    static bool triangleRandom = false;
-    static CButton* TriangleButton = nullptr;
+    static int trianglePictureRandom = -1;
     static CButton* CursorModeButton = nullptr;
     static CButton* CursorRandomButton = nullptr;
     static Position Pos{0, 0};
@@ -1709,8 +1711,7 @@ void callback::EditorCursorMenu(int Param)
                                                     BUTTON_GREY, "Hexagon");
             CursorRandomButton = WNDCursor->addButton(EditorCursorMenu, CURSORRANDOM, Position(2, 34), Extent(196, 32),
                                                       BUTTON_GREY, "Cursor-Activity: static");
-            TriangleButton =
-              WNDCursor->addButton(EditorCursorMenu, TRIANGLE, Position(2, 66), Extent(32, 32), BUTTON_GREY, nullptr);
+            WNDCursor->addButton(EditorCursorMenu, TRIANGLE, Position(2, 66), Extent(32, 32), BUTTON_GREY, nullptr);
             trianglePictureArrowUp = WNDCursor->addStaticPicture(Position(8, 74), CURSOR_SYMBOL_ARROW_UP);
             trianglePictureArrowDown = WNDCursor->addStaticPicture(Position(17, 77), CURSOR_SYMBOL_ARROW_DOWN);
             if(MapObj)
@@ -1734,15 +1735,13 @@ void callback::EditorCursorMenu(int Param)
                 WNDCursor->delStaticPicture(trianglePictureArrowDown);
                 trianglePictureArrowDown = -1;
                 // add random if necessary
-                if(!triangleRandom)
-                {
-                    TriangleButton->setButtonText("?");
-                    triangleRandom = true;
-                }
+                if(trianglePictureRandom == -1)
+                    trianglePictureRandom =
+                      WNDCursor->addStaticPicture(Position(14, 76), FONT14_SPACE + 31 * 7 + 5); // Interrogation point
                 MapObj->setVertexFillRSU(false);
                 MapObj->setVertexFillUSD(false);
                 MapObj->setVertexFillRandom(true);
-            } else if(trianglePictureArrowUp == -1 && !triangleRandom)
+            } else if(trianglePictureArrowUp == -1 && trianglePictureRandom == -1)
             {
                 // only arrow down is shown, so upgrade to both arrows
                 // add arrow up
@@ -1753,7 +1752,7 @@ void callback::EditorCursorMenu(int Param)
                 MapObj->setVertexFillRSU(true);
                 MapObj->setVertexFillUSD(true);
                 MapObj->setVertexFillRandom(false);
-            } else if(trianglePictureArrowDown == -1 && !triangleRandom)
+            } else if(trianglePictureArrowDown == -1 && trianglePictureRandom == -1)
             {
                 // only arrow up is shown, so delete arrow up and add arrow down
                 // delete arrow up if necessary
@@ -1769,8 +1768,8 @@ void callback::EditorCursorMenu(int Param)
             } else
             {
                 // the interrogation point is shown, so set to arrow up
-                TriangleButton->setButtonText(nullptr);
-                triangleRandom = false;
+                WNDCursor->delStaticPicture(trianglePictureRandom);
+                trianglePictureRandom = -1;
                 // add arrow up if necessary
                 if(trianglePictureArrowUp == -1)
                     trianglePictureArrowUp = WNDCursor->addStaticPicture(Position(8, 74), CURSOR_SYMBOL_ARROW_UP);
@@ -1837,8 +1836,7 @@ void callback::EditorCursorMenu(int Param)
             MapObj = nullptr;
             trianglePictureArrowUp = -1;
             trianglePictureArrowDown = -1;
-            triangleRandom = false;
-            TriangleButton = nullptr;
+            trianglePictureRandom = -1;
             CursorModeButton = nullptr;
             CursorRandomButton = nullptr;
             break;
@@ -1853,9 +1851,9 @@ void callback::EditorCreateMenu(int Param)
     static CWindow* WNDCreate = nullptr;
     static CMap* MapObj = nullptr;
     static CFont* TextWidth = nullptr;
-    static int width = MINMAPWIDTH;
+    static int width = 32;
     static CFont* TextHeight = nullptr;
-    static int height = MINMAPHEIGHT;
+    static int height = 32;
     static CButton* ButtonLandscape = nullptr;
     static int LandscapeType = 0; // 0 = Greenland, 1 = Wasteland, 2 = Winterland
     static int PicTextureIndex = -1;
@@ -1909,14 +1907,15 @@ void callback::EditorCreateMenu(int Param)
                                         WINDOW_GREEN1, WINDOW_CLOSE | WINDOW_MOVE | WINDOW_MINIMIZE));
             MapObj = global::s2->getMapObj();
 
-            WNDCreate->addCenteredText("Width", 4, FontSize::Small);
+            WNDCreate->addText("Width", Position(95, 4), FontSize::Small, FontColor::Yellow);
             WNDCreate->addButton(EditorCreateMenu, REDUCE_WIDTH_128, Position(0, 15), Extent(35, 20), BUTTON_GREY,
                                  "128<-");
             WNDCreate->addButton(EditorCreateMenu, REDUCE_WIDTH_16, Position(35, 15), Extent(35, 20), BUTTON_GREY,
                                  "16<-");
             WNDCreate->addButton(EditorCreateMenu, REDUCE_WIDTH_2, Position(70, 15), Extent(25, 20), BUTTON_GREY,
                                  "2<-");
-            TextWidth = WNDCreate->addCenteredText(std::to_string(width), 17, FontSize::Large);
+            TextWidth =
+              WNDCreate->addText(std::to_string(width), Position(105, 17), FontSize::Large, FontColor::Yellow);
             WNDCreate->addButton(EditorCreateMenu, RAISE_WIDTH_2, Position(143, 15), Extent(25, 20), BUTTON_GREY,
                                  "->2");
             WNDCreate->addButton(EditorCreateMenu, RAISE_WIDTH_16, Position(168, 15), Extent(35, 20), BUTTON_GREY,
@@ -1924,14 +1923,15 @@ void callback::EditorCreateMenu(int Param)
             WNDCreate->addButton(EditorCreateMenu, RAISE_WIDTH_128, Position(203, 15), Extent(35, 20), BUTTON_GREY,
                                  "->128");
 
-            WNDCreate->addCenteredText("Height", 38, FontSize::Small);
+            WNDCreate->addText("Height", Position(100, 40), FontSize::Small, FontColor::Yellow);
             WNDCreate->addButton(EditorCreateMenu, REDUCE_HEIGHT_128, Position(0, 49), Extent(35, 20), BUTTON_GREY,
                                  "128<-");
             WNDCreate->addButton(EditorCreateMenu, REDUCE_HEIGHT_16, Position(35, 49), Extent(35, 20), BUTTON_GREY,
                                  "16<-");
             WNDCreate->addButton(EditorCreateMenu, REDUCE_HEIGHT_2, Position(70, 49), Extent(25, 20), BUTTON_GREY,
                                  "2<-");
-            TextHeight = WNDCreate->addCenteredText(std::to_string(height), 51, FontSize::Large);
+            TextHeight =
+              WNDCreate->addText(std::to_string(height), Position(105, 51), FontSize::Large, FontColor::Yellow);
             WNDCreate->addButton(EditorCreateMenu, RAISE_HEIGHT_2, Position(143, 49), Extent(25, 20), BUTTON_GREY,
                                  "->2");
             WNDCreate->addButton(EditorCreateMenu, RAISE_HEIGHT_16, Position(168, 49), Extent(35, 20), BUTTON_GREY,
@@ -1939,23 +1939,24 @@ void callback::EditorCreateMenu(int Param)
             WNDCreate->addButton(EditorCreateMenu, RAISE_HEIGHT_128, Position(203, 49), Extent(35, 20), BUTTON_GREY,
                                  "->128");
 
-            WNDCreate->addCenteredText("Landscape", 80, FontSize::Small);
+            WNDCreate->addText("Landscape", Position(85, 80), FontSize::Small, FontColor::Yellow);
             ButtonLandscape = WNDCreate->addButton(
               EditorCreateMenu, CHANGE_LANDSCAPE, Position(64, 93), Extent(110, 20), BUTTON_GREY,
               (LandscapeType == 0 ? "Greenland" : (LandscapeType == 1 ? "Wasteland" : "Winterworld")));
 
-            WNDCreate->addCenteredText("Main area", 120, FontSize::Small);
+            WNDCreate->addText("Main area", Position(82, 120), FontSize::Small, FontColor::Yellow);
             WNDCreate->addButton(EditorCreateMenu, TEXTURE_PREVIOUS, Position(45, 139), Extent(35, 20), BUTTON_GREY,
                                  "-");
             PicTextureIndex = WNDCreate->addStaticPicture(Position(102, 133), PicTextureIndexGlobal);
             WNDCreate->addButton(EditorCreateMenu, TEXTURE_NEXT, Position(158, 139), Extent(35, 20), BUTTON_GREY, "+");
 
-            WNDCreate->addCenteredText("Border size", 175, FontSize::Small);
+            WNDCreate->addText("Border size", Position(103, 175), FontSize::Small, FontColor::Yellow);
             WNDCreate->addButton(EditorCreateMenu, REDUCE_BORDER, Position(45, 186), Extent(35, 20), BUTTON_GREY, "-");
-            TextBorder = WNDCreate->addCenteredText(std::to_string(border), 188, FontSize::Large);
+            TextBorder =
+              WNDCreate->addText(std::to_string(border), Position(112, 188), FontSize::Large, FontColor::Yellow);
             WNDCreate->addButton(EditorCreateMenu, RAISE_BORDER, Position(158, 186), Extent(35, 20), BUTTON_GREY, "+");
 
-            WNDCreate->addCenteredText("Border area", 215, FontSize::Small);
+            WNDCreate->addText("Border area", Position(65, 215), FontSize::Small, FontColor::Yellow);
             WNDCreate->addButton(EditorCreateMenu, BORDER_TEXTURE_PREVIOUS, Position(45, 234), Extent(35, 20),
                                  BUTTON_GREY, "-");
             PicBorderTextureIndex = WNDCreate->addStaticPicture(Position(102, 228), PicBorderTextureIndexGlobal);
@@ -1969,52 +1970,112 @@ void callback::EditorCreateMenu(int Param)
         case CALL_FROM_GAMELOOP: break;
 
         case REDUCE_WIDTH_128:
-            width = std::max(width - 128, MINMAPWIDTH);
-            TextWidth->setText(std::to_string(width));
+            if(width - 128 >= 32)
+                width -= 128;
+            else
+                width = 32;
+            WNDCreate->delText(TextWidth);
+            TextWidth =
+              WNDCreate->addText(std::to_string(width), Position(105, 17), FontSize::Large, FontColor::Yellow);
             break;
         case REDUCE_WIDTH_16:
-            width = std::max(width - 16, MINMAPWIDTH);
-            TextWidth->setText(std::to_string(width));
+            if(width - 16 >= 32)
+                width -= 16;
+            else
+                width = 32;
+            WNDCreate->delText(TextWidth);
+            TextWidth =
+              WNDCreate->addText(std::to_string(width), Position(105, 17), FontSize::Large, FontColor::Yellow);
             break;
         case REDUCE_WIDTH_2:
-            width = std::max(width - 2, MINMAPWIDTH);
-            TextWidth->setText(std::to_string(width));
+            if(width - 2 >= 32)
+                width -= 2;
+            else
+                width = 32;
+            WNDCreate->delText(TextWidth);
+            TextWidth =
+              WNDCreate->addText(std::to_string(width), Position(105, 17), FontSize::Large, FontColor::Yellow);
             break;
         case RAISE_WIDTH_2:
-            width = std::min(width + 2, MAXMAPWIDTH);
-            TextWidth->setText(std::to_string(width));
+            if(width + 2 <= MAXMAPWIDTH)
+                width += 2;
+            else
+                width = MAXMAPWIDTH;
+            WNDCreate->delText(TextWidth);
+            TextWidth =
+              WNDCreate->addText(std::to_string(width), Position(105, 17), FontSize::Large, FontColor::Yellow);
             break;
         case RAISE_WIDTH_16:
-            width = std::min(width + 16, MAXMAPWIDTH);
-            TextWidth->setText(std::to_string(width));
+            if(width + 16 <= MAXMAPWIDTH)
+                width += 16;
+            else
+                width = MAXMAPWIDTH;
+            WNDCreate->delText(TextWidth);
+            TextWidth =
+              WNDCreate->addText(std::to_string(width), Position(105, 17), FontSize::Large, FontColor::Yellow);
             break;
         case RAISE_WIDTH_128:
-            width = std::min(width + 128, MAXMAPWIDTH);
-            TextWidth->setText(std::to_string(width));
+            if(width + 128 <= MAXMAPWIDTH)
+                width += 128;
+            else
+                width = MAXMAPWIDTH;
+            WNDCreate->delText(TextWidth);
+            TextWidth =
+              WNDCreate->addText(std::to_string(width), Position(105, 17), FontSize::Large, FontColor::Yellow);
             break;
         case REDUCE_HEIGHT_128:
-            height = std::max(height - 128, MINMAPHEIGHT);
-            TextHeight->setText(std::to_string(height));
+            if(height - 128 >= 32)
+                height -= 128;
+            else
+                height = 32;
+            WNDCreate->delText(TextHeight);
+            TextHeight =
+              WNDCreate->addText(std::to_string(height), Position(105, 51), FontSize::Large, FontColor::Yellow);
             break;
         case REDUCE_HEIGHT_16:
-            height = std::max(height - 16, MINMAPHEIGHT);
-            TextHeight->setText(std::to_string(height));
+            if(height - 16 >= 32)
+                height -= 16;
+            else
+                height = 32;
+            WNDCreate->delText(TextHeight);
+            TextHeight =
+              WNDCreate->addText(std::to_string(height), Position(105, 51), FontSize::Large, FontColor::Yellow);
             break;
         case REDUCE_HEIGHT_2:
-            height = std::max(height - 2, MINMAPHEIGHT);
-            TextHeight->setText(std::to_string(height));
+            if(height - 2 >= 32)
+                height -= 2;
+            else
+                height = 32;
+            WNDCreate->delText(TextHeight);
+            TextHeight =
+              WNDCreate->addText(std::to_string(height), Position(105, 51), FontSize::Large, FontColor::Yellow);
             break;
         case RAISE_HEIGHT_2:
-            height = std::min(height + 2, MAXMAPHEIGHT);
-            TextHeight->setText(std::to_string(height));
+            if(height + 2 <= MAXMAPHEIGHT)
+                height += 2;
+            else
+                height = MAXMAPHEIGHT;
+            WNDCreate->delText(TextHeight);
+            TextHeight =
+              WNDCreate->addText(std::to_string(height), Position(105, 51), FontSize::Large, FontColor::Yellow);
             break;
         case RAISE_HEIGHT_16:
-            height = std::min(height + 16, MAXMAPHEIGHT);
-            TextHeight->setText(std::to_string(height));
+            if(height + 16 <= MAXMAPHEIGHT)
+                height += 16;
+            else
+                height = MAXMAPHEIGHT;
+            WNDCreate->delText(TextHeight);
+            TextHeight =
+              WNDCreate->addText(std::to_string(height), Position(105, 51), FontSize::Large, FontColor::Yellow);
             break;
         case RAISE_HEIGHT_128:
-            height = std::min(height + 128, MAXMAPHEIGHT);
-            TextHeight->setText(std::to_string(height));
+            if(height + 128 <= MAXMAPHEIGHT)
+                height += 128;
+            else
+                height = MAXMAPHEIGHT;
+            WNDCreate->delText(TextHeight);
+            TextHeight =
+              WNDCreate->addText(std::to_string(height), Position(105, 51), FontSize::Large, FontColor::Yellow);
             break;
 
         case CHANGE_LANDSCAPE:
@@ -2254,11 +2315,15 @@ void callback::EditorCreateMenu(int Param)
 
         case REDUCE_BORDER:
             border = std::max(0, border - 1);
-            TextBorder->setText(std::to_string(border));
+            WNDCreate->delText(TextBorder);
+            TextBorder =
+              WNDCreate->addText(std::to_string(border), Position(112, 188), FontSize::Large, FontColor::Yellow);
             break;
         case RAISE_BORDER:
             border = std::min(12, border + 1);
-            TextBorder->setText(std::to_string(border));
+            WNDCreate->delText(TextBorder);
+            TextBorder =
+              WNDCreate->addText(std::to_string(border), Position(112, 188), FontSize::Large, FontColor::Yellow);
             break;
 
         case BORDER_TEXTURE_PREVIOUS:
@@ -2474,7 +2539,6 @@ void callback::EditorCreateMenu(int Param)
             EditorTextureMenu(MAP_QUIT);
             EditorTreeMenu(MAP_QUIT);
             EditorLandscapeMenu(MAP_QUIT);
-            EditorSpecialObjectsMenu(MAP_QUIT);
             MinimapMenu(MAP_QUIT);
             EditorResourceMenu(MAP_QUIT);
             EditorAnimalMenu(MAP_QUIT);
@@ -2511,9 +2575,9 @@ void callback::EditorCreateMenu(int Param)
             }
             MapObj = nullptr;
             TextWidth = nullptr;
-            width = MINMAPWIDTH;
+            width = 32;
             TextHeight = nullptr;
-            height = MINMAPHEIGHT;
+            height = 32;
             ButtonLandscape = nullptr;
             LandscapeType = 0;
             PicTextureIndex = -1;
@@ -2578,16 +2642,14 @@ void callback::MinimapMenu(int Param)
                 Position mouse;
                 if(SDL_GetMouseState(&mouse.x, &mouse.y) & SDL_BUTTON(1))
                 {
-                    const auto& border = WNDMinimap->getBorderSizes();
-                    const Rect content(WNDMinimap->getPos() + Position(border.left, border.top),
-                                       WNDMinimap->getSize() - WNDMinimap->getBorderSize());
-                    if(isPointInRect(mouse, content))
+                    if(isPointInRect(
+                         mouse, Rect(WNDMinimap->getPos() + Position(6, 20), WNDMinimap->getSize() - Extent(12, 30))))
                     {
                         DisplayRectangle displayRect = MapObj->getDisplayRect();
-                        // Center the view on the clicked point
-                        displayRect.setOrigin((mouse - content.getOrigin()) * Position(triangleWidth, triangleHeight)
-                                                * scaleNum
-                                              - displayRect.getSize() / 2u);
+                        displayRect.setOrigin((mouse - WNDMinimap->getRect().getOrigin() - Position(6, 20)
+                                               - Position(global::bmpArray[MAPPIC_ARROWCROSS_ORANGE].nx,
+                                                          global::bmpArray[MAPPIC_ARROWCROSS_ORANGE].ny))
+                                              * Position(triangleWidth, triangleHeight) * scaleNum);
                         MapObj->setDisplayRect(displayRect);
                     }
                 }
@@ -2660,15 +2722,6 @@ void callback::viewer(int Param)
         assert(WNDViewer);
     }
 
-    // nothing to show if no pictures are loaded (cannot happen in practice, init() pre-fills the array)
-    if(global::bmpArray.empty())
-        return;
-
-    // clamp the index into the range of the currently loaded pictures
-    const int maxIndex = static_cast<int>(global::bmpArray.size()) - 1;
-    if(index > maxIndex)
-        index = maxIndex;
-
     switch(Param)
     {
         case INITIALIZING_CALL:
@@ -2725,15 +2778,15 @@ void callback::viewer(int Param)
                 index = 0;
             break;
         case FORWARD_1:
-            if(index < maxIndex)
+            if(index < MAXBOBBMP - 1)
                 index++;
             break;
         case FORWARD_10:
-            if(index + 10 < maxIndex)
+            if(index + 10 < MAXBOBBMP - 1)
                 index += 10;
             break;
         case FORWARD_100:
-            if(index + 100 < maxIndex)
+            if(index + 100 < MAXBOBBMP - 1)
                 index += 100;
             break;
 
@@ -2822,7 +2875,7 @@ void callback::submenu1(int Param)
             picObject = SubMenu->addPicture(submenu1, PICOBJECT, Position(200, 30), MIS0BOBS_SHIP);
             picObject->setMotionParams(PICOBJECTENTRY, PICOBJECTLEAVE);
             SubMenu->addText("Textblock", Position(400, 200), FontSize::Large);
-            testTextfield = SubMenu->addTextfield(Position(400, 300), 10);
+            testTextfield = SubMenu->addTextfield(Position(400, 300), 10, 3);
             testSelectBox = SubMenu->addSelectBox(Position(500, 500), Extent(300, 200));
             testSelectBox->addOption("Erste Option", submenu1, SELECTBOX_OPTION1);
             testSelectBox->addOption("Zweite Option", submenu1, SELECTBOX_OPTION2);
@@ -2886,8 +2939,8 @@ void callback::submenu1(int Param)
                 testWindowPicture =
                   testWindow->addPicture(submenu1, TESTWINDOWPICTURE, Position(10, 60), MIS2BOBS_FORTRESS);
                 testWindowPicture->setMotionParams(TESTWINDOWPICTUREENTRY, TESTWINDOWPICTURELEAVE);
-                testTextfield_testWindow =
-                  testWindow->addTextfield(Position(130, 30), 10, FontSize::Large, FontColor::Red, BUTTON_GREY, true);
+                testTextfield_testWindow = testWindow->addTextfield(Position(130, 30), 10, 3, FontSize::Large,
+                                                                    FontColor::Red, BUTTON_GREY, true);
                 testTextfield_testWindow->setText(
                   "This is a very long test text in order to destroy the text field completely once and for all");
             }

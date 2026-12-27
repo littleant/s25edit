@@ -5,12 +5,11 @@
 
 #pragma once
 
-#include "SdlSurface.h"
+#include "CIO/CFont.h"
 #include "Texture.h"
 #include <boost/filesystem/path.hpp>
 #include <Point.h>
 #include <memory>
-#include <string>
 #include <vector>
 
 class CWindow;
@@ -42,7 +41,7 @@ private:
     Uint32 msWait = 0;
     Uint32 framesPassedSinceLastFps = 0;
     Uint32 lastFpsTick = 0;
-    std::string lastFps;
+    CFont lastFps;
 
     Uint32 lastFrameTime = 0;
     Extent appliedResolution_ = Extent{0, 0}; ///< Last resolution we applied to the window/display
@@ -82,8 +81,6 @@ private:
     bool isMapCursorFrozen() const;
     /// The position of button events may differ slightly from the frozen cursor
     void useFrozenCursorPos(SDL_MouseButtonEvent& button) const;
-    /// Return the topmost window if it is marked and one of its text fields is active, or nullptr
-    CWindow* getWindowWithActiveTextfield() const;
 
 public:
     // Apply current GameResolution and fullscreen settings to the window/display.
