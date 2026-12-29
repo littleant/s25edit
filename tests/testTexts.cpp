@@ -80,6 +80,14 @@ BOOST_AUTO_TEST_CASE(ChangedText)
     BOOST_TEST(!textfield.isTextChanged());
 }
 
+BOOST_AUTO_TEST_CASE(InvalidText)
+{
+    CTextfield textfield(Position(0, 0), 5, 5);
+    textfield.setText("a\xFC.b");
+    BOOST_TEST(textfield.getText() == u8"a\uFFFD.b");
+    BOOST_TEST(!textfield.isTextChanged());
+}
+
 BOOST_AUTO_TEST_CASE(TextWidth)
 {
     for(const FontSize size : {FontSize::Small, FontSize::Medium, FontSize::Large})
@@ -88,8 +96,8 @@ BOOST_AUTO_TEST_CASE(TextWidth)
         const unsigned width = CFont::getTextWidth("a", size);
         BOOST_TEST(width > 0u);
         BOOST_TEST(CFont::getTextWidth("aaa", size) == 3 * width);
-        // One character, also if the text uses the Windows character set
-        BOOST_TEST(CFont::getTextWidth(u8"\u00FC", size) == CFont::getTextWidth("\xFC", size));
+        // File names aren't always valid UTF-8 on Linux
+        BOOST_TEST(CFont::getTextWidth("\xFC", size) == CFont::getTextWidth(u8"\uFFFD", size));
         // A character that no font has
         BOOST_TEST(CFont::getTextWidth(u8"\U0010FFFF", size) == CFont::getTextWidth(u8"\uFFFD", size));
         BOOST_TEST(getLineHeight(size) > getFontHeight(size));

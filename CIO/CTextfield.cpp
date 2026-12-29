@@ -47,7 +47,7 @@ std::string CTextfield::getText() const
 
 void CTextfield::addText(const std::string& text)
 {
-    text_ += s25util::utf8to32(s25util::ansiToUTF8(text));
+    text_ += s25util::utf8to32(text);
     if(text_.size() > maxLength_)
         text_.resize(maxLength_);
 }

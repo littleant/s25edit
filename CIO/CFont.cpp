@@ -71,12 +71,6 @@ const Texture& getGlyph(char32_t c, FontSize fontsize, FontColor color)
     }
     return glyph;
 }
-
-std::u32string getCharacters(const std::string& text)
-{
-    // File names aren't always valid UTF-8 on Linux
-    return s25util::utf8to32(s25util::ansiToUTF8(text));
-}
 } // namespace
 
 unsigned getFontHeight(FontSize size)
@@ -131,7 +125,7 @@ void CFont::draw(const std::string& string, Position pos, FontSize fontsize, Fon
 
     // Draw each character as a textured quad
     Position curPos = pos;
-    for(const char32_t c : getCharacters(string))
+    for(const char32_t c : s25util::utf8to32(string))
     {
         const Texture& tex = getGlyph(c, fontsize, color);
         tex.draw(curPos);
@@ -142,7 +136,7 @@ void CFont::draw(const std::string& string, Position pos, FontSize fontsize, Fon
 unsigned CFont::getTextWidth(const std::string& string, FontSize fontsize)
 {
     unsigned width = 0;
-    for(const char32_t c : getCharacters(string))
+    for(const char32_t c : s25util::utf8to32(string))
         width += getPicture(c, fontsize).getWidth();
     return width;
 }
