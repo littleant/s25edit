@@ -8,9 +8,11 @@
 #include "gameData/TerrainDesc.h"
 #include "s25util/fileFuncs.h"
 #include "s25util/strAlgos.h"
+#include "s25util/utf8.h"
 #include <libsiedler2/ArchivItem_Map.h>
 #include <libsiedler2/ArchivItem_Map_Header.h>
 #include <libsiedler2/ErrorCodes.h>
+#include <libsiedler2/oem.h>
 #include <boost/filesystem/operations.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <algorithm>
@@ -74,6 +76,18 @@ std::optional<bfs::path> makeMapFilename(const std::string& name)
     if(!isValidFileName(name) || !isValidFileName(filename.string()))
         return std::nullopt;
     return filename;
+}
+
+std::string toMapText(const std::string& text)
+{
+    std::string result = s25util::utf8ToAnsi(text).substr(0, MAX_MAP_TEXT_LENGTH);
+    for(char& c : result)
+    {
+        // Map files have fewer characters. A missing one would end the text there
+        if(libsiedler2::AnsiToOem(std::string(1, c)).front() == '\0')
+            c = '?';
+    }
+    return result;
 }
 
 std::optional<MapData> loadMapFile(const bfs::path& filepath)

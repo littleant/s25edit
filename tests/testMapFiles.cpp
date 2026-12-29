@@ -156,6 +156,12 @@ BOOST_AUTO_TEST_CASE(NamesWithUmlauts)
     OpenedMap loaded(loadMapFile(file.filePath).value());
     BOOST_TEST(loaded.getMapname() == name);
     BOOST_TEST(loaded.getAuthor() == u8"J\u00F6rg ?");
+
+    // Characters that Windows-1252 has, but not the map file
+    map.setMapname(u8"5\u20AC \u201EInsel\u201C");
+    BOOST_TEST(map.getMapname() == "5? ?Insel?");
+    map.setAuthor(u8"\u0160.");
+    BOOST_TEST(map.getAuthor() == "?.");
 }
 
 BOOST_AUTO_TEST_CASE(FailedSavingKeepsTheOldFile)

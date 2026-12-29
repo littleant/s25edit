@@ -42,7 +42,7 @@ std::string CMap::getMapname() const
 
 void CMap::setMapname(const std::string& name)
 {
-    map_.header.setName(s25util::utf8ToAnsi(name).substr(0, MAX_MAP_TEXT_LENGTH));
+    map_.header.setName(toMapText(name));
 }
 
 std::string CMap::getAuthor() const
@@ -52,7 +52,7 @@ std::string CMap::getAuthor() const
 
 void CMap::setAuthor(const std::string& author)
 {
-    map_.header.setAuthor(s25util::utf8ToAnsi(author).substr(0, MAX_MAP_TEXT_LENGTH));
+    map_.header.setAuthor(toMapText(author));
 }
 
 bool CMap::hasUnsavedChanges() const

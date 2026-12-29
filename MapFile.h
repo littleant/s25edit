@@ -10,8 +10,13 @@
 #include <string>
 #include <vector>
 
-/// Maximum length of the name and the author in a map file
+/// Maximum length of the name and the author of a map. The map file has 20 bytes for each, but S2 needs a zero at the
+/// end
 constexpr unsigned MAX_MAP_TEXT_LENGTH = 19;
+
+/// Convert UTF-8 text to Windows-1252 for the map header. Characters that a map file can't contain become "?", and the
+/// text is cut to the maximum length
+std::string toMapText(const std::string& text);
 
 /// Return the file name for a name entered by the user, or nothing if it isn't allowed. ".SWD" is added if necessary,
 /// as only files with a known extension can be loaded
