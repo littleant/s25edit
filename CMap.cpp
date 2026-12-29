@@ -251,6 +251,7 @@ void CMap::onKeyDown(const SDL_KeyboardEvent& key)
                 undo();
             break;
         case SDLK_PLUS:
+        case SDLK_EQUALS: // Has the plus sign on US keyboards
         case SDLK_KP_PLUS: setBrushSize(brush_.size + 1); break;
         case SDLK_MINUS:
         case SDLK_KP_MINUS: setBrushSize(brush_.size - 1); break;
