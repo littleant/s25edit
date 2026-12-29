@@ -111,4 +111,24 @@ BOOST_AUTO_TEST_CASE(SelectsNearestVertex)
     }
 }
 
+BOOST_AUTO_TEST_CASE(ScrollingWithKeysSelectsThePointUnderTheCursor)
+{
+    OpenedMap map(createMap(Extent(64, 48), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1));
+    const Position mousePos(400, 300);
+    SDL_MouseMotionEvent motion{};
+    motion.x = mousePos.x;
+    motion.y = mousePos.y;
+    map.onMouseMotion(motion);
+    for(const SDL_Keycode code : {SDLK_RIGHT, SDLK_DOWN, SDLK_LEFT, SDLK_UP})
+    {
+        const Position oldPoint = map.getCursorPoint();
+        SDL_KeyboardEvent key{};
+        key.type = SDL_KEYDOWN;
+        key.keysym.sym = code;
+        map.onKey(key);
+        BOOST_TEST((map.getCursorPoint() != oldPoint));
+        BOOST_TEST((map.getCursorPoint() == map.getMap().findNearestPoint(map.getView().toMapPos(mousePos))));
+    }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

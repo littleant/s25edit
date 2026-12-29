@@ -97,6 +97,8 @@ private:
     void onLandscapeChanged();
     void loadLandscapePictures();
     void startScrolling(Position pos);
+    /// Move the view while the cursor stays in place
+    void scroll(Position offset);
     void moveCursor(Position windowPos);
     void setBrushSize(int size);
     void updateBrushPoints();

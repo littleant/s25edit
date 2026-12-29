@@ -133,6 +133,13 @@ void CMap::startScrolling(Position pos)
         game_.getWindow().startRelativeMouseMode();
 }
 
+void CMap::scroll(Position offset)
+{
+    view_.move(offset);
+    // The cursor stays in place, so it is over another point now
+    moveCursor(lastMousePos_);
+}
+
 void CMap::stopScrolling()
 {
     if(startScrollPos_ && !dragScrolling_)
@@ -251,10 +258,10 @@ void CMap::onKeyDown(const SDL_KeyboardEvent& key)
         case SDLK_F9: isHorizontalLocked_ = !isHorizontalLocked_; break;
         case SDLK_F10: isVerticalLocked_ = !isVerticalLocked_; break;
         case SDLK_F11: showsBorders_ = !showsBorders_; break;
-        case SDLK_UP: view_.move(Position(0, -100)); break;
-        case SDLK_DOWN: view_.move(Position(0, 100)); break;
-        case SDLK_LEFT: view_.move(Position(-100, 0)); break;
-        case SDLK_RIGHT: view_.move(Position(100, 0)); break;
+        case SDLK_UP: scroll(Position(0, -100)); break;
+        case SDLK_DOWN: scroll(Position(0, 100)); break;
+        case SDLK_LEFT: scroll(Position(-100, 0)); break;
+        case SDLK_RIGHT: scroll(Position(100, 0)); break;
         default:
             if(code >= SDLK_1 && code <= SDLK_9)
                 setBrushSize(code - SDLK_1);
