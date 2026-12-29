@@ -7,26 +7,38 @@
 #include <algorithm>
 #include <utility>
 
-static constexpr int lineHeight = 12;
+namespace {
+constexpr int lineHeight = 12;
+constexpr int textY = 20;
+constexpr int detailsY = 40;
+constexpr Extent buttonSize(90, 20);
 
-static Extent getWindowSize(const std::vector<std::string>& details)
+int getButtonY(const std::vector<std::string>& details)
 {
-    Extent size(270, 100);
-    for(const std::string& line : details)
-        size.x = std::max<unsigned>(size.x, CFont::getTextWidth(line, FontSize::Small) + 50);
-    size.y = std::max<unsigned>(size.y, 70 + details.size() * lineHeight);
-    return size;
+    return detailsY + 10 + static_cast<int>(details.size()) * lineHeight;
 }
+
+Extent getWindowSize(const std::vector<std::string>& details)
+{
+    unsigned width = 270;
+    for(const std::string& line : details)
+        width = std::max(width, CFont::getTextWidth(line, FontSize::Small) + 50);
+    return Extent(width, getButtonY(details) + 60);
+}
+} // namespace
 
 MessageWindow::MessageWindow(CGame& game, std::string text, FontColor color, const std::vector<std::string>& details)
     : CWindow(game, WindowId::Message, std::nullopt, getWindowSize(details), "Status",
               WINDOW_CLOSE | WINDOW_MINIMIZE | WINDOW_MOVE)
 {
-    addText(std::move(text), Position(26, 20), FontSize::Large, color);
-    Position pos(16, 40);
+    addCenteredText(std::move(text), textY, FontSize::Large, color);
+    Position pos(16, detailsY);
     for(const std::string& line : details)
     {
         addText(line, pos, FontSize::Small);
         pos.y += lineHeight;
     }
+    const int width = static_cast<int>(getContentArea().getSize().x);
+    addButton([this] { close(); }, Position((width - static_cast<int>(buttonSize.x)) / 2, getButtonY(details)),
+              buttonSize, BUTTON_GREY, "OK");
 }
