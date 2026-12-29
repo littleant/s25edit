@@ -201,7 +201,7 @@ BOOST_AUTO_TEST_CASE(SpaceForCastleAndHarbor)
         makeSpaceForCastle(map, pos);
         BOOST_TEST((getBuildingPlace(map, pos) == BuildingPlace::Castle));
         addHarbor(map, pos);
-        BOOST_TEST(+map.getVertex(pos).rsuTexture == TRIANGLE_TEXTURE_MEADOW1_HARBOUR);
+        BOOST_TEST(+map.getVertex(pos).rsuTexture == (TRIANGLE_TEXTURE_MEADOW1 | 0x40));
         makeSpaceForCastle(map, pos);
         BOOST_TEST(+map.getVertex(pos).rsuTexture == TRIANGLE_TEXTURE_MEADOW1);
         setTerrain(map, pos, TRIANGLE_TEXTURE_WATER, true, false);
