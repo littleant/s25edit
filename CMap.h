@@ -13,11 +13,13 @@
 #include <boost/filesystem/path.hpp>
 #include <Point.h>
 #include <SDL.h>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 class CGame;
+class S2MapDrawing;
 
 /// The opened map and everything that is needed to show and change it
 class CMap
@@ -98,6 +100,8 @@ private:
     void undoOrRedo(bool (MapHistory::*action)(MapData&));
     void onLandscapeChanged();
     void loadLandscapePictures();
+    /// Draw the map like S2 from now on
+    void startS2Mode();
     void startScrolling(Position pos);
     /// Move the view while the cursor stays in place
     void scrollBy(Position offset);
@@ -146,6 +150,8 @@ private:
     // Directions in which the map can't be scrolled
     bool isHorizontalLocked_ = false;
     bool isVerticalLocked_ = false;
+    /// Only exists in the S2 mode
+    std::unique_ptr<S2MapDrawing> s2Drawing_;
     std::optional<Position> startScrollPos_;
     /// Drag the map with the cursor instead of keeping the cursor at startScrollPos_
     bool dragScrolling_ = false;

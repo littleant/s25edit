@@ -10,6 +10,7 @@
 #include "MapEditing.h"
 #include "MapFile.h"
 #include "Pictures.h"
+#include "S2MapDrawing.h"
 #include "helpers/format.hpp"
 #include "s25util/utf8.h"
 #include <glad/glad.h>
@@ -117,7 +118,16 @@ void CMap::undoOrRedo(bool (MapHistory::*action)(MapData&))
 void CMap::onLandscapeChanged()
 {
     loadLandscapePictures();
+    if(s2Drawing_)
+        startS2Mode();
     game_.onLandscapeChanged();
+}
+
+void CMap::startS2Mode()
+{
+    s2Drawing_ = S2MapDrawing::load(map_.type);
+    if(!s2Drawing_)
+        game_.showMessage("Files missing!", FontColor::BrightRed, {"This mode needs the files of S2"});
 }
 
 void CMap::loadLandscapePictures()
@@ -233,6 +243,12 @@ void CMap::onKeyDown(const SDL_KeyboardEvent& key)
             case SDLK_g: setLandscape(MAP_GREENLAND); return;
             case SDLK_o: setLandscape(MAP_WASTELAND); return;
             case SDLK_w: setLandscape(MAP_WINTERLAND); return;
+            case SDLK_p:
+                if(s2Drawing_)
+                    s2Drawing_.reset();
+                else
+                    startS2Mode();
+                return;
             default: break;
         }
     }
@@ -354,13 +370,19 @@ void CMap::draw()
     if(isModifying())
         useTool();
 
+    if(s2Drawing_)
+        s2Drawing_->draw(map_, view_, showsBorders_, showsBuildHelp_);
+
     const Rect shownArea = view_.getShownArea();
     const PointF start = view_.toWindowPos(shownArea.getOrigin());
     glPushMatrix();
     glTranslatef(start.x, start.y, 0.f);
     glScalef(view_.getZoom(), view_.getZoom(), 1.f);
-    drawTerrain(map_, shownArea, showsBorders_);
-    drawObjects(map_, shownArea, showsBuildHelp_);
+    if(!s2Drawing_)
+    {
+        drawTerrain(map_, shownArea, showsBorders_);
+        drawObjects(map_, shownArea, showsBuildHelp_);
+    }
     drawCursor(shownArea);
     glPopMatrix();
     drawMapFrame(view_.getWindowSize());

@@ -438,7 +438,7 @@ enum
     NUM_OPEN_GATES = 4,
 };
 
-/// Palettes for pictures in files without an own palette
+/// Palettes that are used for more than the pictures of their own file
 enum PaletteId
 {
     PAL_RESOURCE,

@@ -10,6 +10,7 @@
 #include <libsiedler2/PixelBufferBGRA.h>
 #include <boost/filesystem/path.hpp>
 #include <optional>
+#include <vector>
 
 namespace libsiedler2 {
 class Archiv;
@@ -18,6 +19,10 @@ class ArchivItem_BitmapBase;
 
 /// Load an S2 file with pictures, palettes or fonts. Pictures without their own palette don't get a useful one
 bool loadArchive(const boost::filesystem::path& file, libsiedler2::Archiv& archive);
+
+/// Return the color number of each pixel, row by row. Transparent pixels are 0.
+/// @param playerColor Color number with which the parts in the color of the player start
+std::vector<Uint8> getColorNumbers(const libsiedler2::ArchivItem_BitmapBase& picture, int playerColor = 0);
 
 /// Convert a picture. The parts in the color of the player start with the given color number of the palette.
 /// Shadows become translucent black.
@@ -30,6 +35,9 @@ struct Picture
     /// Position in the picture that is placed on the point of the map. It may lie outside of the picture
     Position origin = Position(0, 0);
     Extent size = Extent(0, 0);
+    bool isShadow = false;
+    /// Result of getColorNumbers
+    std::vector<Uint8> colorNumbers;
     /// Only kept until the picture is drawn for the first time
     libsiedler2::PixelBufferBGRA pixels;
     /// Created when the picture is drawn for the first time

@@ -59,21 +59,6 @@ RepeatedPoint getRepeatedPoint(const MapData& map, Position point)
     return {&map.getVertex(map.wrap(point)), map.getPixelPos(point)};
 }
 
-/// Return all points (column and row) of the repeated map that may be shown in the view.
-/// @param margin Number of pixels around the view that is also included
-Rect getShownPoints(const Rect& view, int margin)
-{
-    // Raised terrain is shown further up and lowered terrain further down. Damaged maps may contain any height
-    const int maxRaised = PIXELS_PER_HEIGHT * (0xFF - GROUND_VERTEX_HEIGHT);
-    const int maxLowered = PIXELS_PER_HEIGHT * GROUND_VERTEX_HEIGHT;
-    Rect result;
-    result.left = floorDiv(view.left - margin, TRIANGLE_WIDTH) - 1;
-    result.right = floorDiv(view.right + margin, TRIANGLE_WIDTH) + 2;
-    result.top = floorDiv(view.top - margin - maxLowered, TRIANGLE_HEIGHT) - 1;
-    result.bottom = floorDiv(view.bottom + margin + maxRaised, TRIANGLE_HEIGHT) + 2;
-    return result;
-}
-
 /// Return the brightness for the shading of a point. 1 is twice as bright as the picture
 float getBrightness(const MapNode& node)
 {
@@ -135,25 +120,16 @@ void drawTriangles(const Triangles& triangles)
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(triangles.size()));
 }
 
+/// First picture of each tree type
+constexpr std::array<int, 9> treePictures = {MAPPIC_TREE_PINE,    MAPPIC_TREE_BIRCH,  MAPPIC_TREE_OAK,
+                                             MAPPIC_TREE_PALM1,   MAPPIC_TREE_PALM2,  MAPPIC_TREE_PINEAPPLE,
+                                             MAPPIC_TREE_CYPRESS, MAPPIC_TREE_CHERRY, MAPPIC_TREE_FIR};
+/// Number of pictures in the animation of each tree
+constexpr unsigned numTreePictures = 8;
+
 /// The pictures of objects and their shadows reach at most this many pixels beyond their point. The shadow of a palm
 /// (DATA/MAP00.LST, number 364) reaches the farthest, 82 pixels to the right.
 constexpr int objectMarginPx = 82;
-
-/// Return the current picture of a tree
-/// @param tree Number of the tree type
-int getTreePicture(unsigned tree, Position point)
-{
-    constexpr std::array<int, 9> trees = {MAPPIC_TREE_PINE,    MAPPIC_TREE_BIRCH,  MAPPIC_TREE_OAK,
-                                          MAPPIC_TREE_PALM1,   MAPPIC_TREE_PALM2,  MAPPIC_TREE_PINEAPPLE,
-                                          MAPPIC_TREE_CYPRESS, MAPPIC_TREE_CHERRY, MAPPIC_TREE_FIR};
-    // Neighboring trees move at different speeds and start with different pictures
-    const unsigned x = point.x;
-    const unsigned y = point.y;
-    constexpr unsigned numPictures = 8;
-    const unsigned duration = 630 * (7 - x % 2) / (3 + y % 3);
-    const unsigned offset = x * y * 10 * tree;
-    return trees.at(tree) + (SDL_GetTicks() % duration * numPictures / duration + offset) % numPictures;
-}
 
 /// Return the picture for a landscape object or 0 if it is unknown
 int getLandscapeObjectPicture(LandscapeObject object)
@@ -224,7 +200,7 @@ int getLandscapeObjectPicture(LandscapeObject object)
 }
 
 /// Return the picture for an object of the map or 0 if nothing is shown
-int getObjectPicture(const MapData& map, Position point)
+int getObjectPicture(const MapData& map, Position point, const GetTreeStep& getTreeStep)
 {
     const MapNode& node = map.getVertex(point);
     const Uint8 objectType = node.objectType;
@@ -235,7 +211,7 @@ int getObjectPicture(const MapData& map, Position point)
     if(getCoveringCastleRuin(map, point))
         return 0;
     if(const auto tree = getTree(objectType, objectInfo))
-        return getTreePicture(*tree, point);
+        return treePictures.at(*tree) + static_cast<int>(getTreeStep(*tree, node, point) % numTreePictures);
     if(isGranite(objectType, objectInfo))
         return (objectInfo == 0xCC ? MAPPIC_GRANITE_1_1 : MAPPIC_GRANITE_2_1) + (objectType - 0x01);
     if(isLandscapeObject(objectInfo))
@@ -282,6 +258,19 @@ int getBuildHelpPicture(const MapData& map, Position point)
     }
 }
 } // namespace
+
+Rect getShownPoints(const Rect& view, int margin)
+{
+    // Raised terrain is shown further up and lowered terrain further down. Damaged maps may contain any height
+    const int maxRaised = PIXELS_PER_HEIGHT * (0xFF - GROUND_VERTEX_HEIGHT);
+    const int maxLowered = PIXELS_PER_HEIGHT * GROUND_VERTEX_HEIGHT;
+    Rect result;
+    result.left = floorDiv(view.left - margin, TRIANGLE_WIDTH) - 1;
+    result.right = floorDiv(view.right + margin, TRIANGLE_WIDTH) + 2;
+    result.top = floorDiv(view.top - margin - maxLowered, TRIANGLE_HEIGHT) - 1;
+    result.bottom = floorDiv(view.bottom + margin + maxRaised, TRIANGLE_HEIGHT) + 2;
+    return result;
+}
 
 bool loadTerrainTextures()
 {
@@ -433,39 +422,56 @@ void drawTerrain(const MapData& map, const Rect& view, bool showBorders)
     glMatrixMode(GL_MODELVIEW);
 }
 
-void drawObjects(const MapData& map, const Rect& view, bool showBuildHelp)
+std::vector<MapPicture> getMapPictures(const MapData& map, const Rect& view, bool showBuildHelp,
+                                       const GetTreeStep& getTreeStep)
 {
+    std::vector<MapPicture> result;
     const auto area = getShownPoints(view, objectMarginPx);
     for(int row = area.top; row < area.bottom; row++)
     {
         for(int column = area.left; column < area.right; column++)
         {
-            const Position pos = map.getPixelPos({column, row}) - view.getOrigin();
-            if(pos.y < -objectMarginPx || pos.y > static_cast<int>(view.getSize().y) + objectMarginPx)
+            const Position pos = map.getPixelPos({column, row});
+            if(pos.y < view.top - objectMarginPx || pos.y > view.bottom + objectMarginPx)
                 continue;
 
             const Position point = map.wrap({column, row});
             const MapNode& node = map.getVertex(point);
-            if(const int picture = getObjectPicture(map, point))
+            if(const int picture = getObjectPicture(map, point, getTreeStep))
             {
                 if(!isHeadquarters(node)) // The flag of a headquarters has no shadow
-                    drawPicture(getShadowPicture(picture), pos);
-                drawPicture(picture, pos);
+                    result.push_back({getShadowPicture(picture), pos});
+                result.push_back({picture, pos});
             }
             if(const int picture = getResourcePicture(node.resource))
             {
                 for(int i = 0; i < node.resource % 8; i++)
-                    drawPicture(picture, pos - Position(0, 4 * i));
+                    result.push_back({picture, pos - Position(0, 4 * i)});
             }
             if(node.hasAnimal())
-                drawPicture(PICTURE_SMALL_BEAR + node.animal, pos);
+                result.push_back({PICTURE_SMALL_BEAR + node.animal, pos});
             if(showBuildHelp)
             {
                 if(const int picture = getBuildHelpPicture(map, point))
-                    drawPicture(picture, pos);
+                    result.push_back({picture, pos});
             }
         }
     }
+    return result;
+}
+
+void drawObjects(const MapData& map, const Rect& view, bool showBuildHelp)
+{
+    const auto getTreeStep = [](unsigned tree, const MapNode&, Position point) {
+        // Neighboring trees move at different speeds and start with different pictures
+        const unsigned x = point.x;
+        const unsigned y = point.y;
+        const unsigned duration = 630 * (7 - x % 2) / (3 + y % 3);
+        const unsigned offset = x * y * 10 * tree;
+        return SDL_GetTicks() % duration * numTreePictures / duration + offset;
+    };
+    for(const MapPicture& picture : getMapPictures(map, view, showBuildHelp, getTreeStep))
+        drawPicture(picture.picture, picture.pos - view.getOrigin());
 }
 
 void drawMapFrame(Extent screenSize)

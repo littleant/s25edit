@@ -51,6 +51,7 @@ HelpWindow::HelpWindow(CGame& game)
     addLine("Mirror left half of map onto right half", "Y");
     list_.addOption("(overwrites the other half)");
     addLine("Convert map \"on-the-fly\"  (Greenland/Winterworld/Wasteland)", "G/W/O");
+    addLine("Draw the map like The Settlers II", "P");
     addLine("Lock/Unlock horizontal movement", "F9");
     addLine("Lock/Unlock vertical movement", "F10");
     addLine("Turn borders on/off", "F11");

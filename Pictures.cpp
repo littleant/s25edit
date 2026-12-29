@@ -40,20 +40,36 @@ bool loadArchive(const boost::filesystem::path& file, Archiv& archive)
     return true;
 }
 
+std::vector<Uint8> getColorNumbers(const ArchivItem_BitmapBase& picture, int playerColor)
+{
+    const auto* playerPicture = dynamic_cast<const ArchivItem_Bitmap_Player*>(&picture);
+    std::vector<Uint8> result;
+    result.reserve(picture.getWidth() * picture.getHeight());
+    for(unsigned y = 0; y < picture.getHeight(); y++)
+    {
+        for(unsigned x = 0; x < picture.getWidth(); x++)
+        {
+            if(playerPicture && playerPicture->isPlayerColor(x, y))
+                result.push_back(static_cast<Uint8>(playerColor + playerPicture->getPlayerColorIdx(x, y)));
+            else
+                result.push_back(picture.getPixelClrIdx(x, y));
+        }
+    }
+    return result;
+}
+
 PixelBufferBGRA makePixels(const ArchivItem_BitmapBase& picture, const ArchivItem_Palette& palette, int playerColor)
 {
     const BobType type = picture.getBobType();
     const bool isShadow = type == BobType::BitmapShadow;
     const bool hasTransparency = type == BobType::BitmapRLE || type == BobType::BitmapPlayer || isShadow;
-    const auto* playerPicture = dynamic_cast<const ArchivItem_Bitmap_Player*>(&picture);
+    const std::vector<Uint8> colorNumbers = getColorNumbers(picture, playerColor);
     PixelBufferBGRA result(picture.getWidth(), picture.getHeight());
     for(unsigned y = 0; y < picture.getHeight(); y++)
     {
         for(unsigned x = 0; x < picture.getWidth(); x++)
         {
-            Uint8 color = picture.getPixelClrIdx(x, y);
-            if(playerPicture && playerPicture->isPlayerColor(x, y))
-                color = static_cast<Uint8>(playerColor + playerPicture->getPlayerColorIdx(x, y));
+            const Uint8 color = colorNumbers[y * picture.getWidth() + x];
             if(color != ArchivItem_Palette::DEFAULT_TRANSPARENT_IDX || !hasTransparency)
                 result.set(x, y, isShadow ? ColorBGRA(0, 0, 0, 0x40) : ColorBGRA(palette.get(color)));
         }
@@ -116,6 +132,8 @@ static Picture convertPicture(const ArchivItem_BitmapBase& item, const ArchivIte
     Picture result;
     result.origin = Position(item.getNx(), item.getNy());
     result.size = Extent(item.getWidth(), item.getHeight());
+    result.isShadow = item.getBobType() == BobType::BitmapShadow;
+    result.colorNumbers = getColorNumbers(item, PLAYER_BLUE);
     result.pixels = makePixels(item, palette, PLAYER_BLUE);
     return result;
 }
