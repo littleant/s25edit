@@ -93,7 +93,10 @@ void CGame::onMouseMotion(SDL_MouseMotionEvent motion)
     }
 
     if(!(motion.state & SDL_BUTTON_LMASK))
+    {
         pressedWindow_ = nullptr;
+        pressedBarButton_ = nullptr;
+    }
     CWindow* window = pressedWindow_ ? pressedWindow_ : getWindowAt(cursor_.pos);
     if(hoveredWindow_ && hoveredWindow_ != window)
         hoveredWindow_->onMouseLeave();
@@ -134,7 +137,11 @@ void CGame::onMouseButtonDown(SDL_MouseButtonEvent button)
     deactivateWindows();
     if(map_)
     {
-        if(button.button != SDL_BUTTON_LEFT || !clickMenuBars(*this, pos))
+        const MenuBarButton* barButton =
+          button.button == SDL_BUTTON_LEFT ? getMenuBarButton(getScreenSize(), pos) : nullptr;
+        if(barButton)
+            pressedBarButton_ = barButton;
+        else
             map_->onMouseButton(button);
     } else if(menu_)
         menu_->onMouseButton(button);
@@ -147,10 +154,19 @@ void CGame::onMouseButtonUp(SDL_MouseButtonEvent button)
     cursor_.isClicked = false;
 
     CWindow* window = nullptr;
+    const MenuBarButton* barButton = nullptr;
     if(button.button == SDL_BUTTON_LEFT)
+    {
         std::swap(window, pressedWindow_);
+        std::swap(barButton, pressedBarButton_);
+    }
     if(window)
         window->onMouseButton(button);
+    else if(map_ && barButton)
+    {
+        if(getMenuBarButton(getScreenSize(), Position(button.x, button.y)) == barButton)
+            clickMenuBarButton(*this, *barButton);
+    }
     // The map must know that the button was released even if the mouse is over a window
     else if(map_)
         map_->onMouseButton(button);
@@ -180,6 +196,7 @@ void CGame::onWindowEvent(const SDL_WindowEvent& event)
             map_->stopModifying();
         }
         // Also forget pressed controls, so that releasing the button later doesn't click them
+        pressedBarButton_ = nullptr;
         if(pressedWindow_)
         {
             pressedWindow_->onMouseLeave();

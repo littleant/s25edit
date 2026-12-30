@@ -21,6 +21,7 @@
 class CMap;
 class CMenu;
 struct MapData;
+struct MenuBarButton;
 
 class CGame
 {
@@ -137,4 +138,7 @@ private:
     /// be moved and resized although the mouse leaves them.
     CWindow* pressedWindow_ = nullptr;
     CWindow* hoveredWindow_ = nullptr;
+    /// The button at the edge of the screen on which the left mouse button was pressed. It is used when the mouse
+    /// button is released on it, too
+    const MenuBarButton* pressedBarButton_ = nullptr;
 };

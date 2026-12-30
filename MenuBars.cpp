@@ -17,7 +17,6 @@
 #include "globals.h"
 #include <vector>
 
-namespace {
 struct MenuBarButton
 {
     struct PlacedPicture
@@ -36,6 +35,7 @@ struct MenuBarButton
     const char* text = "";
 };
 
+namespace {
 template<WindowId T_id>
 void showToolWindow(CGame& game)
 {
@@ -118,21 +118,23 @@ void drawMenuBars(Extent screenSize)
         drawButton(button, getRightButtonRect(button, size));
 }
 
-bool clickMenuBars(CGame& game, Position mousePos)
+const MenuBarButton* getMenuBarButton(Extent screenSize, Position pos)
 {
-    const Position screenSize(game.getScreenSize());
+    const Position size(screenSize);
     for(const auto& [bar, getRect] :
         {std::pair(&lowerBar, getLowerButtonRect), std::pair(&rightBar, getRightButtonRect)})
     {
         for(const MenuBarButton& button : *bar)
         {
-            if(isPointInRect(mousePos, getRect(button, screenSize)))
-            {
-                if(button.onClick)
-                    button.onClick(game);
-                return true;
-            }
+            if(isPointInRect(pos, getRect(button, size)))
+                return &button;
         }
     }
-    return false;
+    return nullptr;
+}
+
+void clickMenuBarButton(CGame& game, const MenuBarButton& button)
+{
+    if(button.onClick)
+        button.onClick(game);
 }
