@@ -156,6 +156,9 @@ void makeSpaceForCastle(MapData& map, Position pos)
 
 void setTerrain(MapData& map, Position pos, Uint8 terrain, bool below, bool right)
 {
+    // Keep the resources around triangles that aren't painted
+    if(!below && !right)
+        return;
     MapNode& node = map.getVertex(pos);
     if(below)
         node.rsuTexture = terrain;

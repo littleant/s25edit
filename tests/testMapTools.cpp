@@ -262,6 +262,19 @@ BOOST_AUTO_TEST_CASE(MirroringCorrectsFish)
     }
 }
 
+BOOST_AUTO_TEST_CASE(PaintingKeepsResourcesAroundTheBrush)
+{
+    MapData map = createMap(Extent(32, 32), MAP_GREENLAND, TRIANGLE_TEXTURE_WATER, 0, TRIANGLE_TEXTURE_WATER);
+    // Loaded maps can have fish far away from land, where the editor doesn't place any
+    for(MapNode& node : map.vertex)
+        node.resource = 0x87;
+    const Tool waterTool{ToolKind::Terrain, {{TRIANGLE_TEXTURE_WATER}}};
+    useTool(map, waterTool, {}, getBrushPoints({}, map, {10, 10}));
+    BOOST_TEST(+map.getVertex(10, 10).resource == 0x00);
+    // The right corner of the brush is at 11,10. Its triangles are outside of the brush
+    BOOST_TEST(+map.getVertex(13, 10).resource == 0x87);
+}
+
 BOOST_AUTO_TEST_CASE(UndoOfMovedHeadquarters)
 {
     OpenedMap map(createMap(Extent(128, 128), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1));
