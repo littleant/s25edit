@@ -18,6 +18,12 @@
 #include <string>
 #include <utility>
 
+namespace {
+// Hold time before a tool repeats. A normal click is shorter, so it changes the map only once.
+constexpr Uint32 REPEAT_DELAY_MS = 250;
+constexpr Uint32 REPEAT_INTERVAL_MS = 150;
+} // namespace
+
 CMap::CMap(CGame& game, MapData newMap, boost::filesystem::path filepath)
     : game_(game), filepath_(std::move(filepath)), map_(std::move(newMap)),
       playersWithRemovedHQs_(removeExtraHeadquarters(map_))
@@ -218,16 +224,25 @@ void CMap::onKey(const SDL_KeyboardEvent& key)
 
 void CMap::setHeldKey(SDL_Keycode key, bool isPressed)
 {
+    bool* isHeld = nullptr;
     switch(key)
     {
-        case SDLK_LSHIFT: toolOptions_.isReversed = isPressed; break;
-        case SDLK_LALT: toolOptions_.isLeveling = isPressed; break;
-        case SDLK_LCTRL: heldTools_.cut = isPressed; break;
-        case SDLK_b: heldTools_.castle = isPressed; break;
-        case SDLK_h: heldTools_.harbor = isPressed; break;
+        case SDLK_LSHIFT: isHeld = &toolOptions_.isReversed; break;
+        case SDLK_LALT: isHeld = &toolOptions_.isLeveling; break;
+        case SDLK_LCTRL: isHeld = &heldTools_.cut; break;
+        case SDLK_b: isHeld = &heldTools_.castle; break;
+        case SDLK_h: isHeld = &heldTools_.harbor; break;
         default: return;
     }
-    updateBrushPoints();
+    // A held key sends the same event again and again
+    if(*isHeld == isPressed)
+        return;
+    const Tool oldTool = getActiveTool();
+    *isHeld = isPressed;
+    if(getActiveTool() != oldTool)
+        updateBrushPoints();
+    // Releasing e.g. Shift shortly before the mouse button must not raise the terrain that was just lowered
+    restartRepeatDelay();
 }
 
 void CMap::onKeyDown(const SDL_KeyboardEvent& key)
@@ -336,8 +351,13 @@ void CMap::updateCursorPoint(Position windowPos)
 
 void CMap::setCursorPoint(Position point)
 {
+    // Keep randomly selected points until the cursor reaches another one
+    if(point == cursorPoint_)
+        return;
     cursorPoint_ = point;
     updateBrushPoints();
+    if(isModifying())
+        useTool();
 }
 
 void CMap::setBrush(const Brush& brush)
@@ -348,8 +368,16 @@ void CMap::setBrush(const Brush& brush)
 
 void CMap::setBrushSize(int size)
 {
-    brush_.size = std::clamp(size, 0, MAX_CHANGE_SECTION);
+    size = std::clamp(size, 0, MAX_CHANGE_SECTION);
+    if(size == brush_.size)
+        return;
+    brush_.size = size;
     updateBrushPoints();
+    if(isModifying())
+    {
+        useTool();
+        restartRepeatDelay();
+    }
 }
 
 void CMap::updateBrushPoints()
@@ -368,8 +396,7 @@ void CMap::draw()
 {
     view_.setWindowSize(game_.getScreenSize());
 
-    if(isModifying())
-        useTool();
+    repeatTool(SDL_GetTicks());
 
     if(s2Drawing_)
         s2Drawing_->draw(map_, view_, showsBorders_, showsBuildHelp_);
@@ -427,22 +454,37 @@ void CMap::drawStatusText() const
 void CMap::startModifying()
 {
     history_.startChange(map_);
-    wasToolUsed_ = false;
+    changedPoints_.clear();
+    useTool();
+    restartRepeatDelay();
 }
 
 void CMap::stopModifying()
 {
     if(!isModifying())
         return;
-    // A short click can end before the map is drawn
-    if(!wasToolUsed_)
-        useTool();
     if(history_.finishChange(map_))
         wasChangedSinceAutosave_ = true;
+    // With a random brush, the next click on the same point changes other points
+    updateBrushPoints();
+}
+
+void CMap::repeatTool(Uint32 currentTime)
+{
+    // A tool with several values would replace them by other random ones each time, which flickers
+    if(!isModifying() || getActiveTool().values.size() > 1 || !SDL_TICKS_PASSED(currentTime, nextRepeatTime_))
+        return;
+    changedPoints_.clear();
+    useTool();
+    nextRepeatTime_ = currentTime + REPEAT_INTERVAL_MS;
 }
 
 void CMap::useTool()
 {
-    wasToolUsed_ = true;
-    ::useTool(map_, getActiveTool(), toolOptions_, brushPoints_);
+    ::useTool(map_, getActiveTool(), toolOptions_, brushPoints_, changedPoints_);
+}
+
+void CMap::restartRepeatDelay()
+{
+    nextRepeatTime_ = SDL_GetTicks() + REPEAT_DELAY_MS;
 }

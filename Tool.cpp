@@ -33,8 +33,15 @@ ToolValue selectObject(const Tool& tool, const ToolOptions& options)
     return selectValue(values);
 }
 
+/// Return false if the point is already marked
+bool markAsChanged(const MapData& map, Position pos, std::set<unsigned>& changedPoints)
+{
+    return changedPoints.insert(pos.y * map.size.x + pos.x).second;
+}
+
 /// Move the heights of all points towards their average
-void levelHeights(MapData& map, const ToolOptions& options, const std::vector<BrushPoint>& points)
+void levelHeights(MapData& map, const ToolOptions& options, const std::vector<BrushPoint>& points,
+                  std::set<unsigned>& changedPoints)
 {
     int sum = 0;
     for(const BrushPoint& point : points)
@@ -42,6 +49,8 @@ void levelHeights(MapData& map, const ToolOptions& options, const std::vector<Br
     const int average = sum / static_cast<int>(points.size());
     for(const BrushPoint& point : points)
     {
+        if(!markAsChanged(map, point.pos, changedPoints))
+            continue;
         // Only one step at a time, so that the user sees how the terrain is leveled
         if(map.getVertex(point.pos).h < average)
             raiseHeight(map, point.pos, options.heights.max);
@@ -99,15 +108,21 @@ void useTool(MapData& map, const Tool& tool, const ToolOptions& options, const B
 }
 } // namespace
 
-void useTool(MapData& map, const Tool& tool, const ToolOptions& options, const std::vector<BrushPoint>& points)
+void useTool(MapData& map, const Tool& tool, const ToolOptions& options, const std::vector<BrushPoint>& points,
+             std::set<unsigned>& changedPoints)
 {
     if(points.empty())
         return;
     if(tool.kind == ToolKind::Height && options.isLeveling)
-        levelHeights(map, options, points);
-    else
     {
-        for(const BrushPoint& point : points)
+        levelHeights(map, options, points, changedPoints);
+        return;
+    }
+    // Other tools leave the same result when they are used again
+    const bool isCumulative = tool.kind == ToolKind::Height || tool.kind == ToolKind::Resource;
+    for(const BrushPoint& point : points)
+    {
+        if(!isCumulative || markAsChanged(map, point.pos, changedPoints))
             useTool(map, tool, options, point);
     }
 }

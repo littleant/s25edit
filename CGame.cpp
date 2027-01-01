@@ -61,7 +61,7 @@ void CGame::quit()
 
 int CGame::getTimeUntilNextFrame() const
 {
-    // The map changes continuously while a mouse button is pressed
+    // A held tool changes the map without further input
     if(map_ && map_->isModifying())
         return 0;
     // Often enough for the trees, which are the fastest animations. Without a map, only the cursor in text fields

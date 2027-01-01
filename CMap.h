@@ -15,6 +15,7 @@
 #include <SDL.h>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -55,14 +56,18 @@ public:
     const Tool& getActiveTool() const;
     const Brush& getBrush() const { return brush_; }
     void setBrush(const Brush& brush);
-    /// Select the point that is changed by the tool
+    /// Select the point that is changed by the tool. If it is another one while the map is being modified, also use the
+    /// tool there
     void setCursorPoint(Position point);
     Position getCursorPoint() const { return cursorPoint_; }
-    /// Start using the tool. Everything that is changed until stopModifying is undone together
+    /// Use the tool and keep using it for each point that the cursor reaches until stopModifying is called. All these
+    /// changes are undone together
     void startModifying();
     void stopModifying();
     bool isModifying() const { return history_.isChanging(); }
-    void useTool();
+    /// Use the tool again if the mouse button has been held for long enough
+    /// @param currentTime Time in ms as in SDL_GetTicks
+    void repeatTool(Uint32 currentTime);
 
     void undo() { undoOrRedo(&MapHistory::undo); }
     void redo() { undoOrRedo(&MapHistory::redo); }
@@ -108,6 +113,8 @@ private:
     void updateCursorPoint(Position windowPos);
     void setBrushSize(int size);
     void updateBrushPoints();
+    void useTool();
+    void restartRepeatDelay();
     void onKeyDown(const SDL_KeyboardEvent& key);
     /// Remember whether a key is pressed that changes the tool
     void setHeldKey(SDL_Keycode key, bool isPressed);
@@ -141,8 +148,12 @@ private:
     Position cursorPoint_ = Position(10, 10);
     /// Points that are changed by the active tool
     std::vector<BrushPoint> brushPoints_;
-    /// Whether the tool was already used since the mouse button was pressed
-    bool wasToolUsed_ = false;
+    /// Time in ms from which a held tool is used again
+    Uint32 nextRepeatTime_ = 0;
+    /// Indices of the points whose height or resource was changed since the last repeat. A large brush covers a point
+    /// for many mouse positions. If each of them changed the point, moving the mouse would change the map much faster
+    /// than holding it still.
+    std::set<unsigned> changedPoints_;
 
     bool showsBuildHelp_ = false;
     bool showsBorders_ = true;

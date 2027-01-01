@@ -115,7 +115,6 @@ void click(CMap& map, const ToolUse& toolUse, Position pos)
     setKey(map, toolUse.key, true);
     map.setCursorPoint(pos);
     map.startModifying();
-    map.useTool();
     map.stopModifying();
     setKey(map, toolUse.key, false);
 }
@@ -269,7 +268,8 @@ BOOST_AUTO_TEST_CASE(PaintingKeepsResourcesAroundTheBrush)
     for(MapNode& node : map.vertex)
         node.resource = 0x87;
     const Tool waterTool{ToolKind::Terrain, {{TRIANGLE_TEXTURE_WATER}}};
-    useTool(map, waterTool, {}, getBrushPoints({}, map, {10, 10}));
+    std::set<unsigned> changedPoints;
+    useTool(map, waterTool, {}, getBrushPoints({}, map, {10, 10}), changedPoints);
     BOOST_TEST(+map.getVertex(10, 10).resource == 0x00);
     // The right corner of the brush is at 11,10. Its triangles are outside of the brush
     BOOST_TEST(+map.getVertex(13, 10).resource == 0x87);
@@ -297,7 +297,6 @@ BOOST_AUTO_TEST_CASE(UndoOfMovedHeadquarters)
     for(int x = 40; x < 120; x += 10)
     {
         map.setCursorPoint({x, 60});
-        map.useTool();
         // Can't be undone before the mouse button is released
         const Content content = getContent(map.getMap());
         map.undo();
@@ -557,6 +556,145 @@ BOOST_AUTO_TEST_CASE(ShiftAndAltKeysChangeTheHeightTool)
     setKey(map, SDLK_LSHIFT, false);
     use();
     BOOST_TEST(getHeight() == height - 1);
+}
+
+BOOST_AUTO_TEST_CASE(HeldToolRepeatsAfterADelay)
+{
+    OpenedMap map(makeMap());
+    const Position pos(16, 16);
+    const auto getHeight = [&] { return int(map.getMap().getVertex(pos).h); };
+    map.setBrush({});
+    map.setCursorPoint(pos);
+    const int height = getHeight();
+
+    Uint32 time = SDL_GetTicks();
+    map.startModifying();
+    BOOST_TEST(getHeight() == height + 1);
+    map.repeatTool(time + 200);
+    BOOST_TEST(getHeight() == height + 1);
+    // Much later, as it isn't known how long the calls took
+    time += 10000;
+    map.repeatTool(time);
+    BOOST_TEST(getHeight() == height + 2);
+    map.repeatTool(time + 149);
+    BOOST_TEST(getHeight() == height + 2);
+    map.repeatTool(time + 150);
+    BOOST_TEST(getHeight() == height + 3);
+
+    // The other direction also starts with a delay, which isn't restarted by the events of the held key
+    time = SDL_GetTicks();
+    setKey(map, SDLK_LSHIFT, true);
+    map.repeatTool(time + 200);
+    BOOST_TEST(getHeight() == height + 3);
+    map.repeatTool(time + 10000);
+    BOOST_TEST(getHeight() == height + 2);
+    setKey(map, SDLK_LSHIFT, true, true);
+    map.repeatTool(time + 10149);
+    BOOST_TEST(getHeight() == height + 2);
+    map.repeatTool(time + 10150);
+    BOOST_TEST(getHeight() == height + 1);
+
+    map.stopModifying();
+    map.repeatTool(time + 20000);
+    BOOST_TEST(getHeight() == height + 1);
+    map.undo();
+    BOOST_TEST(getHeight() == height);
+}
+
+BOOST_AUTO_TEST_CASE(MovedToolChangesEachPointOncePerRepeat)
+{
+    const Tool resourceTool{ToolKind::Resource, {{0x51}}};
+    for(const ToolUse& toolUse : {ToolUse{{}}, ToolUse{{}, SDLK_LSHIFT}, ToolUse{resourceTool}})
+    {
+        const bool isResource = toolUse.tool == resourceTool;
+        OpenedMap map(createMap(Extent(32, 32), MAP_GREENLAND, TRIANGLE_TEXTURE_MINING1, 0, TRIANGLE_TEXTURE_MINING1));
+        const auto getValue = [&](int x) {
+            const MapNode& node = map.getMap().getVertex(x, 16);
+            return int(isResource ? node.resource : node.h);
+        };
+        const int step = toolUse.key == SDLK_LSHIFT ? -1 : 1;
+        // The first amount of a resource is 1
+        const int start = isResource ? 0x50 : GROUND_VERTEX_HEIGHT;
+
+        map.setTool(toolUse.tool);
+        setKey(map, toolUse.key, true);
+        Brush brush;
+        brush.size = 3;
+        map.setBrush(brush);
+        map.setCursorPoint({10, 16});
+        const Uint32 time = SDL_GetTicks();
+        map.startModifying();
+        for(int x = 10; x <= 14; x++)
+            map.setCursorPoint({x, 16});
+        for(int x = 7; x <= 17; x++)
+            BOOST_TEST(getValue(x) == start + step);
+        // The points of a larger brush are changed at once
+        setKey(map, SDLK_6, true);
+        for(int x = 7; x <= 19; x++)
+            BOOST_TEST(getValue(x) == start + step);
+        map.repeatTool(time + 10000);
+        BOOST_TEST(getValue(8) == start + step);
+        BOOST_TEST(getValue(9) == start + 2 * step);
+        BOOST_TEST(getValue(19) == start + 2 * step);
+        map.stopModifying();
+        setKey(map, toolUse.key, false);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(MovedToolLevelsEachPointOncePerRepeat)
+{
+    OpenedMap map(makeMap());
+    const auto getHeight = [&] { return int(map.getMap().getVertex(10, 16).h); };
+    map.setBrush({0});
+    for(unsigned i = 0; i < 4; i++)
+        click(map, {{}}, {10, 16});
+    const int height = getHeight();
+    map.setBrush({2});
+    setKey(map, SDLK_LALT, true);
+    map.startModifying();
+    BOOST_TEST(getHeight() == height - 1);
+    map.setCursorPoint({11, 16});
+    BOOST_TEST(getHeight() == height - 1);
+    map.repeatTool(SDL_GetTicks() + 10000);
+    BOOST_TEST(getHeight() == height - 2);
+    map.stopModifying();
+}
+
+BOOST_AUTO_TEST_CASE(MovingDoesNotDelayTheRepeat)
+{
+    OpenedMap map(makeMap());
+    const auto getHeight = [&] { return int(map.getMap().getVertex(10, 16).h); };
+    const int height = getHeight();
+    map.setCursorPoint({10, 16});
+    map.startModifying();
+    const Uint32 time = SDL_GetTicks() + 10000;
+    map.repeatTool(time);
+    BOOST_TEST(getHeight() == height + 2);
+    map.setCursorPoint({11, 16});
+    BOOST_TEST(getHeight() == height + 2);
+    map.repeatTool(time + 150);
+    BOOST_TEST(getHeight() == height + 3);
+    map.stopModifying();
+}
+
+BOOST_AUTO_TEST_CASE(HeldToolKeepsRandomValues)
+{
+    OpenedMap map(makeMap());
+    Brush brush;
+    brush.size = 5;
+    map.setBrush(brush);
+    map.setTool({ToolKind::Terrain, {{TRIANGLE_TEXTURE_MEADOW1}, {TRIANGLE_TEXTURE_MEADOW2}}});
+    map.setCursorPoint({16, 16});
+    const Uint32 time = SDL_GetTicks();
+    map.startModifying();
+    const Content content = getContent(map.getMap());
+    map.repeatTool(time + 10000);
+    BOOST_TEST((getContent(map.getMap()) == content));
+    // The next click selects other ones
+    map.stopModifying();
+    map.startModifying();
+    BOOST_TEST((getContent(map.getMap()) != content));
+    map.stopModifying();
 }
 
 BOOST_AUTO_TEST_CASE(KeysLimitTheSelectedTool)

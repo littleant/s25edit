@@ -7,6 +7,7 @@
 #include "Brush.h"
 #include "MapData.h"
 #include "MapEditing.h"
+#include <set>
 #include <string>
 #include <vector>
 
@@ -79,7 +80,10 @@ ValueRange* getRange(ToolOptions& options, const Tool& tool);
 std::string getLimitsText(const ToolOptions& options, const Tool& tool);
 
 /// Change the map with the tool at the given points
-void useTool(MapData& map, const Tool& tool, const ToolOptions& options, const std::vector<BrushPoint>& points);
+/// @param changedPoints Indices of points whose height or resource must not be changed again. Those that are changed
+/// now are added
+void useTool(MapData& map, const Tool& tool, const ToolOptions& options, const std::vector<BrushPoint>& points,
+             std::set<unsigned>& changedPoints);
 
 struct CursorPicture
 {
