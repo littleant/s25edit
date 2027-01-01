@@ -114,10 +114,7 @@ BOOST_AUTO_TEST_CASE(ScrollingWithKeysSelectsThePointUnderTheCursor)
 {
     OpenedMap map(createMap(Extent(64, 48), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1));
     const Position mousePos(400, 300);
-    SDL_MouseMotionEvent motion{};
-    motion.x = mousePos.x;
-    motion.y = mousePos.y;
-    map.onMouseMotion(motion);
+    map.updateCursorPoint(mousePos);
     for(const SDL_Keycode code : {SDLK_RIGHT, SDLK_DOWN, SDLK_LEFT, SDLK_UP})
     {
         const Position oldPoint = map.getCursorPoint();
@@ -128,6 +125,21 @@ BOOST_AUTO_TEST_CASE(ScrollingWithKeysSelectsThePointUnderTheCursor)
         BOOST_TEST((map.getCursorPoint() != oldPoint));
         BOOST_TEST((map.getCursorPoint() == map.getMap().findNearestPoint(map.getView().toMapPos(mousePos))));
     }
+}
+
+BOOST_AUTO_TEST_CASE(TurningTheMapSelectsThePointUnderTheCursor)
+{
+    MapData newMap = createMap(Extent(64, 48), MAP_GREENLAND, TRIANGLE_TEXTURE_MEADOW1, 0, TRIANGLE_TEXTURE_MEADOW1);
+    // The upper half is higher
+    for(unsigned i = 0; i < newMap.vertex.size() / 2; i++)
+        newMap.vertex[i].h = MAX_VERTEX_HEIGHT;
+    OpenedMap map(std::move(newMap));
+    const Position mousePos(400, 300);
+    map.updateCursorPoint(mousePos);
+    const Position oldPoint = map.getCursorPoint();
+    map.turn();
+    BOOST_TEST((map.getCursorPoint() != oldPoint));
+    BOOST_TEST((map.getCursorPoint() == map.getMap().findNearestPoint(map.getView().toMapPos(mousePos))));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

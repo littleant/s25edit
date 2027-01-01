@@ -60,6 +60,8 @@ public:
     /// tool there
     void setCursorPoint(Position point);
     Position getCursorPoint() const { return cursorPoint_; }
+    /// Select the point next to this position in the window
+    void updateCursorPoint(Position windowPos);
     /// Use the tool and keep using it for each point that the cursor reaches until stopModifying is called. All these
     /// changes are undone together
     void startModifying();
@@ -109,8 +111,6 @@ private:
     void startScrolling(Position pos);
     /// Move the view while the cursor stays in place
     void scrollBy(Position offset);
-    /// Select the point next to this position in the window
-    void updateCursorPoint(Position windowPos);
     void setBrushSize(int size);
     void updateBrushPoints();
     void useTool();

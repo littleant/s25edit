@@ -247,7 +247,11 @@ void CGame::removeClosedWindows()
         if(hoveredWindow_ == window.get())
             hoveredWindow_ = nullptr;
     }
+    const size_t oldNumWindows = windows_.size();
     helpers::eraseIf(windows_, [](const auto& window) { return window->isClosed(); });
+    // The map gets no mouse movements while the cursor is over a window, so the cursor may be at another point now
+    if(map_ && windows_.size() != oldNumWindows)
+        map_->updateCursorPoint(cursor_.pos);
     if(wasActiveClosed && !windows_.empty())
         windows_.back()->setActive(true);
 }

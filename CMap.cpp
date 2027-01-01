@@ -83,6 +83,8 @@ void CMap::changeMap(const T_Change& change)
     change(map_);
     if(history_.finishChange(map_))
         wasChangedSinceAutosave_ = true;
+    // The heights below the cursor may have changed, so it can be next to another point now
+    updateCursorPoint(lastMousePos_);
 }
 
 void CMap::turn()
