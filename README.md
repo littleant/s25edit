@@ -28,7 +28,9 @@ user data directory:
   - `width`, `height`: Size of the window while it is neither maximized nor fullscreen, in pixels at 100% display
     scaling
   - `maximized`: `1` for a maximized window
-  - `fullscreen`: `1` for fullscreen (using the desktop resolution)
+  - `fullscreen`: `1` for fullscreen
+  - `fullscreen_width`, `fullscreen_height`: Resolution in fullscreen, `0` for the desktop resolution (also used if the
+    display doesn't support it or it is smaller than 640x480).
   - `gui_scale`: GUI scale in percent, `0` for automatic (the display scaling). It is at least 100% and limited so
     that at least 800x600 of the view remains visible if the window is large enough.
   - `drag_scrolling`: How the map scrolls with the right mouse button: `0` keeps the cursor in place. This doesn't

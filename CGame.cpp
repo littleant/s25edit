@@ -252,11 +252,10 @@ void CGame::removeClosedWindows()
         windows_.back()->setActive(true);
 }
 
-void CGame::changeSettings(bool isFullscreen, unsigned guiScalePercent, bool dragScrolling)
+void CGame::changeSettings(const Settings& settings)
 {
-    dragScrolling_ = dragScrolling;
-    window_.setFullscreen(isFullscreen);
-    window_.setGuiScale(guiScalePercent);
+    dragScrolling_ = settings.dragScrolling;
+    window_.changeSettings(settings.video);
     saveSettings(getSettingsFilepath(), getSettings());
     onScreenChanged();
 }

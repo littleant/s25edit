@@ -9,6 +9,7 @@
 #include "ViewScale.h"
 #include "defines.h"
 #include <SDL.h>
+#include <vector>
 
 /// The window of the program and the conversion between its size and the view in which everything is drawn.
 ///
@@ -26,8 +27,10 @@ public:
     bool open();
     /// Settings that open the window like it is now
     const VideoSettings& getSettings() const { return settings_; }
-    void setFullscreen(bool isFullscreen);
-    void setGuiScale(unsigned percent);
+    /// Use the new settings, except for the size of the window and whether it is maximized
+    void changeSettings(const VideoSettings& settings);
+    /// Return the resolutions of the display that are large enough for the menus
+    std::vector<Extent> getFullscreenResolutions() const;
     /// Return whether the size of the view or the mode changed
     bool onWindowEvent(const SDL_WindowEvent& event);
 
@@ -52,6 +55,8 @@ public:
 
 private:
     void setIcon();
+    /// Switch to the mode in the settings
+    void applyMode();
     /// Adopt the size and the mode from SDL, as the system can change both
     void update();
 

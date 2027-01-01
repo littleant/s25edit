@@ -68,4 +68,27 @@ BOOST_AUTO_TEST_CASE(ControlsClickOnlyAfterPressAndRelease)
     checkClicks(list, clicks);
 }
 
+BOOST_AUTO_TEST_CASE(SelectBoxScrollsOnlyAsFarAsNeeded)
+{
+    CSelectBox list(Position(0, 0), Extent(200, CSelectBox::getHeightForLines(5, FontSize::Large)));
+    int clickedEntry = -1;
+    for(int i = 0; i < 20; i++)
+        list.addOption("Entry", [&clickedEntry, i]() noexcept { clickedEntry = i; });
+    const auto getFirstVisibleEntry = [&] {
+        setButton(list, SDL_PRESSED);
+        setButton(list, SDL_RELEASED);
+        return clickedEntry;
+    };
+    list.scrollToEntry(4);
+    BOOST_TEST(getFirstVisibleEntry() == 0);
+    list.scrollToEntry(10);
+    BOOST_TEST(getFirstVisibleEntry() == 6);
+    list.scrollToEntry(8);
+    BOOST_TEST(getFirstVisibleEntry() == 6);
+    list.scrollToEntry(3);
+    BOOST_TEST(getFirstVisibleEntry() == 3);
+    list.scrollToEntry(19);
+    BOOST_TEST(getFirstVisibleEntry() == 15);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

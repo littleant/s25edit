@@ -48,6 +48,10 @@ Settings loadSettings(const bfs::path& filepath)
             video.windowSize = Extent(width, height);
         video.isMaximized = getInt(*ini, "maximized", video.isMaximized) != 0;
         video.isFullscreen = getInt(*ini, "fullscreen", video.isFullscreen) != 0;
+        const int fullscreenWidth = getInt(*ini, "fullscreen_width", 0);
+        const int fullscreenHeight = getInt(*ini, "fullscreen_height", 0);
+        if(fullscreenWidth > 0 && fullscreenHeight > 0)
+            video.fullscreenResolution = Extent(fullscreenWidth, fullscreenHeight);
         const int guiScale = getInt(*ini, "gui_scale", 0);
         if(guiScale >= static_cast<int>(MIN_GUI_SCALE_PERCENT))
             video.guiScalePercent = guiScale;
@@ -64,6 +68,9 @@ void saveSettings(const bfs::path& filepath, const Settings& settings)
     ini->setValue("height", static_cast<int>(video.windowSize.y));
     ini->setValue("maximized", static_cast<int>(video.isMaximized));
     ini->setValue("fullscreen", static_cast<int>(video.isFullscreen));
+    const Extent fullscreenResolution = video.fullscreenResolution.value_or(Extent(0, 0));
+    ini->setValue("fullscreen_width", static_cast<int>(fullscreenResolution.x));
+    ini->setValue("fullscreen_height", static_cast<int>(fullscreenResolution.y));
     ini->setValue("gui_scale", static_cast<int>(video.guiScalePercent));
     ini->setValue("drag_scrolling", static_cast<int>(settings.dragScrolling));
     libsiedler2::Archiv archiv;

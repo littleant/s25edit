@@ -54,8 +54,9 @@ void CGame::onKeyDown(const SDL_KeyboardEvent& key)
         // Switch only once while the keys are held
         if(key.repeat)
             return;
-        const Settings settings = getSettings();
-        changeSettings(!settings.video.isFullscreen, settings.video.guiScalePercent, settings.dragScrolling);
+        Settings settings = getSettings();
+        settings.video.isFullscreen = !settings.video.isFullscreen;
+        changeSettings(settings);
         return;
     }
 

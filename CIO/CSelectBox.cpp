@@ -61,6 +61,12 @@ void CSelectBox::scrollBy(int lineDelta)
     scrollPos_ = std::clamp(scrollPos_ + lineDelta, 0, getMaxScrollPos());
 }
 
+void CSelectBox::scrollToEntry(int index)
+{
+    const int firstScrollPos = index - (getPageSize() - 1);
+    scrollBy(std::clamp(scrollPos_, firstScrollPos, index) - scrollPos_);
+}
+
 bool CSelectBox::hasScrollbar() const
 {
     return static_cast<int>(entries_.size()) > getPageSize();

@@ -26,6 +26,8 @@ public:
     void addOption(std::string text, std::function<void()> onSelect = nullptr);
     void setPos(Position pos) { pos_ = pos; }
     void setSize(Extent size);
+    /// Scroll as little as needed to make the entry visible
+    void scrollToEntry(int index);
     void onMouseButton(SDL_MouseButtonEvent button);
     void onMouseMotion(SDL_MouseMotionEvent motion);
     void onMouseWheel(const SDL_MouseWheelEvent& wheel, Position mousePos);

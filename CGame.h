@@ -36,8 +36,8 @@ public:
     void quit();
 
     Settings getSettings() const { return {window_.getSettings(), dragScrolling_}; }
-    /// Use and store the settings. The size of the window is the one it has at the moment
-    void changeSettings(bool isFullscreen, unsigned guiScalePercent, bool dragScrolling);
+    /// Use and store the settings, except for the size of the window and whether it is maximized
+    void changeSettings(const Settings& settings);
     const MainWindow& getWindow() const { return window_; }
     /// Size of the area in which everything is drawn
     Extent getScreenSize() const { return window_.getViewSize(); }

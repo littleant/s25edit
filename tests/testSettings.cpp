@@ -26,6 +26,7 @@ BOOST_AUTO_TEST_CASE(DefaultsWithoutFile)
     BOOST_TEST((settings.video.windowSize == Extent(1024, 768)));
     BOOST_TEST(!settings.video.isMaximized);
     BOOST_TEST(!settings.video.isFullscreen);
+    BOOST_TEST(!settings.video.fullscreenResolution);
     BOOST_TEST(settings.video.guiScalePercent == 0u);
     BOOST_TEST(!settings.dragScrolling);
 }
@@ -36,6 +37,7 @@ BOOST_AUTO_TEST_CASE(LoadsWhatWasSaved)
     settings.video.windowSize = Extent(1300, 900);
     settings.video.isMaximized = true;
     settings.video.isFullscreen = true;
+    settings.video.fullscreenResolution = Extent(1280, 720);
     settings.video.guiScalePercent = 150;
     settings.dragScrolling = true;
     TmpFile file(".ini");
@@ -46,6 +48,7 @@ BOOST_AUTO_TEST_CASE(LoadsWhatWasSaved)
     BOOST_TEST((loaded.video.windowSize == settings.video.windowSize));
     BOOST_TEST(loaded.video.isMaximized);
     BOOST_TEST(loaded.video.isFullscreen);
+    BOOST_TEST((loaded.video.fullscreenResolution == settings.video.fullscreenResolution));
     BOOST_TEST(loaded.video.guiScalePercent == 150u);
     BOOST_TEST(loaded.dragScrolling);
 }
@@ -62,7 +65,8 @@ BOOST_AUTO_TEST_CASE(MissingValuesGetTheirDefault)
 
 BOOST_AUTO_TEST_CASE(IgnoresInvalidValues)
 {
-    const Settings settings = loadText("[editor]\nwidth=-5\nheight=600\ngui_scale=-100\n");
+    const Settings settings = loadText("[editor]\nwidth=-5\nheight=600\nfullscreen_width=1280\ngui_scale=-100\n");
+    BOOST_TEST(!settings.video.fullscreenResolution);
     BOOST_TEST((settings.video.windowSize == Extent(1024, 768)));
     BOOST_TEST(settings.video.guiScalePercent == 0u);
 

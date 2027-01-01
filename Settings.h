@@ -6,6 +6,7 @@
 
 #include "defines.h"
 #include <boost/filesystem/path.hpp>
+#include <optional>
 
 struct VideoSettings
 {
@@ -13,6 +14,8 @@ struct VideoSettings
     Extent windowSize = {1024, 768};
     bool isMaximized = false;
     bool isFullscreen = false;
+    /// Empty for the resolution of the desktop
+    std::optional<Extent> fullscreenResolution;
     /// 0 for the scaling of the display
     unsigned guiScalePercent = 0;
 };

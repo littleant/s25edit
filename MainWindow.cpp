@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "MainWindow.h"
+#include "helpers/containerUtils.h"
 #include "helpers/mathFuncs.h"
 #include <glad/glad.h>
 #include <algorithm>
@@ -17,7 +18,7 @@
 #endif
 
 namespace {
-/// Smallest window (in points) in which all buttons of the menus are reachable
+/// Smallest window (in points) or fullscreen resolution in which all buttons of the menus are reachable
 constexpr Extent minWindowSize(640, 480);
 /// Share of the usable display size for windows that would be too large, leaving room for the title bar and borders
 constexpr unsigned reducedWindowPercent = 80;
@@ -81,7 +82,7 @@ bool MainWindow::open()
     SDL_ShowWindow(window_.get());
     if(settings_.isMaximized)
         SDL_MaximizeWindow(window_.get());
-    setFullscreen(settings_.isFullscreen);
+    applyMode();
     setIcon();
     return true;
 }
@@ -102,16 +103,91 @@ void MainWindow::setIcon()
 #endif
 }
 
-void MainWindow::setFullscreen(bool isFullscreen)
+void MainWindow::changeSettings(const VideoSettings& settings)
 {
-    if(SDL_SetWindowFullscreen(window_.get(), isFullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0)
-        std::cerr << "Could not change the window: " << SDL_GetError() << "\n";
-    update();
+    // Only switch the mode if it changes, because the display flickers then
+    const bool isModeChanged =
+      settings.isFullscreen != settings_.isFullscreen
+      || (settings.isFullscreen && settings.fullscreenResolution != settings_.fullscreenResolution);
+    settings_.isFullscreen = settings.isFullscreen;
+    settings_.fullscreenResolution = settings.fullscreenResolution;
+    settings_.guiScalePercent = settings.guiScalePercent;
+    if(isModeChanged)
+        applyMode();
+    else
+        update();
 }
 
-void MainWindow::setGuiScale(unsigned percent)
+std::vector<Extent> MainWindow::getFullscreenResolutions() const
 {
-    settings_.guiScalePercent = percent;
+    std::vector<Extent> resolutions;
+    const int display = SDL_GetWindowDisplayIndex(window_.get());
+    const int numModes = SDL_GetNumDisplayModes(display);
+    for(int i = 0; i < numModes; i++)
+    {
+        SDL_DisplayMode mode;
+        if(SDL_GetDisplayMode(display, i, &mode) != 0)
+            continue;
+        const Extent resolution(mode.w, mode.h);
+        // Skip modes that differ only in refresh rate or pixel format
+        if(resolution.x >= minWindowSize.x && resolution.y >= minWindowSize.y
+           && !helpers::contains(resolutions, resolution))
+            resolutions.push_back(resolution);
+    }
+    return resolutions;
+}
+
+void MainWindow::applyMode()
+{
+    // SDL 2 may keep the old window size if the resolution changes in fullscreen, so leave fullscreen first,
+    // see https://github.com/libsdl-org/SDL/issues/8544
+    const Uint32 oldFullscreenFlag = SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+    if(oldFullscreenFlag != 0)
+        SDL_SetWindowFullscreen(window_.get(), 0);
+
+    Uint32 fullscreenFlag = settings_.isFullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0;
+    const std::optional<Extent>& resolution = settings_.fullscreenResolution;
+    // The display may not support the stored resolution, e.g. after connecting another one
+    if(settings_.isFullscreen && resolution && helpers::contains(getFullscreenResolutions(), *resolution))
+    {
+        SDL_DisplayMode wantedMode{}, mode;
+        wantedMode.w = static_cast<int>(resolution->x);
+        wantedMode.h = static_cast<int>(resolution->y);
+        if(SDL_GetClosestDisplayMode(SDL_GetWindowDisplayIndex(window_.get()), &wantedMode, &mode)
+           && SDL_SetWindowDisplayMode(window_.get(), &mode) == 0)
+        {
+            fullscreenFlag = SDL_WINDOW_FULLSCREEN;
+#ifdef _WIN32
+            // A maximized window would lose its normal size, so it is only maximized again after leaving fullscreen.
+            // Fixed in SDL 3: https://github.com/libsdl-org/SDL/issues/12006
+            SDL_RestoreWindow(window_.get());
+#endif
+        }
+    }
+#ifdef _WIN32
+    // SDL 2 sometimes mistakes the fullscreen resolution for the one of the desktop and doesn't restore the display.
+    // Restoring it right before changing to another resolution would only cause this mistake.
+    // Fixed in SDL 3: https://github.com/libsdl-org/SDL/issues/12441
+    if(oldFullscreenFlag == SDL_WINDOW_FULLSCREEN && fullscreenFlag != SDL_WINDOW_FULLSCREEN)
+    {
+        // Windows may move the window when the display is restored, which only happens while handling its messages
+        Position windowPos;
+        SDL_GetWindowPosition(window_.get(), &windowPos.x, &windowPos.y);
+        ChangeDisplaySettingsExW(nullptr, nullptr, nullptr, 0, nullptr);
+        SDL_PumpEvents();
+        SDL_SetWindowPosition(window_.get(), windowPos.x, windowPos.y);
+    }
+#endif
+    if(SDL_SetWindowFullscreen(window_.get(), fullscreenFlag) != 0)
+        std::cerr << "Could not change the window: " << SDL_GetError() << "\n";
+    if(!settings_.isFullscreen)
+    {
+        // On X11, the size of the window may get lost if the resolution was changed in fullscreen
+        if(!settings_.isMaximized)
+            SDL_SetWindowSize(window_.get(), settings_.windowSize.x, settings_.windowSize.y);
+        else
+            SDL_MaximizeWindow(window_.get());
+    }
     update();
 }
 

@@ -10,7 +10,7 @@
 #include <utility>
 
 static constexpr FontSize fontSize = FontSize::Medium;
-static constexpr unsigned maxVisibleItems = 20;
+static constexpr unsigned maxVisibleItems = 15;
 
 CDropDown::CDropDown(Position pos, Extent size, std::function<void(unsigned)> onSelect)
     : pos_(pos), size_(size), onSelect_(std::move(onSelect)),
@@ -63,6 +63,8 @@ bool CDropDown::onMouseButton(const SDL_MouseButtonEvent& button)
     {
         // A click anywhere else closes the list. Other lists have to close too, so they also need this event
         isOpen_ = !isOpen_ && isPointInRect(mousePos, Rect(pos_, size_));
+        if(isOpen_ && selection_)
+            list_->scrollToEntry(static_cast<int>(*selection_));
         return false;
     }
     if(isOpen_)
