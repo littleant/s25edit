@@ -19,5 +19,5 @@ MainMenu::MainMenu(CGame& game) : CMenu(game, SPLASHSCREEN_MAINMENU)
               "Load map");
     addButton([&game] { game.showMenu(std::make_unique<OptionsMenu>(game)); }, Position(50, 370), size, BUTTON_GREEN2,
               "Options");
-    addButton([&game] { game.quit(); }, Position(50, 400), size, BUTTON_RED1, "Quit program");
+    addButton([&game] { game.quit(); }, Position(50, 400), size, BUTTON_RED1, "Quit");
 }
