@@ -74,9 +74,8 @@ public:
     void mirrorLeftHalfToRight();
 
     bool isScrolling() const { return startScrollPos_.has_value(); }
-    /// While scrolling (unless dragging the map), the cursor stays at the start position. SDL moves the real cursor to
-    /// the center of the window after each movement, so only the movements in the mouse events are used, not their
-    /// positions.
+    /// While scrolling (unless dragging the map), the cursor stays at the start position. Only the movements in the
+    /// mouse events are valid then, not their positions.
     bool isCursorFrozen() const { return isScrolling() && !dragScrolling_; }
     void stopScrolling();
     /// Show the point in the middle of the window

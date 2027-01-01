@@ -19,6 +19,12 @@
 namespace {
 /// Smallest window in points in which the menus are still usable
 constexpr Extent minWindowSize(640, 480);
+
+/// Return whether SDL moves the cursor back to the center of the window after each movement in the relative mouse mode
+bool isCursorMovedBack()
+{
+    return SDL_GetHintBoolean(SDL_HINT_MOUSE_RELATIVE_MODE_WARP, SDL_FALSE) == SDL_TRUE;
+}
 } // namespace
 
 MainWindow::MainWindow(const VideoSettings& settings)
@@ -179,6 +185,8 @@ void MainWindow::moveCursor(Position pos) const
 void MainWindow::startRelativeMouseMode() const
 {
     SDL_SetRelativeMouseMode(SDL_TRUE);
+    if(!isCursorMovedBack())
+        return;
     // SDL moved the cursor to the center of the window, but ignores the first movement from there as long as it doesn't
     // know the position. In this mode, setting the position only tells it to SDL and doesn't move the cursor.
     Position windowSize;
@@ -188,10 +196,12 @@ void MainWindow::startRelativeMouseMode() const
 
 void MainWindow::repeatCursorPos() const
 {
-    // In the relative mouse mode, SDL moves the cursor back to the center of the window after each movement. On
-    // Windows, it ignores all mouse events of the next milliseconds then. With a fast movement, the cursor can get so
-    // far in that time that there are no more events: It can't move any further in the corner of the window, or it left
-    // the window, as it isn't always kept inside. Setting the position of the cursor sends a new event.
+    if(!isCursorMovedBack())
+        return;
+    // On Windows, SDL ignores all mouse events of the next milliseconds after moving the cursor back. With a fast
+    // movement, the cursor can get so far in that time that there are no more events: It can't move any further in the
+    // corner of the window, or it left the window, as it isn't always kept inside. Setting the position of the cursor
+    // sends a new event.
     Position cursorPos, windowPos, windowSize;
     SDL_GetGlobalMouseState(&cursorPos.x, &cursorPos.y);
     SDL_GetWindowPosition(window_.get(), &windowPos.x, &windowPos.y);

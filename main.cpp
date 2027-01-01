@@ -210,16 +210,20 @@ int main(int argc, char* argv[])
         settings.video.isFullscreen = programOptions["fullscreen"].as<bool>();
 
     std::cout << "Initializing SDL...";
-#ifdef SDL_HINT_WINDOWS_DPI_SCALING
-    // Use points for window sizes and positions like on macOS and Wayland. SDL then also resizes the window when it is
-    // moved to a display with another scaling.
-    SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING, "1");
-#endif
-#if defined(SDL_HINT_VIDEODRIVER) \
-  && (defined(__LINUX__) || defined(__FREEBSD__) || defined(__OPENBSD__) || defined(__NETBSD__))
+    // The hints are set by name, as older SDL headers lack some of the constants. SDL ignores hints it doesn't know.
+
+    // On Windows, use points for window sizes and positions like on macOS and Wayland. SDL then also resizes the window
+    // when it is moved to a display with another scaling.
+    SDL_SetHint("SDL_WINDOWS_DPI_SCALING", "1");
+#if defined(__LINUX__) || defined(__FREEBSD__) || defined(__OPENBSD__) || defined(__NETBSD__)
     // Prefer Wayland over X11, since the display scaling can only be detected on Wayland. The environment variable
     // SDL_VIDEODRIVER still takes precedence.
-    SDL_SetHint(SDL_HINT_VIDEODRIVER, "wayland,x11");
+    SDL_SetHint("SDL_VIDEODRIVER", "wayland,x11");
+    // sdl2-compat, which replaces SDL2 on some systems, hides the display scaling on Wayland by default
+    SDL_SetHint("SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY", "0");
+    // On Wayland, SDL 2 locks the mouse when it wants to move the cursor, e.g. after switching to fullscreen. It never
+    // releases the mouse again, because the system cursor stays hidden.
+    SDL_SetHint("SDL_VIDEO_WAYLAND_EMULATE_MOUSE_WARP", "0");
 #endif
     if(SDL_Init(SDL_INIT_EVERYTHING) < 0)
     {
