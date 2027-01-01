@@ -21,6 +21,7 @@ public:
     ViewScale(Extent windowSize, Extent viewSize) : windowSize_(windowSize), viewSize_(viewSize) {}
 
     Position windowToView(Position pos) const;
+    /// The result is always inside of the window
     Position viewToWindow(Position pos) const;
     /// Convert a movement of the mouse. The part that is smaller than a pixel of the view is added to the next
     /// movement, so slow movements don't get lost

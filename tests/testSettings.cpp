@@ -93,16 +93,24 @@ BOOST_AUTO_TEST_CASE(PositionsRemainTheSameWhenConvertedBack)
     const Extent windowSize(1920, 1080);
     for(unsigned percent = 100; percent <= 180; percent++)
     {
-        const ViewScale scale(windowSize, calcViewSize(windowSize, 100, percent));
+        const Position viewSize(calcViewSize(windowSize, 100, percent));
+        const ViewScale scale(windowSize, Extent(viewSize));
         int numErrors = 0;
-        for(int i = -100; i < 4000; i++)
+        for(int i = 0; i < viewSize.x; i++)
         {
-            const Position pos(i, 2 * i);
+            const Position pos(i, i % viewSize.y);
             if(scale.windowToView(scale.viewToWindow(pos)) != pos)
                 numErrors++;
         }
         BOOST_TEST(numErrors == 0, "Scale " << percent);
     }
+}
+
+BOOST_AUTO_TEST_CASE(PositionsOutsideAreMovedIntoTheWindow)
+{
+    const ViewScale scale(Extent(2000, 1500), Extent(800, 600));
+    BOOST_TEST((scale.viewToWindow(Position(-5, 300)) == Position(0, 750)));
+    BOOST_TEST((scale.viewToWindow(Position(900, 600)) == Position(1999, 1499)));
 }
 
 BOOST_AUTO_TEST_CASE(SmallMovementsAreNotLost)

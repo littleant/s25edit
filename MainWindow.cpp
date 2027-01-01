@@ -17,8 +17,10 @@
 #endif
 
 namespace {
-/// Smallest window in points in which the menus are still usable
+/// Smallest window (in points) in which all buttons of the menus are reachable
 constexpr Extent minWindowSize(640, 480);
+/// Share of the usable display size for windows that would be too large, leaving room for the title bar and borders
+constexpr unsigned reducedWindowPercent = 80;
 
 /// Return whether SDL moves the cursor back to the center of the window after each movement in the relative mouse mode
 bool isCursorMovedBack()
@@ -39,26 +41,29 @@ MainWindow::~MainWindow()
 
 bool MainWindow::open()
 {
-    // A window that doesn't fit the display opens maximized and can be restored to a size that fits
+    Extent minSize = minWindowSize;
     SDL_Rect usableArea;
     if(SDL_GetDisplayUsableBounds(0, &usableArea) == 0)
     {
         const Extent usableSize(usableArea.w, usableArea.h);
+        const Extent reducedSize = usableSize * reducedWindowPercent / 100u;
+        // The usual minimum may be too large for a small display
+        minSize = elMin(minSize, reducedSize);
+        // A window that doesn't fit the display opens maximized and can be restored to a size that fits
         if(settings_.windowSize.x > usableSize.x || settings_.windowSize.y > usableSize.y)
         {
             settings_.isMaximized = true;
-            // Leave room for the title bar and the borders
-            settings_.windowSize = elMin(settings_.windowSize, usableSize * 80u / 100u);
+            settings_.windowSize = elMin(settings_.windowSize, reducedSize);
         }
     }
-    settings_.windowSize = elMax(settings_.windowSize, minWindowSize);
+    settings_.windowSize = elMax(settings_.windowSize, minSize);
 
     window_.reset(SDL_CreateWindow(
       "Return to the Roots Map editor [BETA]", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, settings_.windowSize.x,
       settings_.windowSize.y, SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI));
     if(!window_)
         return false;
-    SDL_SetWindowMinimumSize(window_.get(), minWindowSize.x, minWindowSize.y);
+    SDL_SetWindowMinimumSize(window_.get(), minSize.x, minSize.y);
 
     glContext_ = SDL_GL_CreateContext(window_.get());
     if(!glContext_ || !gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress))
@@ -117,7 +122,15 @@ bool MainWindow::onWindowEvent(const SDL_WindowEvent& event)
         case SDL_WINDOWEVENT_SIZE_CHANGED: // Also sent if only the scaling of the display changed
         // The window can be maximized or restored without a new size
         case SDL_WINDOWEVENT_MAXIMIZED:
-        case SDL_WINDOWEVENT_RESTORED: update(); return true;
+        case SDL_WINDOWEVENT_RESTORED:
+        // When a minimized window is restored on Windows, the size in pixels may only be correct at this event
+        case SDL_WINDOWEVENT_EXPOSED:
+        {
+            const Extent oldViewSize = viewSize_;
+            const bool wasFullscreen = settings_.isFullscreen;
+            update();
+            return viewSize_ != oldViewSize || settings_.isFullscreen != wasFullscreen;
+        }
         default: return false;
     }
 }

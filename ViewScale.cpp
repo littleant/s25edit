@@ -25,7 +25,9 @@ Position ViewScale::viewToWindow(Position pos) const
 {
     // Round up, so that windowToView returns the same position again
     const auto windowPos = Point<double>(pos) * windowSize_ / viewSize_;
-    return Position(static_cast<int>(std::ceil(windowPos.x)), static_cast<int>(std::ceil(windowPos.y)));
+    const Position roundedPos(static_cast<int>(std::ceil(windowPos.x)), static_cast<int>(std::ceil(windowPos.y)));
+    // The position may be outside, e.g. if the window became smaller after storing it
+    return elMin(elMax(roundedPos, Position(0, 0)), Position(windowSize_) - Position(1, 1));
 }
 
 Position ViewScale::movementToView(Position movement)

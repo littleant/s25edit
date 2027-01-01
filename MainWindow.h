@@ -28,7 +28,7 @@ public:
     const VideoSettings& getSettings() const { return settings_; }
     void setFullscreen(bool isFullscreen);
     void setGuiScale(unsigned percent);
-    /// Return whether the size, the display or the mode may have changed
+    /// Return whether the size of the view or the mode changed
     bool onWindowEvent(const SDL_WindowEvent& event);
 
     /// Size of the area in which everything is drawn
