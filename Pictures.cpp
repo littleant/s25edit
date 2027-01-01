@@ -25,14 +25,14 @@ using libsiedler2::BobType;
 using libsiedler2::ColorBGRA;
 using libsiedler2::PixelBufferBGRA;
 
-bool loadArchive(const boost::filesystem::path& file, Archiv& archive)
+bool loadArchive(const boost::filesystem::path& file, Archiv& archive, const ArchivItem_Palette* palette)
 {
-    // The pictures only contain color numbers, so this palette is not used for them. The first color is transparent.
+    // Most pictures only contain color numbers, so this palette is not used for them. The first color is transparent.
     // Shadows need any white color.
-    ArchivItem_Palette palette;
-    palette.set(255, libsiedler2::ColorRGB(255, 255, 255));
+    ArchivItem_Palette defaultPalette;
+    defaultPalette.set(255, libsiedler2::ColorRGB(255, 255, 255));
     std::cout << "\nLoading file: " << file.string() << "...";
-    if(const int errorCode = libsiedler2::load(file, archive, &palette))
+    if(const int errorCode = libsiedler2::load(file, archive, palette ? palette : &defaultPalette))
     {
         std::cout << "failure: " << libsiedler2::getErrorString(errorCode);
         return false;
@@ -63,6 +63,8 @@ PixelBufferBGRA makePixels(const ArchivItem_BitmapBase& picture, const ArchivIte
     const BobType type = picture.getBobType();
     const bool isShadow = type == BobType::BitmapShadow;
     const bool hasTransparency = type == BobType::BitmapRLE || type == BobType::BitmapPlayer || isShadow;
+    const Uint8 transparentColor =
+      picture.getPalette() ? picture.getPalette()->getTransparentIdx() : ArchivItem_Palette::DEFAULT_TRANSPARENT_IDX;
     const std::vector<Uint8> colorNumbers = getColorNumbers(picture, playerColor);
     PixelBufferBGRA result(picture.getWidth(), picture.getHeight());
     for(unsigned y = 0; y < picture.getHeight(); y++)
@@ -70,7 +72,7 @@ PixelBufferBGRA makePixels(const ArchivItem_BitmapBase& picture, const ArchivIte
         for(unsigned x = 0; x < picture.getWidth(); x++)
         {
             const Uint8 color = colorNumbers[y * picture.getWidth() + x];
-            if(color != ArchivItem_Palette::DEFAULT_TRANSPARENT_IDX || !hasTransparency)
+            if(color != transparentColor || !hasTransparency)
                 result.set(x, y, isShadow ? ColorBGRA(0, 0, 0, 0x40) : ColorBGRA(palette.get(color)));
         }
     }

@@ -90,7 +90,11 @@ unsigned getLineHeight(FontSize size)
 bool CFont::loadFonts()
 {
     glyphs.clear();
-    if(!loadArchive(RTTRCONFIG.expandPath(s25::folders::assetsBase) / "fonts.lst", fonts))
+    // The black outline of the letters has the color number 0, so another unused one must be the transparent color
+    constexpr Uint8 unusedColor = 255;
+    libsiedler2::ArchivItem_Palette palette;
+    palette.setTransparentIdx(unusedColor);
+    if(!loadArchive(RTTRCONFIG.expandPath(s25::folders::assetsBase) / "fonts.lst", fonts, &palette))
         return false;
     for(const FontSize size : {FontSize::Small, FontSize::Medium, FontSize::Large})
     {

@@ -17,10 +17,14 @@ class Archiv;
 class ArchivItem_BitmapBase;
 } // namespace libsiedler2
 
-/// Load an S2 file with pictures, palettes or fonts. Pictures without their own palette don't get a useful one
-bool loadArchive(const boost::filesystem::path& file, libsiedler2::Archiv& archive);
+/// Load a file of S2 or RTTR with pictures, palettes or fonts
+/// @param palette Palette for pictures without their own one. Without it, they only get useful color numbers, and black
+/// pixels with the color number 0 can't be distinguished from transparent ones
+bool loadArchive(const boost::filesystem::path& file, libsiedler2::Archiv& archive,
+                 const libsiedler2::ArchivItem_Palette* palette = nullptr);
 
-/// Return the color number of each pixel, row by row. Transparent pixels are 0.
+/// Return the color number of each pixel, row by row. Transparent pixels are 0, unless the picture was loaded with a
+/// palette that has another transparent color.
 /// @param playerColor Color number with which the parts in the color of the player start
 std::vector<Uint8> getColorNumbers(const libsiedler2::ArchivItem_BitmapBase& picture, int playerColor = 0);
 
