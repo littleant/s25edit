@@ -3,13 +3,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "HelpWindow.h"
+#include "CGame.h"
 #include "CIO/CFont.h"
 #include "CIO/CSelectBox.h"
 #include "globals.h"
+#include <algorithm>
 #include <string>
 
 HelpWindow::HelpWindow(CGame& game)
-    : CWindow(game, WindowId::Help, std::nullopt, Extent(640, 380), "Help",
+    // Wide enough for the longest line with a key
+    : CWindow(game, WindowId::Help, std::nullopt, Extent(std::min(680u, game.getScreenSize().x), 380), "Help",
               WINDOW_CLOSE | WINDOW_MOVE | WINDOW_RESIZE | WINDOW_MINIMIZE, BUTTON_GREEN1_DARK),
       list_(addSelectBox(Position(0, 0), getContentArea().getSize(), FontSize::Medium, BUTTON_GREEN1_DARK))
 {
