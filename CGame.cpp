@@ -38,8 +38,8 @@ namespace bfs = boost::filesystem;
 boost::program_options::variables_map parse_cmdline_args(int argc, char* argv[]);
 
 CGame::CGame(Extent normalWindowSize, bool fullscreen)
-    : Running(true), showLoadScreen(true), viewSize_(normalWindowSize), normalWindowSize_(normalWindowSize),
-      fullscreen_(fullscreen), windowSize_(normalWindowSize)
+    : Running(true), showLoadScreen(true), normalWindowSize_(normalWindowSize), windowSize_(normalWindowSize),
+      viewSize_(normalWindowSize), fullscreen_(fullscreen)
 {
     global::s2 = this;
 }

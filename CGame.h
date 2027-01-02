@@ -48,18 +48,37 @@ private:
     std::string lastFps;
 
     Uint32 lastFrameTime = 0;
-    /// Size of the view in which everything is drawn: drawable size in pixels divided by the effective GUI scale
-    Extent viewSize_;
-    /// Size of the window in points while it is neither maximized nor fullscreen
+
+    // How the sizes are related, e.g. with 200% display scaling and 150% GUI scale:
+    //
+    //   windowSize_      960x540    Size of the window as reported by SDL
+    //     * 200% display scaling (set in the system settings)
+    //   drawableSize_   1920x1080   Pixels that OpenGL draws to
+    //     / 150% GUI scale (set in the options menu, "Auto" uses the display scaling)
+    //   viewSize_       1280x720    Size used for layout and drawing
+    //
+    // - On X11, SDL reports the window size in pixels, so windowSize_ and drawableSize_ are the same.
+    // - The GUI scale is never below 100%.
+    // - If the window is too small for the chosen GUI scale, a lower GUI scale is used.
+    //
+    // Conversions:
+    // - scaleMouseEvent(): mouse events, which SDL reports in window coordinates, to view coordinates
+    // - windowToView(), viewToWindow(): a single position, e.g. to read or move the cursor
+    // - viewToGL(): an area of the view to pixels, e.g. for clipping
+
+    /// Size of the window while it is neither maximized nor fullscreen. Updated when the user resizes the window,
+    /// and restored when leaving maximized or fullscreen and at the next start.
     Extent normalWindowSize_;
+    Extent windowSize_;                  ///< Current size of the window
+    Extent drawableSize_ = Extent{0, 0}; ///< Current size of the OpenGL drawable
+    Extent viewSize_;                    ///< Current size of the view
+
     bool maximized_ = false;
     bool fullscreen_;
     /// Unset = desktop resolution
     std::optional<Extent> fullscreenResolution_;
     /// GUI scale in percent, unset = Auto (use the display scaling)
     std::optional<unsigned> guiScalePercent_;
-    Extent windowSize_;                  ///< Current size of the window in points
-    Extent drawableSize_ = Extent{0, 0}; ///< Current size of the GL drawable in pixels
     static constexpr unsigned minGuiScalePercent = 100;
 
     // Textures for splash screen and cursor
@@ -98,7 +117,7 @@ private:
     void applyDisplayMode();
     /// Read window size and state from SDL and update the view, cursor and tool windows
     void syncWindowState();
-    /// Convert the mouse position and motion of the event from points to view units
+    /// Convert the mouse position and motion of the event from window to view coordinates
     void scaleMouseEvent(SDL_Event& event);
     bool CreateWindowAndGLContext();
     bool isMapCursorFrozen() const;
@@ -149,9 +168,9 @@ public:
     void delMapObj();
     void enterEditor(std::unique_ptr<bobMAP> newMap, const boost::filesystem::path& filepath = {});
 
-    /// Convert window coordinates (points) to view coordinates
+    /// Convert SDL window coordinates to view coordinates
     Position windowToView(Position pos) const;
-    /// Convert view coordinates to window coordinates (points), clamped to the window
+    /// Convert view coordinates to SDL window coordinates, clamped to the window
     Position viewToWindow(Position pos) const;
     /// Convert an area of the view to pixels of the GL drawable, rounded outward.
     /// OpenGL counts from the bottom, so top is the lower edge.
